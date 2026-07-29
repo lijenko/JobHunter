@@ -1,0 +1,24 @@
+# Secrets
+.env
+
+# Ferramentas locais
+.tools/
+
+# Build
+backend/target/
+*.class
+*.jar
+
+# Dados locais (H2)
+backend/data/
+data/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+out/
+
+# Logs
+*.log
+

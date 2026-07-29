@@ -1,0 +1,99 @@
+spring:
+  application:
+    name: job-hunter
+  datasource:
+    url: jdbc:h2:file:./data/jobhunter;MODE=PostgreSQL;AUTO_SERVER=TRUE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+job-hunter:
+  scheduler:
+    dispatcher-delay-ms: 30000
+  matching:
+    minimum-notification-score: 60
+  notifications:
+    # Worker envia notificações pendentes a cada 15 minutos.
+    # Vagas já notificadas nunca são reenviadas (flag notified + status DELIVERED).
+    worker-delay-ms: 900000
+    telegram:
+      enabled: true
+      bot-token: ${TELEGRAM_BOT_TOKEN:}
+      chat-id: ${TELEGRAM_CHAT_ID:}
+  profile:
+    desired-roles:
+      - Software Engineer
+      - Backend
+      - Java
+      - Full Stack
+      - DevOps
+      - SRE
+      - Site Reliability
+      - Cloud
+      - Platform
+      - QA
+      - SDET
+      - Desenvolvedor
+      - Engenheiro de Software
+    desired-technologies:
+      - Java
+      - Spring
+      - Spring Boot
+      - TypeScript
+      - Node.js
+      - Node
+      - PostgreSQL
+      - AWS
+      - Docker
+      - Kubernetes
+      - GitHub Actions
+      - REST
+      - Prometheus
+      - Grafana
+      - Selenium
+      - Appium
+      - Cucumber
+    desired-locations:
+      - São Paulo
+      - Sao Paulo
+      - Brazil
+      - Brasil
+      - Remote
+      - Remoto
+    negative-keywords:
+      - Senior
+      - Sênior
+      - Staff
+      - Principal
+      - Lead
+      - Manager
+      - Director
+      - Architect
+      - Especialista
+      - Estágio
+      - Estagiário
+      - Estagiária
+      - Intern
+      - Internship
+
+logging:
+  level:
+    com.jobhunter: INFO
+
