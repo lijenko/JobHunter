@@ -193,7 +193,11 @@ public class PersonalizationService {
         return changed;
     }
 
-    /** Reavalia todas as vagas para todos os usuários ativos. */
+    /**
+     * Reavalia todas as vagas para todos os usuários ativos. Transacional aqui: a chamada a
+     * {@link #recomputeUser} é interna (não passa pelo proxy) e remover avaliações exige transação.
+     */
+    @Transactional
     public int recomputeAll() {
         int total = 0;
         for (AppUser user : users.findByEnabledTrueOrderByCreatedAtAsc()) {

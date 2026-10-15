@@ -166,6 +166,27 @@ class RadarAndDigestTest {
     }
 
     @Test
+    void reavaliacaoGeralRemoveAvaliacaoDeVagaQueSaiuDasRegras() throws Exception {
+        RequestPostProcessor fabi = user("fabi-radar@test");
+        call(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(settings(false, 8)), fabi, 200);
+        UUID fabiId = UUID.fromString(call(get("/api/v1/me"), fabi, 200).path("id").asText());
+        Job vaga = job("Desenvolvedor Java Júnior", Instant.now());
+        assertThat(call(get("/api/v1/jobs/" + vaga.getId()), fabi, 200).path("archived").asBoolean()).isFalse();
+
+        // A vaga muda (ou as regras de detecção mudam) e passa a ser reprovada pelas regras dela
+        Job changed = jobs.findById(vaga.getId()).orElseThrow();
+        changed.setTitle("Desenvolvedor Java Júnior (Preferencialmente para Mulheres)");
+        jobs.save(changed);
+
+        personalization.recomputeAll(); // antes: "No EntityManager with actual transaction" no startup
+
+        JsonNode after = call(get("/api/v1/jobs/" + vaga.getId()), fabi, 200);
+        assertThat(after.path("archived").asBoolean()).isTrue();
+        assertThat(after.path("hiddenReason").asText()).contains("Mulheres");
+        assertThat(fabiId).isNotNull();
+    }
+
+    @Test
     void resumoDiarioUmaVezPorDiaSemVagasJaVistas() throws Exception {
         int hour = Instant.now().atZone(ZoneId.of("America/Sao_Paulo")).getHour();
         RequestPostProcessor diego = user("diego-radar@test");
