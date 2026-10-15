@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/** Operações administrativas sobre vagas. */
+/** Operações administrativas sobre as vagas globais. */
 @RestController
 @RequestMapping("/api/v1/admin/jobs")
 public class JobAdminController {
@@ -19,27 +19,16 @@ public class JobAdminController {
         this.retentionService = retentionService;
     }
 
-    /** Quantas vagas seriam removidas pela política de retenção (dry-run). */
+    /** Quantas vagas seriam removidas pela retenção por idade (dry-run). */
     @GetMapping("/purge")
     public Map<String, Object> preview() {
-        return Map.of(
-                "maxAgeDays", retentionService.maxAgeDays(),
-                "minScore", retentionService.minScore(),
-                "lowScoreDeleted", retentionService.deletesLowScore(),
-                "expiredJobs", retentionService.countExpired()
-        );
+        return Map.of("maxAgeDays", retentionService.maxAgeDays(), "expiredJobs", retentionService.countExpired());
     }
 
     /** Dispara a limpeza imediatamente. */
     @PostMapping("/purge")
     public Map<String, Object> purge() {
         int removed = retentionService.purge();
-        return Map.of(
-                "maxAgeDays", retentionService.maxAgeDays(),
-                "minScore", retentionService.minScore(),
-                "lowScoreDeleted", retentionService.deletesLowScore(),
-                "removed", removed
-        );
+        return Map.of("maxAgeDays", retentionService.maxAgeDays(), "removed", removed);
     }
 }
-

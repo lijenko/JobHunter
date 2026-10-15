@@ -35,15 +35,42 @@ public class Notification {
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
+    /** Destinatário (nulo em notificações antigas, de antes do multiusuário = dono). */
+    private UUID userId;
+
+    @Column(length = 20)
+    private String channel;
+
+    /** NEW (nova vaga) ou URGENT (busca prioritária). */
+    @Column(length = 20)
+    private String kind;
+
+    /** Usuário + canal + vaga: impede a mesma notificação duas vezes (índice único). */
+    @Column(length = 200, unique = true)
+    private String dedupeKey;
+
     protected Notification() {
     }
 
-    public Notification(UUID jobId, String message) {
+    public Notification(UUID userId, UUID jobId, String channel, String kind, String message) {
         this.id = UUID.randomUUID();
+        this.userId = userId;
         this.jobId = jobId;
+        this.channel = channel;
+        this.kind = kind;
         this.message = message;
+        this.dedupeKey = dedupeKey(userId, channel, jobId);
         this.nextAttemptAt = Instant.now();
     }
+
+    public static String dedupeKey(UUID userId, String channel, UUID jobId) {
+        return userId + ":" + channel + ":" + jobId;
+    }
+
+    public UUID getUserId() { return userId; }
+    public String getChannel() { return channel; }
+    public String getKind() { return kind; }
+    public String getDedupeKey() { return dedupeKey; }
 
     /** Retry com backoff: 30s, 2min, 10min, 1h */
     private static final long[] BACKOFF_SECONDS = {30, 120, 600, 3600};

@@ -6,34 +6,33 @@ import com.jobhunter.collection.domain.ExternalJob;
 import com.jobhunter.collection.infrastructure.CollectionRunRepository;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
+import com.jobhunter.job.application.JobInfoExtractor;
 import com.jobhunter.job.application.JobNormalizer;
+import com.jobhunter.job.application.JobRetentionProperties;
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.domain.JobPostingVersion;
 import com.jobhunter.job.infrastructure.JobPostingVersionRepository;
-import com.jobhunter.matching.application.JobEvaluationService;
-import com.jobhunter.matching.application.MatchProfile;
 import com.jobhunter.job.infrastructure.JobRepository;
-import com.jobhunter.matching.application.MatchingService;
-import com.jobhunter.notification.application.NotificationTemplates;
-import com.jobhunter.notification.domain.Notification;
-import com.jobhunter.notification.infrastructure.NotificationRepository;
+import com.jobhunter.matching.application.JobEvaluationService;
+import com.jobhunter.notification.application.JobAlertService;
+import com.jobhunter.personalization.application.PersonalizationService;
 import com.jobhunter.shared.util.HashUtil;
 import com.jobhunter.source.domain.JobSource;
 import com.jobhunter.source.infrastructure.JobSourceRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Orquestra a coleta de uma fonte: coleta -> normaliza -> deduplica -> score -> notificação.
+ * Orquestra a coleta de uma fonte: coleta → normaliza → deduplica → grava a vaga GLOBAL → avalia para cada
+ * usuário → alertas individuais.
  */
 @Service
 public class CollectionService {
@@ -45,50 +44,38 @@ public class CollectionService {
     private final CompanyRepository companyRepository;
     private final JobRepository jobRepository;
     private final CollectionRunRepository runRepository;
-    private final NotificationRepository notificationRepository;
     private final JobNormalizer normalizer;
-    private final com.jobhunter.job.application.JobInfoExtractor infoExtractor;
-    private final MatchingService matchingService;
-    private final NotificationTemplates templates;
-    private final com.jobhunter.job.application.JobRetentionProperties retention;
-    private final com.jobhunter.matching.application.PrioritySearchMatcher priorityMatcher;
-    private final com.jobhunter.matching.application.PrioritySearchProperties prioritySearch;
+    private final JobInfoExtractor infoExtractor;
+    private final JobRetentionProperties retention;
     private final JobEvaluationService evaluationService;
     private final JobPostingVersionRepository versionRepository;
-
-    @Value("${job-hunter.matching.minimum-notification-score:65}")
-    private int minimumNotificationScore;
+    private final PersonalizationService personalization;
+    private final JobAlertService alerts;
 
     public CollectionService(CollectorFactory collectorFactory,
                              JobSourceRepository sourceRepository,
                              CompanyRepository companyRepository,
                              JobRepository jobRepository,
                              CollectionRunRepository runRepository,
-                             NotificationRepository notificationRepository,
                              JobNormalizer normalizer,
-                             com.jobhunter.job.application.JobInfoExtractor infoExtractor,
-                             MatchingService matchingService,
-                             NotificationTemplates templates,
-                             com.jobhunter.job.application.JobRetentionProperties retention,
-                             com.jobhunter.matching.application.PrioritySearchMatcher priorityMatcher,
-                             com.jobhunter.matching.application.PrioritySearchProperties prioritySearch,
+                             JobInfoExtractor infoExtractor,
+                             JobRetentionProperties retention,
                              JobEvaluationService evaluationService,
-                             JobPostingVersionRepository versionRepository) {
+                             JobPostingVersionRepository versionRepository,
+                             PersonalizationService personalization,
+                             JobAlertService alerts) {
         this.collectorFactory = collectorFactory;
         this.sourceRepository = sourceRepository;
         this.companyRepository = companyRepository;
         this.jobRepository = jobRepository;
         this.runRepository = runRepository;
-        this.notificationRepository = notificationRepository;
         this.normalizer = normalizer;
         this.infoExtractor = infoExtractor;
-        this.matchingService = matchingService;
-        this.templates = templates;
         this.retention = retention;
-        this.priorityMatcher = priorityMatcher;
-        this.prioritySearch = prioritySearch;
         this.evaluationService = evaluationService;
         this.versionRepository = versionRepository;
+        this.personalization = personalization;
+        this.alerts = alerts;
     }
 
     @Transactional
@@ -214,13 +201,15 @@ public class CollectionService {
             existing = jobRepository.findByIdentityHash(identityHash);
         }
         if (existing.isEmpty()) {
+            // Mesma vaga vinda de outra fonte: mesma empresa, mesmo título e mesma cidade (ou cidade não
+            // informada) — sem a cidade, "Dev Júnior" em SP e no Rio virariam uma vaga só
             String titleKey = normalizer.dedupKey(externalJob.title());
             existing = jobRepository.findByCompanyId(companyId).stream()
                     .filter(j -> normalizer.dedupKey(j.getTitle()).equals(titleKey))
+                    .filter(j -> normalizer.sameCityOrUnknown(j.getLocation(), externalJob.location()))
                     .findFirst();
         }
 
-        MatchProfile profile = matchingService.currentProfile();
         if (existing.isPresent()) {
             Job job = existing.get();
             job.touch();
@@ -237,7 +226,7 @@ public class CollectionService {
             boolean sameSource = source.getId().equals(job.getSourceId());
             boolean hasDescription = externalJob.description() != null && !externalJob.description().isBlank();
             boolean changed = false;
-            boolean reevaluate = job.getMatchScore() == null;
+            boolean reevaluate = job.getCareerTrack() == null;
             if (hasDescription && job.getDescription() == null) {
                 job.setDescription(truncate(externalJob.description()));
                 if (job.getLocation() == null && externalJob.location() != null) {
@@ -265,24 +254,20 @@ public class CollectionService {
                 log.info("Vaga alterada pela fonte (versão anterior guardada): {}", job.getTitle());
             }
 
-            MatchingService.MatchResult result = null;
             if (reevaluate) {
-                result = evaluationService.evaluate(job, company, profile, true);
-            } else {
-                job.setUrgent(priorityMatcher.matches(job, company, job.getMatchScore()));
-            }
-            // Vaga urgente já conhecida mas nunca notificada (ex.: coletada antes da busca prioritária)
-            if (result == null && job.isUrgent() && !job.isNotified()) {
-                result = evaluationService.evaluate(job, company, profile, true);
-            }
-            if (result != null && !job.isNotified() && !job.isDiscarded() && shouldNotify(job, result.score())) {
-                enqueueNotification(job, company, result.reasons());
+                evaluationService.analyze(job, company);
             }
             jobRepository.save(job);
+            List<PersonalizationService.Outcome> outcomes = reevaluate
+                    ? personalization.evaluateForAllUsers(job, company)
+                    // Urgente já conhecida mas ainda não notificada a algum usuário (ex.: antes da busca prioritária)
+                    : personalization.evaluateUrgentPending(job, company);
+            alerts.alert(job, company, outcomes);
             return new boolean[]{false, changed};
         }
 
-        // Vaga nova
+        // Vaga nova: é GLOBAL — guardada se for recente e de tecnologia, independentemente das regras de
+        // qualquer usuário. Cada usuário a vê (ou não) conforme o próprio perfil e as próprias configurações.
         Job job = new Job(companyId, source.getId(), externalJob.externalId(),
                 externalJob.title(), externalJob.applyUrl(), identityHash, contentHash);
         job.setNormalizedTitle(normalizedTitle);
@@ -291,20 +276,16 @@ public class CollectionService {
         job.setSourceUrl(externalJob.sourceUrl());
         job.setPublishedAt(externalJob.publishedAt());
         refreshDerivedFields(job, externalJob.description(), true);
+        evaluationService.analyze(job, company);
 
-        MatchingService.MatchResult match = evaluationService.evaluate(job, company, profile, false);
-
-        // Retenção: não grava vagas antigas nem as que as configurações do usuário escondem (score baixo,
-        // nível, local, área...). As buscas as trazem de novo no ciclo seguinte, já com as regras vigentes.
-        if (retention.enabled() && (!retention.isRecent(job.getPublishedAt()) || job.isArchived())) {
+        if (retention.enabled() && !retention.isRecent(job.getPublishedAt())) {
             return new boolean[]{false, false};
         }
-
-        if (shouldNotify(job, match.score())) {
-            enqueueNotification(job, company, match.reasons());
+        if (!JobEvaluationService.isTech(job)) {
+            return new boolean[]{false, false};
         }
         jobRepository.save(job);
-        evaluationService.recordMatch(job, match, profile.version());
+        alerts.alert(job, company, personalization.evaluateForAllUsers(job, company));
         return new boolean[]{true, false};
     }
 
@@ -347,54 +328,6 @@ public class CollectionService {
         }
         return closed;
     }
-
-    /** Enfileira o alerta (URGÊNCIA para a busca prioritária) e marca a vaga como notificada. */
-    private void enqueueNotification(Job job, Company company, java.util.List<String> reasons) {
-        String message = job.isUrgent()
-                ? templates.urgentJobMessage(job, company, reasons)
-                : templates.newJobMessage(job, company, reasons);
-        if (job.isUrgent()) {
-            log.info("🚨 URGÊNCIA: {} — {}", company != null ? company.getName() : job.getCompanyId(), job.getTitle());
-        }
-        notificationRepository.save(new Notification(job.getId(), message));
-        job.setNotified(true);
-    }
-
-    /** Janela de novidade alinhada ao filtro f_TPR das buscas (14 dias). */
-    private static final Duration NOTIFY_MAX_AGE = Duration.ofDays(14);
-
-    /**
-     * Regras de notificação:
-     * - só vagas visíveis: as configurações do usuário (nível, modalidade, cidades, áreas, vagas
-     *   afirmativas, score mínimo) já ocultaram o resto;
-     * - score mínimo de notificação (job-hunter.matching.minimum-notification-score);
-     * - somente vagas publicadas nos últimos 14 dias (30 para urgentes) quando a data é conhecida;
-     * - dedup entre fontes: se a mesma vaga (empresa + título normalizado) já foi
-     *   notificada via outra fonte (ex.: LinkedIn e Workday), não notifica de novo;
-     * - a flag notified da vaga garante que nenhuma notificação é reenviada.
-     */
-    private boolean shouldNotify(Job job, int score) {
-        boolean urgent = job.isUrgent();
-        // Oculta pelas configurações do usuário (nível, local, área, afirmativas...) ou descartada: não notifica
-        if (job.isArchived() || job.isDiscarded()) {
-            return false;
-        }
-        if (score < minimumNotificationScore) {
-            return false;
-        }
-        Duration maxAge = urgent ? Duration.ofDays(prioritySearch.maxAgeDays()) : NOTIFY_MAX_AGE;
-        Instant published = job.getPublishedAt();
-        if (published != null && published.isBefore(Instant.now().minus(maxAge))) {
-            return false;
-        }
-        if (job.getNormalizedTitle() != null && jobRepository
-                .existsByCompanyIdAndNormalizedTitleIgnoreCaseAndNotifiedTrue(job.getCompanyId(), job.getNormalizedTitle())) {
-            log.info("Notificação suprimida (duplicada entre fontes): {} — {}", job.getCompanyId(), job.getTitle());
-            return false;
-        }
-        return true;
-    }
-
     private String safe(String value) {
         return value == null ? "" : value;
     }

@@ -49,6 +49,10 @@ import static org.assertj.core.api.Assertions.assertThat;
         CandidateProfileService.class, AuditService.class, JobClosureService.class,
         com.jobhunter.preferences.application.UserSettingsService.class,
         com.jobhunter.account.application.AccountService.class,
+        com.jobhunter.personalization.application.PersonalizationService.class,
+        com.jobhunter.notification.application.JobAlertService.class,
+        com.jobhunter.notification.application.NotificationChannels.class,
+        com.jobhunter.notification.infrastructure.telegram.TelegramClient.class,
         CollectionServiceIngestTest.TestBeans.class})
 class CollectionServiceIngestTest {
 
@@ -58,7 +62,8 @@ class CollectionServiceIngestTest {
 
     @TestConfiguration
     @EnableConfigurationProperties({JobRetentionProperties.class, PrioritySearchProperties.class,
-            MatchProfileProperties.class, ScoringWeights.class})
+            MatchProfileProperties.class, ScoringWeights.class,
+            com.jobhunter.notification.infrastructure.telegram.TelegramProperties.class})
     static class TestBeans {
         @Bean
         FakeCollector fakeCollector() {
@@ -98,12 +103,17 @@ class CollectionServiceIngestTest {
     @Autowired JobPostingVersionRepository versions;
     @Autowired CompanyRepository companies;
     @Autowired JobSourceRepository sources;
+    @Autowired com.jobhunter.account.application.AccountService accounts;
+    @Autowired com.jobhunter.personalization.infrastructure.UserJobMatchRepository userMatches;
 
     private JobSource greenhouse;
     private JobSource linkedin;
 
+    private java.util.UUID owner;
+
     @BeforeEach
     void setUp() {
+        owner = accounts.owner().getId();
         Company company = companies.save(new Company("Empresa Teste", "empresa-teste", "TECH", 3, null));
         greenhouse = sources.save(new JobSource(company.getId(), "Teste Greenhouse", SourceType.GREENHOUSE,
                 "https://example.com/gh", 900));
@@ -131,10 +141,13 @@ class CollectionServiceIngestTest {
 
         Job job = only();
         assertThat(job.getTitle()).isEqualTo("Desenvolvedor Java Júnior");
-        assertThat(job.getMatchScore()).isGreaterThanOrEqualTo(60);
-        assertThat(job.getDevsecopsScore()).isNotNull();
         assertThat(job.getCareerTrack()).isNotNull();
-        assertThat(matches.findByJobIdOrderByCreatedAtDesc(job.getId())).hasSize(1);
+        // Avaliação do usuário materializada (score com o perfil dele) + histórico
+        var match = userMatches.findByUserIdAndJobId(owner, job.getId()).orElseThrow();
+        assertThat(match.getScore()).isGreaterThanOrEqualTo(60);
+        assertThat(match.getDevsecopsScore()).isNotNull();
+        assertThat(match.isVisible()).isTrue();
+        assertThat(matches.findByUserIdAndJobIdOrderByCreatedAtDesc(owner, job.getId())).hasSize(1);
     }
 
     @Test

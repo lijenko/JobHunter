@@ -23,6 +23,9 @@ public class JobMatch {
     @Column(nullable = false)
     private UUID jobId;
 
+    /** Usuário dono da avaliação (perfil e regras dele). */
+    private UUID userId;
+
     @Column(nullable = false)
     private int profileVersion;
 
@@ -52,9 +55,10 @@ public class JobMatch {
     protected JobMatch() {
     }
 
-    public JobMatch(UUID jobId, int profileVersion, String scoringVersion, int totalScore, Integer devsecopsScore,
+    public JobMatch(UUID userId, UUID jobId, int profileVersion, String scoringVersion, int totalScore, Integer devsecopsScore,
                     String careerTrack, String opportunityType, String resultHash, String breakdown) {
         this.id = UUID.randomUUID();
+        this.userId = userId;
         this.jobId = jobId;
         this.profileVersion = profileVersion;
         this.scoringVersion = scoringVersion;
@@ -68,6 +72,7 @@ public class JobMatch {
 
     public UUID getId() { return id; }
     public UUID getJobId() { return jobId; }
+    public UUID getUserId() { return userId; }
     public int getProfileVersion() { return profileVersion; }
     public String getScoringVersion() { return scoringVersion; }
     public int getTotalScore() { return totalScore; }

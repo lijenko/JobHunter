@@ -1,5 +1,6 @@
 package com.jobhunter.profile.application;
 
+import com.jobhunter.account.application.AccountService;
 import com.jobhunter.matching.application.MatchProfile;
 import com.jobhunter.matching.application.MatchProfileProperties;
 import com.jobhunter.matching.application.MatchProfileProvider;
@@ -28,13 +29,18 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Perfil do candidato (único usuário). Fonte de verdade do matching: skills, cargos-alvo,
- * localizações e pretensão salarial. Mudanças relevantes incrementam a versão do perfil e
- * publicam {@link ProfileChangedEvent}, que dispara a reavaliação das vagas.
+ * Perfil do candidato, um por usuário. Fonte de verdade do matching: skills, cargos-alvo, localizações e
+ * pretensão salarial. Mudanças relevantes incrementam a versão do perfil e publicam
+ * {@link ProfileChangedEvent}, que dispara a reavaliação das vagas DAQUELE usuário.
+ *
+ * <p>Os valores do application.yml (job-hunter.profile) só servem de perfil inicial do dono; usuários novos
+ * começam vazios e preenchem o próprio perfil.</p>
  */
 @Service
 public class CandidateProfileService implements MatchProfileProvider {
@@ -46,13 +52,14 @@ public class CandidateProfileService implements MatchProfileProvider {
     private final MatchProfileProperties defaults;
     private final ApplicationEventPublisher events;
     private final AuditService audit;
+    private final AccountService accounts;
 
-    private volatile MatchProfile cached;
+    private final Map<UUID, MatchProfile> cache = new ConcurrentHashMap<>();
 
     public CandidateProfileService(CandidateProfileRepository profiles, SkillRepository skills,
                                    WorkExperienceRepository experiences, ResumeRepository resumes,
                                    MatchProfileProperties defaults, ApplicationEventPublisher events,
-                                   AuditService audit) {
+                                   AuditService audit, AccountService accounts) {
         this.profiles = profiles;
         this.skills = skills;
         this.experiences = experiences;
@@ -60,38 +67,45 @@ public class CandidateProfileService implements MatchProfileProvider {
         this.defaults = defaults;
         this.events = events;
         this.audit = audit;
+        this.accounts = accounts;
     }
 
     @Override
     public MatchProfile current() {
-        MatchProfile profile = cached;
-        if (profile == null) {
-            profile = build();
-            cached = profile;
-        }
-        return profile;
+        return forUser(accounts.current().getId());
+    }
+
+    @Override
+    public MatchProfile forUser(UUID userId) {
+        return cache.computeIfAbsent(userId, this::build);
     }
 
     public void invalidate() {
-        cached = null;
+        cache.clear();
     }
 
-    private MatchProfile build() {
-        var stored = profiles.findFirstByOrderByCreatedAtAsc();
+    @Override
+    public void invalidate(UUID userId) {
+        cache.remove(userId);
+    }
+
+    private MatchProfile build(UUID userId) {
+        boolean owner = userId.equals(accounts.owner().getId());
+        var stored = profiles.findFirstByUserIdOrderByCreatedAtAsc(userId);
         if (stored.isEmpty()) {
-            return MatchProfile.fromProperties(defaults);
+            return owner ? MatchProfile.fromProperties(defaults) : emptyProfile();
         }
         CandidateProfile p = stored.get();
         List<Skill> skillList = skills.findByProfileIdOrderByNameAsc(p.getId());
-        List<MatchProfile.ProfileSkill> profileSkills = skillList.isEmpty()
+        List<MatchProfile.ProfileSkill> profileSkills = skillList.isEmpty() && owner
                 ? MatchProfile.fromProperties(defaults).skills()
                 : skillList.stream().map(s -> new MatchProfile.ProfileSkill(
                         s.getName(), s.getProficiency().weight(), s.getProficiency().name())).toList();
         return new MatchProfile(
                 p.getVersion(),
                 profileSkills,
-                p.getTargetRoles().isEmpty() ? defaults.desiredRoles() : p.getTargetRoles(),
-                p.getPreferredLocations().isEmpty() ? defaults.desiredLocations() : p.getPreferredLocations(),
+                p.getTargetRoles().isEmpty() && owner ? defaults.desiredRoles() : p.getTargetRoles(),
+                p.getPreferredLocations().isEmpty() && owner ? defaults.desiredLocations() : p.getPreferredLocations(),
                 defaults.negativeKeywords(),
                 defaults.nonTechKeywords(),
                 p.getMinSalary(),
@@ -99,9 +113,24 @@ public class CandidateProfileService implements MatchProfileProvider {
                 p.getLanguages());
     }
 
+    /** Usuário sem perfil: nenhuma skill nem cargo presumidos (nada de "experiência" que ele não declarou). */
+    private MatchProfile emptyProfile() {
+        return new MatchProfile(0, List.of(), List.of(), List.of(), defaults.negativeKeywords(),
+                defaults.nonTechKeywords(), null, false, null);
+    }
+
     @Transactional
     public CandidateProfile getOrCreate() {
-        return profiles.findFirstByOrderByCreatedAtAsc().orElseGet(() -> profiles.save(new CandidateProfile(null)));
+        return getOrCreate(accounts.current().getId());
+    }
+
+    @Transactional
+    public CandidateProfile getOrCreate(UUID userId) {
+        return profiles.findFirstByUserIdOrderByCreatedAtAsc(userId).orElseGet(() -> {
+            CandidateProfile created = new CandidateProfile(null);
+            created.setUserId(userId);
+            return profiles.save(created);
+        });
     }
 
     @Transactional
@@ -217,11 +246,11 @@ public class CandidateProfileService implements MatchProfileProvider {
         audit.record("EXPERIENCE_DELETED", "WorkExperience", id, exp.getTitle());
     }
 
-    /** Nomes canônicos das skills atuais (para marcar o que o currículo traz de novo). */
+    /** Nomes canônicos das skills atuais do usuário (para marcar o que o currículo traz de novo). */
     @Transactional(readOnly = true)
     public Set<String> skillKeys() {
         Set<String> keys = new HashSet<>();
-        profiles.findFirstByOrderByCreatedAtAsc().ifPresent(p ->
+        profiles.findFirstByUserIdOrderByCreatedAtAsc(accounts.current().getId()).ifPresent(p ->
                 skills.findByProfileIdOrderByNameAsc(p.getId()).forEach(s -> keys.add(skillKey(s.getName()))));
         return keys;
     }
@@ -240,9 +269,13 @@ public class CandidateProfileService implements MatchProfileProvider {
     private void changed(CandidateProfile p, String action, String details) {
         p.bumpVersion();
         profiles.save(p);
-        cached = null;
+        if (p.getUserId() != null) {
+            cache.remove(p.getUserId());
+        } else {
+            cache.clear();
+        }
         audit.record(action, "CandidateProfile", p.getId(), details);
-        events.publishEvent(new ProfileChangedEvent(p.getVersion(), action));
+        events.publishEvent(new ProfileChangedEvent(p.getUserId(), p.getVersion(), action));
     }
 
     private static SkillProficiency proficiencyOrDefault(SkillProficiency proficiency) {

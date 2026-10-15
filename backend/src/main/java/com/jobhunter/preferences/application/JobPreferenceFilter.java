@@ -61,11 +61,23 @@ public final class JobPreferenceFilter {
     private JobPreferenceFilter() {
     }
 
-    public static Result evaluate(Job job, String companyName, JobPreferences p) {
+    /** Todas as regras, inclusive o score mínimo ({@code score} é o score DO USUÁRIO para esta vaga). */
+    public static Result evaluate(Job job, String companyName, Integer score, JobPreferences p) {
+        return evaluate(job, companyName, score, p, true);
+    }
+
+    /**
+     * Só as regras que não dependem do score (nível, local, afirmativas, área, termos, empresa): pré-filtro
+     * barato antes de calcular o score do usuário.
+     */
+    public static Result hardRules(Job job, String companyName, JobPreferences p) {
+        return evaluate(job, companyName, null, p, false);
+    }
+
+    private static Result evaluate(Job job, String companyName, Integer score, JobPreferences p, boolean checkScore) {
         List<Rejection> rejections = new ArrayList<>();
 
-        Integer score = job.getMatchScore();
-        if (score == null || score < p.minScore()) {
+        if (checkScore && (score == null || score < p.minScore())) {
             rejections.add(new Rejection(Rule.SCORE,
                     "Score " + (score == null ? "—" : score) + " abaixo do mínimo " + p.minScore()));
         }

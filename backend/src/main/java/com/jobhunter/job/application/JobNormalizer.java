@@ -128,6 +128,29 @@ public class JobNormalizer {
         return stripAccents(location).toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", "-");
     }
 
+    private static final Pattern CITY_SEPARATOR = Pattern.compile("[,;|\u2014\u2013]| - ");
+    private static final Pattern GENERIC_CITY = Pattern.compile(
+            "^(brasil|brazil|remot\\w*|remote|anywhere|latam|home ?office|hibrid\\w*|hybrid|presencial"
+                    + "|\\d+ (locations?|locais|localidades))$");
+
+    /**
+     * Cidade do local para comparar vagas entre fontes ("São Paulo, SP, Brasil" e "Sao Paulo, Brazil" →
+     * "sao paulo"). Vazio quando o local não diz a cidade ("Brasil", "Remoto", "2 Locations").
+     */
+    public String cityKey(String location) {
+        if (location == null || location.isBlank()) return "";
+        String first = CITY_SEPARATOR.split(stripAccents(location).toLowerCase(Locale.ROOT).trim(), 2)[0]
+                .replaceAll("\\s+", " ").trim();
+        return GENERIC_CITY.matcher(first).matches() ? "" : first;
+    }
+
+    /** Mesma cidade, ou uma das fontes não informa a cidade. */
+    public boolean sameCityOrUnknown(String a, String b) {
+        String ca = cityKey(a);
+        String cb = cityKey(b);
+        return ca.isEmpty() || cb.isEmpty() || ca.equals(cb);
+    }
+
     /**
      * Chave de deduplicação entre fontes: título bruto sem acentos, pontuação
      * ou espaços extras. "IT Developer I- Full Stack " e "IT Developer I - Full Stack"

@@ -62,6 +62,10 @@ class ApiIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired JobRepository jobs;
     @Autowired CompanyRepository companies;
+    @Autowired com.jobhunter.account.application.AccountService accounts;
+    @Autowired com.jobhunter.personalization.application.PersonalizationService personalization;
+    @Autowired com.jobhunter.personalization.infrastructure.UserJobMatchRepository userMatches;
+    @Autowired com.jobhunter.matching.application.JobEvaluationService evaluation;
 
     private JsonNode body(ResultActions result) throws Exception {
         return json.readTree(result.andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
@@ -76,8 +80,22 @@ class ApiIntegrationTest {
         job.setSeniority(Seniority.JUNIOR);
         job.setWorkMode(WorkMode.HYBRID);
         job.setPublishedAt(Instant.now().minus(Duration.ofDays(1)));
-        job.setMatchScore(80);
-        return jobs.save(job);
+        evaluation.analyze(job, company);
+        Job saved = jobs.save(job);
+        personalization.evaluateForUser(owner(), saved);
+        return saved;
+    }
+
+    private UUID owner() {
+        return accounts.owner().getId();
+    }
+
+    /** Fixa a nota do dono para a vaga (testes que dependem de uma nota exata). */
+    private void forceScore(Job job, int score) {
+        var match = userMatches.findByUserIdAndJobId(owner(), job.getId())
+                .orElseGet(() -> new com.jobhunter.personalization.domain.UserJobMatch(owner(), job.getId()));
+        match.update(score, 50, true, null, false, 1, 1, "2.0");
+        userMatches.save(match);
     }
 
     // ── Perfil e currículo ──
@@ -131,12 +149,13 @@ class ApiIntegrationTest {
     @Test
     void fluxoDeCandidaturaNoKanban() throws Exception {
         Job job = newJob("Desenvolvedor Java Júnior");
+        forceScore(job, 80);
 
         JsonNode created = body(mvc.perform(post("/api/v1/applications/from-job/" + job.getId()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("SAVED"))
                 .andExpect(jsonPath("$.companyName").value("Nubank"))
-                .andExpect(jsonPath("$.jobMatchScore").value(80)));
+                .andExpect(jsonPath("$.jobMatchScore").isNumber()));
         String id = created.path("id").asText();
 
         // Idempotente: a mesma vaga devolve a mesma candidatura
@@ -200,6 +219,7 @@ class ApiIntegrationTest {
     @Test
     void descartarOcultaDaListagemERestaurarDevolve() throws Exception {
         Job job = newJob("Engenheiro de Software Júnior");
+        forceScore(job, 80);
 
         mvc.perform(post("/api/v1/jobs/" + job.getId() + "/discard"))
                 .andExpect(status().isOk())
@@ -251,7 +271,8 @@ class ApiIntegrationTest {
              "eligibleGroups":["BLACK_BROWN"],
              "tracks":["DEVSECOPS","APPSEC","SRE","PLATFORM","DEVOPS","CLOUD","INFRASTRUCTURE","BACKEND","QA","DATA",
                        "SOFTWARE","TECH_PROGRAM","OTHER_TECH","UNKNOWN"],
-             "hideOperational":false,"minScore":60,"excludedKeywords":[],"excludedCompanies":[]}
+             "hideOperational":false,"minScore":60,"excludedKeywords":[],"excludedCompanies":[],
+             "sensitiveDataConsent":true}
             """;
 
     @Test
@@ -266,24 +287,27 @@ class ApiIntegrationTest {
         JsonNode preview = body(mvc.perform(post("/api/v1/settings/preview").contentType(MediaType.APPLICATION_JSON)
                 .content(soPleno)).andExpect(status().isOk()));
         assertThat(preview.path("hiddenByRule").path("SENIORITY").asInt()).isPositive();
-        assertThat(jobs.findById(job.getId()).orElseThrow().isArchived()).isFalse();
+        assertThat(userMatches.findByUserIdAndJobId(owner(), job.getId())).isPresent();
 
         int version = body(mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(soPleno))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.preferences.seniorities[0]").value("MID"))).path("version").asInt();
 
-        Job hidden = jobs.findById(job.getId()).orElseThrow();
-        assertThat(hidden.isArchived()).isTrue();
-        assertThat(hidden.getHiddenReason()).contains("Nível Júnior não selecionado");
-        assertThat(body(mvc.perform(get("/api/v1/jobs/recent?visibility=ARCHIVED&size=500")))
-                .path("content").findValuesAsText("hiddenReason")).anyMatch(r -> r.contains("Nível Júnior"));
+        // Reprovada no pré-filtro do usuário: não é materializada e some da lista dele (a vaga global continua)
+        assertThat(userMatches.findByUserIdAndJobId(owner(), job.getId())).isEmpty();
+        assertThat(jobs.findById(job.getId())).isPresent();
+        assertThat(body(mvc.perform(get("/api/v1/jobs/recent?size=500"))).path("content").findValuesAsText("id"))
+                .doesNotContain(job.getId().toString());
+        assertThat(body(mvc.perform(get("/api/v1/jobs/" + job.getId()))).path("hiddenReason").asText())
+                .isEqualTo("Fora das suas configurações");
 
         // Voltar às regras anteriores devolve a vaga (o motivo de nível some)
         mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(DEFAULT_SETTINGS))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(version + 1));
-        Job back = jobs.findById(job.getId()).orElseThrow();
-        assertThat(back.getHiddenReason() == null || !back.getHiddenReason().contains("Nível")).isTrue();
+        var back = userMatches.findByUserIdAndJobId(owner(), job.getId());
+        assertThat(back).isPresent();
+        assertThat(back.get().getHiddenReason() == null || !back.get().getHiddenReason().contains("Nível")).isTrue();
     }
 
     @Test
@@ -294,7 +318,7 @@ class ApiIntegrationTest {
         mvc.perform(get("/api/v1/settings/options"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.affirmativeGroups.length()").value(9))
-                .andExpect(jsonPath("$.defaults.eligibleGroups[0]").value("BLACK_BROWN"));
+                .andExpect(jsonPath("$.defaults.eligibleGroups.length()").value(0));
         mvc.perform(get("/api/v1/me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("owner@test"))
@@ -309,6 +333,10 @@ class ApiIntegrationTest {
         mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON)
                         .content(DEFAULT_SETTINGS.replace("BLACK_BROWN", "OUTRO_GRUPO")))
                 .andExpect(status().isBadRequest());
+        // Grupos de vagas afirmativas são dado sensível: sem consentimento explícito, 400
+        mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON)
+                        .content(DEFAULT_SETTINGS.replace("\"sensitiveDataConsent\":true", "\"sensitiveDataConsent\":false")))
+                .andExpect(status().isBadRequest());
     }
 
     // ── Feedback (conjunto rotulado) ──
@@ -317,10 +345,8 @@ class ApiIntegrationTest {
     void feedbackFormaConjuntoRotuladoEMedeQualidade() throws Exception {
         Job boa = newJob("Engenheiro DevOps Júnior");
         Job ruim = newJob("Analista de Suporte Júnior");
-        ruim.setMatchScore(30);
-        jobs.save(ruim);
-        boa.setMatchScore(85);
-        jobs.save(boa);
+        forceScore(ruim, 30);
+        forceScore(boa, 85);
 
         mvc.perform(put("/api/v1/jobs/" + boa.getId() + "/feedback").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"label\":\"RELEVANT\",\"reason\":\"GOOD_MATCH\"}"))

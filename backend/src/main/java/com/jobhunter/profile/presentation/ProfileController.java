@@ -1,6 +1,5 @@
 package com.jobhunter.profile.presentation;
 
-import com.jobhunter.matching.application.JobEvaluationService;
 import com.jobhunter.profile.application.CandidateProfileService;
 import com.jobhunter.profile.application.ProfileDtos.BulkSkillRequest;
 import com.jobhunter.profile.application.ProfileDtos.ExperienceRequest;
@@ -35,13 +34,16 @@ public class ProfileController {
 
     private final CandidateProfileService profileService;
     private final ResumeImportService resumeService;
-    private final JobEvaluationService evaluationService;
+    private final com.jobhunter.personalization.application.PersonalizationService personalization;
+    private final com.jobhunter.account.application.AccountService accounts;
 
     public ProfileController(CandidateProfileService profileService, ResumeImportService resumeService,
-                             JobEvaluationService evaluationService) {
+                             com.jobhunter.personalization.application.PersonalizationService personalization,
+                             com.jobhunter.account.application.AccountService accounts) {
         this.profileService = profileService;
         this.resumeService = resumeService;
-        this.evaluationService = evaluationService;
+        this.personalization = personalization;
+        this.accounts = accounts;
     }
 
     @GetMapping
@@ -126,10 +128,10 @@ public class ProfileController {
         resumeService.delete(id);
     }
 
-    /** Reavalia todas as vagas com o perfil atual (normalmente automático após mudanças no perfil). */
+    /** Reavalia todas as vagas para o usuário (normalmente automático após mudanças no perfil). */
     @PostMapping("/reevaluate")
     public Map<String, Object> reevaluate() {
-        int changed = evaluationService.reevaluateAll("manual");
+        int changed = personalization.recomputeUser(accounts.current().getId());
         return Map.of("updatedJobs", changed);
     }
 

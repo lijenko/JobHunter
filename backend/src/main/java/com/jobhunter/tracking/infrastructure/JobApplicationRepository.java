@@ -13,17 +13,22 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+/** Candidaturas. Toda leitura feita em nome de um usuário filtra por {@code userId} (isolamento). */
 public interface JobApplicationRepository extends JpaRepository<JobApplication, UUID> {
 
-    List<JobApplication> findAllByOrderByUpdatedAtDesc();
+    List<JobApplication> findByUserIdOrderByUpdatedAtDesc(UUID userId);
 
-    Optional<JobApplication> findFirstByJobId(UUID jobId);
+    Optional<JobApplication> findByIdAndUserId(UUID id, UUID userId);
 
-    List<JobApplication> findByJobIdIn(Collection<UUID> jobIds);
+    Optional<JobApplication> findFirstByUserIdAndJobId(UUID userId, UUID jobId);
 
-    long countByStatusIn(Collection<ApplicationStatus> statuses);
+    boolean existsByUserIdAndJobId(UUID userId, UUID jobId);
 
-    long countByAppliedAtIsNotNull();
+    List<JobApplication> findByUserIdAndJobIdNotNull(UUID userId);
+
+    long countByUserIdAndStatusIn(UUID userId, Collection<ApplicationStatus> statuses);
+
+    long countByUserIdAndAppliedAtIsNotNull(UUID userId);
 
     List<JobApplication> findByReminderSentFalseAndNextStepAtBefore(Instant before);
 

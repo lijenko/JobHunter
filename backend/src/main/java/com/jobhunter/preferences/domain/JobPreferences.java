@@ -68,9 +68,22 @@ public record JobPreferences(
     }
 
     /**
-     * Padrão inicial: júnior/trainee; híbrido ou presencial em São Paulo (com região metropolitana) ou
-     * remoto no Brasil; vagas afirmativas só para pessoas negras (pretas e pardas); todas as áreas de
-     * tecnologia; score mínimo 60.
+     * Regras iniciais do DONO da instância, como ele pediu: júnior/trainee; híbrido ou presencial em
+     * São Paulo (com região metropolitana) ou remoto no Brasil; vagas afirmativas só para pessoas negras
+     * (pretas e pardas) — com consentimento registrado na criação, revogável na tela de Configurações.
+     */
+    public static JobPreferences ownerInitial() {
+        JobPreferences d = defaults();
+        return new JobPreferences(1, d.seniorities(), d.includeUnknownSeniority(), d.workModes(),
+                d.includeUnknownWorkMode(), List.of("São Paulo"), true, RemoteScope.BRAZIL,
+                EnumSet.of(AffirmativeGroup.BLACK_BROWN), d.tracks(), d.hideOperational(), d.minScore(),
+                d.excludedKeywords(), d.excludedCompanies());
+    }
+
+    /**
+     * Padrão para usuários novos: júnior/trainee, qualquer modalidade e cidade, remoto no Brasil, todas as
+     * áreas de tecnologia, score mínimo 60 e NENHUM grupo de vaga afirmativa (escolha opcional, com
+     * consentimento explícito — dado sensível).
      */
     public static JobPreferences defaults() {
         return new JobPreferences(
@@ -79,10 +92,10 @@ public record JobPreferences(
                 true,
                 EnumSet.of(WorkMode.REMOTE, WorkMode.HYBRID, WorkMode.ONSITE),
                 true,
-                List.of("São Paulo"),
+                List.of(),
                 true,
                 RemoteScope.BRAZIL,
-                EnumSet.of(AffirmativeGroup.BLACK_BROWN),
+                EnumSet.noneOf(AffirmativeGroup.class),
                 EnumSet.complementOf(EnumSet.of(CareerTrack.NON_TECH)),
                 false,
                 60,

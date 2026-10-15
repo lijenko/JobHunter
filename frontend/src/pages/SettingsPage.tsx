@@ -6,7 +6,7 @@ import { Card } from '../components/Card'
 import { CheckboxCard } from '../components/CheckboxCard'
 import { TagInput } from '../components/TagInput'
 import { Toggle } from '../components/Toggle'
-import { RULE_LABELS, TRACK_GROUPS, sameSettings, toSettings, toggle, validate } from '../lib/settings'
+import { RULE_LABELS, TRACK_GROUPS, fromView, sameSettings, toSettings, toggle, validate } from '../lib/settings'
 
 type Status = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; message: string } | { kind: 'error'; message: string }
 
@@ -24,7 +24,7 @@ export function SettingsPage() {
     Promise.all([api.settingsOptions(), api.settings()])
       .then(([opts, view]) => {
         setOptions(opts)
-        const current = toSettings(view.preferences)
+        const current = fromView(view)
         setSaved(current)
         setForm(current)
         setVersion(view.version)
@@ -71,7 +71,7 @@ export function SettingsPage() {
     setStatus({ kind: 'saving' })
     try {
       const view = await api.saveSettings(form)
-      const current = toSettings(view.preferences)
+      const current = fromView(view)
       setSaved(current)
       setForm(current)
       setVersion(view.version)
@@ -184,17 +184,31 @@ export function SettingsPage() {
           </>
         }
       >
-        <p className="mb-3 text-sm font-medium text-slate-200">Faço parte de:</p>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {options.affirmativeGroups.map((o) => (
-            <CheckboxCard
-              key={o.value}
-              label={o.label}
-              checked={form.eligibleGroups.includes(o.value)}
-              onChange={(on) => update({ eligibleGroups: toggle(form.eligibleGroups, o.value, on) })}
-            />
-          ))}
-        </div>
+        <Toggle
+          label="Autorizo guardar de quais grupos faço parte"
+          description="É um dado pessoal sensível (LGPD): é opcional, usado só para filtrar vagas afirmativas e você pode revogar a qualquer momento — ao revogar, os grupos são apagados."
+          checked={form.sensitiveDataConsent}
+          onChange={(v) => update({ sensitiveDataConsent: v, eligibleGroups: v ? form.eligibleGroups : [] })}
+        />
+        {form.sensitiveDataConsent ? (
+          <>
+            <p className="mt-3 mb-3 text-sm font-medium text-slate-200">Faço parte de:</p>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {options.affirmativeGroups.map((o) => (
+                <CheckboxCard
+                  key={o.value}
+                  label={o.label}
+                  checked={form.eligibleGroups.includes(o.value)}
+                  onChange={(on) => update({ eligibleGroups: toggle(form.eligibleGroups, o.value, on) })}
+                />
+              ))}
+            </div>
+          </>
+        ) : (
+          <p className="mt-2 text-sm text-slate-400">
+            Sem essa autorização, vagas exclusivas para algum grupo ficam ocultas; vagas abertas a todos aparecem normalmente.
+          </p>
+        )}
       </Card>
 
       <Card
@@ -276,6 +290,26 @@ export function SettingsPage() {
         </div>
       </Card>
 
+      <Card title="Notificações" description="Alertas no Telegram para vagas novas visíveis com as suas regras.">
+        <Toggle
+          label="Receber notificações"
+          checked={form.notificationsEnabled}
+          onChange={(v) => update({ notificationsEnabled: v })}
+        />
+        <label className="mt-2 block">
+          <span className="mb-1 block text-sm font-medium text-slate-200">Chat do Telegram</span>
+          <input
+            value={form.telegramChatId ?? ''}
+            onChange={(e) => update({ telegramChatId: e.target.value.trim() || null })}
+            placeholder="ID do chat (fale com o bot e use o /start para obtê-lo)"
+            className="w-full rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+          />
+          <span className="mt-1 block text-xs text-slate-400">
+            Vazio: o administrador da instância usa o chat configurado no servidor (TELEGRAM_CHAT_ID).
+          </span>
+        </label>
+      </Card>
+
       <footer className="fixed inset-x-0 bottom-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3">
           <div className="min-w-0 flex-1 text-sm">
@@ -306,7 +340,18 @@ export function SettingsPage() {
             {status.kind === 'error' && <p className="mt-1 text-red-300">{status.message}</p>}
           </div>
           <div className="flex gap-2">
-            <Button variant="ghost" onClick={() => update(toSettings(options.defaults))}>
+            <Button
+              variant="ghost"
+              onClick={() =>
+                update(
+                  toSettings(options.defaults, {
+                    sensitiveDataConsent: form.sensitiveDataConsent,
+                    telegramChatId: form.telegramChatId,
+                    notificationsEnabled: form.notificationsEnabled,
+                  }),
+                )
+              }
+            >
               Restaurar padrão
             </Button>
             <Button variant="secondary" disabled={!dirty} onClick={() => saved && setForm(saved)}>

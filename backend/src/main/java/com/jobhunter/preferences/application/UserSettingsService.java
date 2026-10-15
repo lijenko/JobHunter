@@ -2,10 +2,15 @@ package com.jobhunter.preferences.application;
 
 import com.jobhunter.account.application.AccountService;
 import com.jobhunter.account.domain.AppUser;
-import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.infrastructure.JobRepository;
+import com.jobhunter.matching.application.MatchProfile;
+import com.jobhunter.matching.application.MatchingService;
+import com.jobhunter.personalization.domain.UserJobMatch;
+import com.jobhunter.personalization.domain.UserJobState;
+import com.jobhunter.personalization.infrastructure.UserJobMatchRepository;
+import com.jobhunter.personalization.infrastructure.UserJobStateRepository;
 import com.jobhunter.preferences.application.SettingsDtos.Preview;
 import com.jobhunter.preferences.application.SettingsDtos.SettingsView;
 import com.jobhunter.preferences.domain.JobPreferences;
@@ -25,10 +30,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
- * Configurações de vagas por usuário. As rotinas em segundo plano (coleta e avaliação) usam as regras
- * do dono ({@link #ownerPreferences()}, em cache); a API usa as do usuário autenticado.
+ * Configurações de vagas, uma por usuário. A avaliação de cada usuário usa as regras dele
+ * ({@link #preferencesFor(UUID)}, em cache); a API usa as do usuário autenticado.
  */
 @Service
 public class UserSettingsService {
@@ -38,85 +46,124 @@ public class UserSettingsService {
     private final JobRepository jobs;
     private final CompanyRepository companies;
     private final JobApplicationRepository applications;
+    private final UserJobMatchRepository matches;
+    private final UserJobStateRepository states;
+    private final MatchingService matching;
     private final ApplicationEventPublisher events;
     private final AuditService audit;
 
-    private volatile JobPreferences ownerCache;
+    private final Map<UUID, JobPreferences> cache = new ConcurrentHashMap<>();
+    private final org.springframework.transaction.support.TransactionTemplate newTransaction;
 
     public UserSettingsService(UserSettingsRepository settings, AccountService accounts, JobRepository jobs,
                                CompanyRepository companies, JobApplicationRepository applications,
-                               ApplicationEventPublisher events, AuditService audit) {
+                               UserJobMatchRepository matches, UserJobStateRepository states, MatchingService matching,
+                               ApplicationEventPublisher events, AuditService audit,
+                               org.springframework.transaction.PlatformTransactionManager transactionManager) {
+        this.newTransaction = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        this.newTransaction.setPropagationBehavior(
+                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.settings = settings;
         this.accounts = accounts;
         this.jobs = jobs;
         this.companies = companies;
         this.applications = applications;
+        this.matches = matches;
+        this.states = states;
+        this.matching = matching;
         this.events = events;
         this.audit = audit;
     }
 
-    /** Regras usadas na avaliação das vagas (dono da instância). */
-    public JobPreferences ownerPreferences() {
-        JobPreferences cached = ownerCache;
-        if (cached == null) {
-            cached = getOrCreate(accounts.owner()).toPreferences();
-            ownerCache = cached;
-        }
-        return cached;
+    /** Regras de um usuário (em cache). */
+    public JobPreferences preferencesFor(UUID userId) {
+        return cache.computeIfAbsent(userId, id -> getOrCreate(id).toPreferences());
     }
 
-    /** Descarta o cache (a reavaliação chama isto depois do commit das novas regras). */
+    /** Regras do dono da instância. */
+    public JobPreferences ownerPreferences() {
+        return preferencesFor(accounts.owner().getId());
+    }
+
     public void invalidate() {
-        ownerCache = null;
+        cache.clear();
+    }
+
+    public void invalidate(UUID userId) {
+        cache.remove(userId);
+    }
+
+    /** Chat do Telegram e se o usuário quer receber notificações. */
+    @Transactional
+    public UserSettings channelFor(UUID userId) {
+        return getOrCreate(userId);
     }
 
     @Transactional
     public SettingsView current() {
-        UserSettings s = getOrCreate(accounts.current());
-        return new SettingsView(s.toPreferences(), s.getVersion(), s.getUpdatedAt());
+        return view(getOrCreate(accounts.current().getId()));
     }
 
     @Transactional
     public SettingsView update(SettingsDtos.SettingsRequest request) {
         AppUser user = accounts.current();
-        UserSettings s = getOrCreate(user);
+        UserSettings s = getOrCreate(user.getId());
         JobPreferences proposed = request.toPreferences(s.getVersion());
+        s.setSensitiveConsent(request.sensitiveDataConsent());
         s.apply(proposed);
-        settings.save(s);
-        boolean owner = user.getId().equals(accounts.owner().getId());
-        if (owner) {
-            ownerCache = null;
+        s.setTelegramChatId(request.telegramChatId());
+        if (request.notificationsEnabled() != null) {
+            s.setNotificationsEnabled(request.notificationsEnabled());
         }
+        settings.save(s);
+        cache.remove(user.getId());
         audit.record("SETTINGS_UPDATED", "UserSettings", s.getId(), "versão " + s.getVersion());
-        events.publishEvent(new SettingsChangedEvent(user.getId(), s.getVersion(), owner));
-        return new SettingsView(s.toPreferences(), s.getVersion(), s.getUpdatedAt());
+        events.publishEvent(new SettingsChangedEvent(user.getId(), s.getVersion(), true));
+        return view(s);
     }
 
-    /** Simula as regras propostas sobre as vagas já coletadas (descartadas ficam de fora), sem gravar nada. */
+    /**
+     * Simula as regras propostas sobre as vagas já guardadas, com o score DESTE usuário (o salvo, ou
+     * calculado na hora para vagas que ele ainda não tinha avaliado). Não grava nada.
+     */
     @Transactional(readOnly = true)
     public Preview preview(SettingsDtos.SettingsRequest request) {
+        AppUser user = accounts.current();
         JobPreferences proposed = request.toPreferences(0);
-        Map<UUID, String> companyNames = new HashMap<>();
-        companies.findAll().forEach(c -> companyNames.put(c.getId(), c.getName()));
+        MatchProfile profile = matching.currentProfile();
+        Map<UUID, com.jobhunter.company.domain.Company> companyById = new HashMap<>();
+        companies.findAll().forEach(c -> companyById.put(c.getId(), c));
         Set<UUID> applied = new HashSet<>();
-        applications.findAll().forEach(a -> {
-            if (a.getJobId() != null) applied.add(a.getJobId());
-        });
+        applications.findByUserIdAndJobIdNotNull(user.getId()).forEach(a -> applied.add(a.getJobId()));
+        Map<UUID, UserJobMatch> stored = matches.findByUserId(user.getId()).stream()
+                .collect(Collectors.toMap(UserJobMatch::getJobId, Function.identity()));
+        Map<UUID, UserJobState> userStates = states.findByUserId(user.getId()).stream()
+                .collect(Collectors.toMap(UserJobState::getJobId, Function.identity()));
 
         int evaluated = 0, currentlyVisible = 0, visible = 0;
         Map<JobPreferenceFilter.Rule, Integer> byRule = new EnumMap<>(JobPreferenceFilter.Rule.class);
         List<String> examples = new ArrayList<>();
         for (Job job : jobs.findAll()) {
-            if (job.isDiscarded()) continue;
+            UserJobState state = userStates.get(job.getId());
+            if (state != null && state.isDiscarded()) continue;
             evaluated++;
-            if (!job.isArchived()) currentlyVisible++;
-            JobPreferenceFilter.Result result = JobPreferenceFilter.evaluate(job, companyNames.get(job.getCompanyId()), proposed);
-            if (result.passes() || job.isFavorite() || applied.contains(job.getId())) {
+            UserJobMatch current = stored.get(job.getId());
+            if (current != null && current.isVisible()) currentlyVisible++;
+            var company = companyById.get(job.getCompanyId());
+            String companyName = company == null ? null : company.getName();
+            boolean pinned = (state != null && state.isFavorite()) || applied.contains(job.getId());
+
+            JobPreferenceFilter.Result result = JobPreferenceFilter.hardRules(job, companyName, proposed);
+            if (result.passes()) {
+                int score = current != null ? current.getScore() : matching.score(job, company, profile).score();
+                result = JobPreferenceFilter.evaluate(job, companyName, score, proposed);
+            }
+            if (result.passes() || pinned) {
                 visible++;
                 continue;
             }
             result.rejections().forEach(r -> byRule.merge(r.rule(), 1, Integer::sum));
-            if (!job.isArchived() && examples.size() < 8) {
+            if (current != null && current.isVisible() && examples.size() < 8) {
                 examples.add(job.getTitle() + " — " + result.reason());
             }
         }
@@ -125,12 +172,33 @@ public class UserSettingsService {
 
     @Transactional
     public UserSettings getOrCreate(AppUser user) {
-        return settings.findByUserId(user.getId())
-                .orElseGet(() -> settings.save(new UserSettings(user.getId(), JobPreferences.defaults())));
+        return getOrCreate(user.getId());
     }
 
-    /** Nome da empresa (para a regra de empresas excluídas). */
-    public static String companyName(Company company) {
-        return company == null ? null : company.getName();
+    @Transactional
+    public UserSettings getOrCreate(UUID userId) {
+        return settings.findByUserId(userId).orElseGet(() -> create(userId));
+    }
+
+    /** Cria numa transação própria; se outra thread criou antes (startup, 1º acesso), relê o registro dela. */
+    private UserSettings create(UUID userId) {
+        boolean owner = userId.equals(accounts.owner().getId());
+        try {
+            return newTransaction.execute(tx -> {
+                UserSettings created = new UserSettings(userId,
+                        owner ? JobPreferences.ownerInitial() : JobPreferences.defaults());
+                if (owner) {
+                    created.setSensitiveConsent(true);
+                }
+                return settings.saveAndFlush(created);
+            });
+        } catch (org.springframework.dao.DataIntegrityViolationException alreadyCreated) {
+            return settings.findByUserId(userId).orElseThrow(() -> alreadyCreated);
+        }
+    }
+
+    private static SettingsView view(UserSettings s) {
+        return new SettingsView(s.toPreferences(), s.getVersion(), s.getUpdatedAt(), s.getSensitiveConsentAt(),
+                s.getTelegramChatId(), s.isNotificationsEnabled());
     }
 }

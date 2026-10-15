@@ -74,8 +74,6 @@ public class Job {
     @Column(nullable = false, length = 64)
     private String contentHash;
 
-    private Integer matchScore;
-
     /** Texto de salário extraído da descrição, ex.: "R$ 3.500,00" ou "R$ 3.000 a R$ 4.500". */
     @Column(length = 200)
     private String salaryInfo;
@@ -88,31 +86,10 @@ public class Job {
     @Column(length = 500)
     private String benefits;
 
-    @Column(nullable = false)
-    private boolean favorite = false;
+    // Estado e avaliação individuais (favorita, descartada, notificada, urgente, oculta, score) ficam em
+    // user_job_states / user_job_matches. As colunas antigas continuam em jobs só para rollback (V5).
 
-    @Column(nullable = false)
-    private boolean notified = false;
-
-    /** Vaga da busca prioritária (empresa-alvo + cargo de entrada) → alerta de URGÊNCIA. */
-    @Column(columnDefinition = "boolean default false")
-    private Boolean urgent = false;
-
-    /** Score abaixo do mínimo: fica oculta, mas é reavaliada quando o perfil ou as regras mudam. */
-    @Column(nullable = false)
-    private boolean archived = false;
-
-    /** Descartada manualmente pelo usuário. */
-    @Column(nullable = false)
-    private boolean discarded = false;
-
-    /** Por que a vaga está oculta (score baixo ou regras das configurações). Nulo = visível. */
-    @Column(length = 1000)
-    private String hiddenReason;
-
-    /** Alinhamento à trilha DevSecOps (0-100), calculado pelo matching. */
-    private Integer devsecopsScore;
-
+    /** Trilha profissional (atributo da vaga, igual para todos os usuários). */
     @Column(length = 40)
     private String careerTrack;
 
@@ -166,21 +143,10 @@ public class Job {
     public JobStatus getStatus() { return status; }
     public String getIdentityHash() { return identityHash; }
     public String getContentHash() { return contentHash; }
-    public Integer getMatchScore() { return matchScore; }
     public String getSalaryInfo() { return salaryInfo; }
     public String getContractInfo() { return contractInfo; }
     public String getBenefits() { return benefits; }
-    public boolean isFavorite() { return favorite; }
-    public boolean isNotified() { return notified; }
-    public boolean isUrgent() { return Boolean.TRUE.equals(urgent); }
     public Instant getClosedAt() { return closedAt; }
-    public boolean isArchived() { return archived; }
-    public boolean isDiscarded() { return discarded; }
-    public String getHiddenReason() { return hiddenReason; }
-    public void setHiddenReason(String hiddenReason) {
-        this.hiddenReason = hiddenReason != null && hiddenReason.length() > 1000 ? hiddenReason.substring(0, 1000) : hiddenReason;
-    }
-    public Integer getDevsecopsScore() { return devsecopsScore; }
     public String getCareerTrack() { return careerTrack; }
     public String getOpportunityType() { return opportunityType; }
     public Integer getSalaryMin() { return salaryMin; }
@@ -196,19 +162,12 @@ public class Job {
     public void setPublishedAt(Instant publishedAt) { this.publishedAt = publishedAt; }
     public void setStatus(JobStatus status) { this.status = status; }
     public void setContentHash(String contentHash) { this.contentHash = contentHash; }
-    public void setMatchScore(Integer matchScore) { this.matchScore = matchScore; }
     public void setApplyUrl(String applyUrl) { this.applyUrl = applyUrl; }
     public void setSalaryInfo(String salaryInfo) { this.salaryInfo = salaryInfo; }
     public void setContractInfo(String contractInfo) { this.contractInfo = contractInfo; }
     public void setBenefits(String benefits) { this.benefits = benefits; }
-    public void setFavorite(boolean favorite) { this.favorite = favorite; }
-    public void setNotified(boolean notified) { this.notified = notified; }
-    public void setUrgent(boolean urgent) { this.urgent = urgent; }
     public void setClosedAt(Instant closedAt) { this.closedAt = closedAt; }
     public void setTitle(String title) { this.title = title; }
-    public void setArchived(boolean archived) { this.archived = archived; }
-    public void setDiscarded(boolean discarded) { this.discarded = discarded; }
-    public void setDevsecopsScore(Integer devsecopsScore) { this.devsecopsScore = devsecopsScore; }
     public void setCareerTrack(String careerTrack) { this.careerTrack = careerTrack; }
     public void setOpportunityType(String opportunityType) { this.opportunityType = opportunityType; }
     public void setSalaryMin(Integer salaryMin) { this.salaryMin = salaryMin; }

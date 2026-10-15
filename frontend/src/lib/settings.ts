@@ -1,7 +1,23 @@
-import type { CareerTrack, FilterRule, Settings } from '../api/types'
+import type { CareerTrack, FilterRule, Preferences, Settings, SettingsView } from '../api/types'
+
+/** Corpo aceito pela API a partir do que o backend devolveu (regras + canal + consentimento). */
+export function fromView(view: SettingsView): Settings {
+  return toSettings(view.preferences, {
+    sensitiveDataConsent: view.sensitiveConsentAt != null,
+    telegramChatId: view.telegramChatId,
+    notificationsEnabled: view.notificationsEnabled,
+  })
+}
 
 /** Remove a versão e mantém só os campos editáveis (o corpo aceito pela API). */
-export function toSettings(source: Settings & { version?: number }): Settings {
+export function toSettings(
+  source: Preferences | Settings,
+  extra: Pick<Settings, 'sensitiveDataConsent' | 'telegramChatId' | 'notificationsEnabled'> = {
+    sensitiveDataConsent: 'sensitiveDataConsent' in source ? source.sensitiveDataConsent : false,
+    telegramChatId: 'telegramChatId' in source ? source.telegramChatId : null,
+    notificationsEnabled: 'notificationsEnabled' in source ? source.notificationsEnabled : true,
+  },
+): Settings {
   return {
     seniorities: [...source.seniorities],
     includeUnknownSeniority: source.includeUnknownSeniority,
@@ -16,6 +32,9 @@ export function toSettings(source: Settings & { version?: number }): Settings {
     minScore: source.minScore,
     excludedKeywords: [...source.excludedKeywords],
     excludedCompanies: [...source.excludedCompanies],
+    sensitiveDataConsent: extra.sensitiveDataConsent,
+    telegramChatId: extra.telegramChatId,
+    notificationsEnabled: extra.notificationsEnabled,
   }
 }
 
@@ -47,6 +66,9 @@ export function validate(s: Settings): string[] {
   if (s.workModes.length === 0) problems.push('Selecione ao menos uma modalidade de trabalho.')
   if (s.tracks.length === 0) problems.push('Selecione ao menos uma área.')
   if (s.minScore < 0 || s.minScore > 100) problems.push('O score mínimo vai de 0 a 100.')
+  if (s.eligibleGroups.length > 0 && !s.sensitiveDataConsent) {
+    problems.push('Para marcar grupos de vagas afirmativas, autorize o armazenamento desse dado sensível.')
+  }
   return problems
 }
 

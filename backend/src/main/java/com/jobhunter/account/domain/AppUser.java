@@ -37,6 +37,22 @@ public class AppUser {
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
+    /** BCrypt; nulo para contas só com Google. */
+    @Column(length = 100)
+    private String passwordHash;
+
+    /** Identificador estável da conta Google ("sub"), quando vinculada. */
+    @Column(length = 100, unique = true)
+    private String googleSubject;
+
+    @Column(nullable = false)
+    private boolean emailVerified;
+
+    @Column(nullable = false)
+    private boolean enabled = true;
+
+    private Instant lastLoginAt;
+
     protected AppUser() {
     }
 
@@ -56,6 +72,16 @@ public class AppUser {
     public String getDisplayName() { return displayName; }
     public Role getRole() { return role; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getPasswordHash() { return passwordHash; }
+    public String getGoogleSubject() { return googleSubject; }
+    public boolean isEmailVerified() { return emailVerified; }
+    public boolean isEnabled() { return enabled; }
+    public Instant getLastLoginAt() { return lastLoginAt; }
 
     public void setDisplayName(String displayName) { this.displayName = displayName; }
+    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+    public void setGoogleSubject(String googleSubject) { this.googleSubject = googleSubject; }
+    public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
+    public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public void markLogin() { this.lastLoginAt = Instant.now(); }
 }

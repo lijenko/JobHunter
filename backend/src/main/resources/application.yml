@@ -84,15 +84,13 @@ job-hunter:
     auto-analyze-min-score: 75
     auto-analyze-max-per-run: 5
   retention:
-    # Remove vagas publicadas há mais de N dias (usa firstSeenAt quando a fonte não informa a data).
-    # Vagas com score abaixo de min-score são ARQUIVADAS (archive-low-score: true) para poderem ser
-    # reavaliadas quando o perfil mudar; com archive-low-score: false elas são removidas.
-    # Favoritas e vagas com candidatura nunca são removidas. Roda no startup e a cada worker-delay-ms.
+    # Vagas são GLOBAIS: removidas só por idade (publicadas há mais de N dias; usa firstSeenAt quando a
+    # fonte não informa a data). Score mínimo e demais regras são de cada usuário (tela Configurações)
+    # e só ocultam a vaga para ele. Favoritas de qualquer usuário e vagas com candidatura nunca são
+    # removidas. Roda no startup e a cada worker-delay-ms.
     enabled: true
     max-age-days: 30
-    min-score: 60
     keep-favorites: true
-    archive-low-score: true
     worker-delay-ms: 86400000   # 24h
   priority-search:
     # Busca prioritária (URGÊNCIA): no startup, as fontes prioritárias são coletadas antes

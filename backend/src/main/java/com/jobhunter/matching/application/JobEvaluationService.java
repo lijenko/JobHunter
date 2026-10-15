@@ -1,18 +1,15 @@
 package com.jobhunter.matching.application;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
-import com.jobhunter.preferences.application.JobPreferenceFilter;
+import com.jobhunter.job.application.JobNormalizer;
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.infrastructure.JobRepository;
-import com.jobhunter.matching.domain.JobMatch;
-import com.jobhunter.matching.infrastructure.JobMatchRepository;
-import com.jobhunter.profile.application.CandidateProfileService;
+import com.jobhunter.matching.domain.CareerTrack;
+import com.jobhunter.personalization.application.PersonalizationService;
+import com.jobhunter.preferences.application.SettingsChangedEvent;
 import com.jobhunter.profile.application.ProfileChangedEvent;
 import com.jobhunter.salary.application.SalaryParser;
-import com.jobhunter.shared.util.HashUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
@@ -29,10 +26,13 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Aplica o resultado do matching às vagas: score, alinhamento DevSecOps, trilha, tipo de
- * oportunidade, flag de urgência e arquivamento (score abaixo do mínimo). Registra o histórico
- * de avaliações ({@link JobMatch}) sempre que o resultado muda. Reavalia todas as vagas quando
- * o perfil muda — inclusive as arquivadas, que podem voltar a aparecer.
+ * Avaliação das vagas em duas partes:
+ * <ul>
+ *   <li><b>Global</b> ({@link #analyze}): atributos da vaga iguais para todos — salário interpretado, trilha
+ *       profissional e engenharia × operacional. Gravados em {@code jobs}.</li>
+ *   <li><b>Por usuário</b>: score, visibilidade, motivo e urgência — {@link PersonalizationService}.</li>
+ * </ul>
+ * Mudanças de perfil ou de configurações reavaliam só o usuário afetado; o startup reaplica tudo.
  */
 @Service
 public class JobEvaluationService {
@@ -41,90 +41,37 @@ public class JobEvaluationService {
 
     private final JobRepository jobRepository;
     private final CompanyRepository companyRepository;
-    private final JobMatchRepository matchRepository;
     private final MatchingService matchingService;
-    private final PrioritySearchMatcher priorityMatcher;
-    private final com.jobhunter.preferences.application.UserSettingsService settings;
-    private final CandidateProfileService profileService;
-    private final com.jobhunter.tracking.infrastructure.JobApplicationRepository applications;
-    private final com.jobhunter.job.application.JobNormalizer normalizer;
-    private final ObjectMapper objectMapper;
+    private final MatchProfile neutralProfile;
+    private final JobNormalizer normalizer;
+    private final PersonalizationService personalization;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean pending = new AtomicBoolean(false);
 
     public JobEvaluationService(JobRepository jobRepository, CompanyRepository companyRepository,
-                                JobMatchRepository matchRepository, MatchingService matchingService,
-                                PrioritySearchMatcher priorityMatcher,
-                                com.jobhunter.preferences.application.UserSettingsService settings,
-                                CandidateProfileService profileService,
-                                com.jobhunter.tracking.infrastructure.JobApplicationRepository applications,
-                                com.jobhunter.job.application.JobNormalizer normalizer,
-                                ObjectMapper objectMapper) {
+                                MatchingService matchingService, MatchProfileProperties defaults,
+                                JobNormalizer normalizer, PersonalizationService personalization) {
         this.jobRepository = jobRepository;
         this.companyRepository = companyRepository;
-        this.matchRepository = matchRepository;
         this.matchingService = matchingService;
-        this.priorityMatcher = priorityMatcher;
-        this.settings = settings;
-        this.profileService = profileService;
-        this.applications = applications;
+        // Trilha e tipo de oportunidade não dependem das skills: perfil neutro só com as listas globais de termos
+        this.neutralProfile = new MatchProfile(0, java.util.List.of(), java.util.List.of(), java.util.List.of(),
+                defaults.negativeKeywords(), defaults.nonTechKeywords(), null, false, null);
         this.normalizer = normalizer;
-        this.objectMapper = objectMapper;
+        this.personalization = personalization;
     }
 
-    /**
-     * Calcula e aplica o score à vaga (sem salvar a vaga). Se a vaga já está persistida,
-     * grava um novo {@link JobMatch} quando o resultado mudou.
-     */
-    public MatchingService.MatchResult evaluate(Job job, Company company, MatchProfile profile, boolean persisted) {
-        boolean hasApplication = persisted && applications.findFirstByJobId(job.getId()).isPresent();
-        return evaluate(job, company, profile, persisted, hasApplication);
-    }
-
-    private MatchingService.MatchResult evaluate(Job job, Company company, MatchProfile profile, boolean persisted,
-                                                 boolean hasApplication) {
+    /** Atributos globais da vaga (não salva): salário, trilha e engenharia × operacional. */
+    public void analyze(Job job, Company company) {
         applySalary(job);
-        MatchingService.MatchResult result = matchingService.score(job, company, profile);
-        job.setMatchScore(result.score());
-        job.setDevsecopsScore(result.devsecopsScore());
+        MatchingService.MatchResult result = matchingService.score(job, company, neutralProfile);
         job.setCareerTrack(result.careerTrack());
         job.setOpportunityType(result.opportunityType());
-        // Regras do usuário (score mínimo, nível, local, áreas, afirmativas...): fora delas a vaga fica
-        // oculta com o motivo registrado, e volta se as regras mudarem. Favoritas e com candidatura ficam visíveis.
-        JobPreferenceFilter.Result filter = JobPreferenceFilter.evaluate(job, company == null ? null : company.getName(),
-                settings.ownerPreferences());
-        boolean hidden = !filter.passes() && !job.isFavorite() && !hasApplication;
-        job.setArchived(hidden);
-        job.setHiddenReason(hidden ? filter.reason() : null);
-        job.setUrgent(!hidden && priorityMatcher.matches(job, company, result.score()));
-        if (persisted) {
-            recordMatch(job, result, profile.version());
-        }
-        return result;
     }
 
-    public MatchingService.MatchResult evaluate(Job job, Company company) {
-        return evaluate(job, company, profileService.current(), false);
-    }
-
-    /** Grava o histórico de match de uma vaga recém-persistida. */
-    public void recordMatch(Job job, MatchingService.MatchResult result, int profileVersion) {
-        String breakdown;
-        try {
-            breakdown = objectMapper.writeValueAsString(result);
-        } catch (JsonProcessingException e) {
-            log.warn("Falha ao serializar match da vaga {}: {}", job.getId(), e.getMessage());
-            return;
-        }
-        String hash = HashUtil.sha256(MatchingService.SCORING_VERSION + "|" + profileVersion + "|" + breakdown);
-        boolean same = matchRepository.findFirstByJobIdOrderByCreatedAtDesc(job.getId())
-                .map(m -> m.getResultHash().equals(hash))
-                .orElse(false);
-        if (!same) {
-            matchRepository.save(new JobMatch(job.getId(), profileVersion, MatchingService.SCORING_VERSION,
-                    result.score(), result.devsecopsScore(), result.careerTrack(), result.opportunityType(),
-                    hash, breakdown));
-        }
+    /** Vaga de tecnologia (as fora de tecnologia não são guardadas). */
+    public static boolean isTech(Job job) {
+        return !CareerTrack.NON_TECH.name().equals(job.getCareerTrack());
     }
 
     /** Salário mensal e tipo de contrato interpretados a partir do texto já extraído. */
@@ -139,15 +86,18 @@ public class JobEvaluationService {
                 : parsed.contractType().name());
     }
 
-    /** Reavalia todas as vagas. Não gera notificações retroativas. */
-    @Transactional
+    /**
+     * Reaplica as regras globais (senioridade, salário, trilha) a todas as vagas e reavalia todos os usuários.
+     * Não gera notificações retroativas. Pedidos simultâneos são enfileirados.
+     */
     public int reevaluateAll(String reason) {
         pending.set(true);
         int total = 0;
         while (pending.get() && running.compareAndSet(false, true)) {
             try {
                 while (pending.getAndSet(false)) {
-                    total += reevaluateOnce(reason);
+                    total += reanalyzeGlobal(reason);
+                    total += personalization.recomputeAll();
                 }
             } finally {
                 running.set(false);
@@ -159,45 +109,26 @@ public class JobEvaluationService {
         return total;
     }
 
-    private int reevaluateOnce(String reason) {
-        profileService.invalidate();
-        settings.invalidate();
-        MatchProfile profile = profileService.current();
+    private int reanalyzeGlobal(String reason) {
         Map<UUID, Company> companies = new HashMap<>();
         companyRepository.findAll().forEach(c -> companies.put(c.getId(), c));
-        java.util.Set<UUID> appliedJobs = new java.util.HashSet<>();
-        applications.findAll().forEach(a -> {
-            if (a.getJobId() != null) appliedJobs.add(a.getJobId());
-        });
-
         int changed = 0;
-        int archived = 0;
         for (Job job : jobRepository.findAll()) {
-            Integer before = job.getMatchScore();
-            Integer devBefore = job.getDevsecopsScore();
-            boolean urgentBefore = job.isUrgent();
-            boolean archivedBefore = job.isArchived();
-            String trackBefore = job.getCareerTrack();
-            Integer salaryBefore = job.getSalaryMin();
             var seniorityBefore = job.getSeniority();
-            String hiddenBefore = job.getHiddenReason();
+            String trackBefore = job.getCareerTrack();
+            String typeBefore = job.getOpportunityType();
+            Integer salaryBefore = job.getSalaryMin();
             // Regras de senioridade evoluem (ex.: Jovem Aprendiz = estágio): reaplica às vagas existentes
             job.setSeniority(normalizer.detectSeniority(job.getTitle(), job.getDescription()));
-
-            evaluate(job, companies.get(job.getCompanyId()), profile, true, appliedJobs.contains(job.getId()));
-            if (job.isArchived()) archived++;
-            if (!Objects.equals(before, job.getMatchScore()) || !Objects.equals(devBefore, job.getDevsecopsScore())
-                    || urgentBefore != job.isUrgent() || archivedBefore != job.isArchived()
-                    || !Objects.equals(trackBefore, job.getCareerTrack())
-                    || !Objects.equals(salaryBefore, job.getSalaryMin())
-                    || seniorityBefore != job.getSeniority()
-                    || !Objects.equals(hiddenBefore, job.getHiddenReason())) {
+            analyze(job, companies.get(job.getCompanyId()));
+            if (seniorityBefore != job.getSeniority() || !Objects.equals(trackBefore, job.getCareerTrack())
+                    || !Objects.equals(typeBefore, job.getOpportunityType())
+                    || !Objects.equals(salaryBefore, job.getSalaryMin())) {
                 jobRepository.save(job);
                 changed++;
             }
         }
-        log.info("Reavaliação ({}): {} vagas atualizadas, {} ocultas por score baixo ou pelas configurações (perfil v{}).",
-                reason, changed, archived, profile.version());
+        log.info("Reavaliação global ({}): {} vaga(s) com atributos atualizados.", reason, changed);
         return changed;
     }
 
@@ -208,16 +139,18 @@ public class JobEvaluationService {
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void onSettingsChanged(com.jobhunter.preferences.application.SettingsChangedEvent event) {
-        if (event.affectsEvaluation()) {
-            reevaluateAll("configurações v" + event.version());
+    public void onProfileChanged(ProfileChangedEvent event) {
+        if (event.userId() != null) {
+            personalization.recomputeUser(event.userId());
+        } else {
+            personalization.recomputeAll();
         }
     }
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void onProfileChanged(ProfileChangedEvent event) {
-        reevaluateAll("perfil v" + event.version() + " — " + event.reason());
+    public void onSettingsChanged(SettingsChangedEvent event) {
+        personalization.recomputeUser(event.userId());
     }
 }

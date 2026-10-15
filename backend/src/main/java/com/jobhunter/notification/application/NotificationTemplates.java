@@ -12,25 +12,24 @@ import java.util.List;
 @Component
 public class NotificationTemplates {
 
-    public String newJobMessage(Job job, Company company, List<String> matchReasons) {
-        return buildMessage("🚀 Nova vaga encontrada!\n\n", job, company, matchReasons);
+    /** @param score score DO USUÁRIO destinatário para esta vaga */
+    public String newJobMessage(Job job, Company company, int score, List<String> matchReasons) {
+        return buildMessage("🚀 Nova vaga encontrada!\n\n", job, company, score, matchReasons);
     }
 
     /** Alerta da busca prioritária (empresa-alvo + cargo de entrada). */
-    public String urgentJobMessage(Job job, Company company, List<String> matchReasons) {
+    public String urgentJobMessage(Job job, Company company, int score, List<String> matchReasons) {
         return buildMessage("🚨🚨 URGÊNCIA 🚨🚨\n"
                 + "Vaga da busca prioritária (empresa-alvo + cargo de entrada) — candidate-se o quanto antes!\n\n",
-                job, company, matchReasons);
+                job, company, score, matchReasons);
     }
 
-    private String buildMessage(String header, Job job, Company company, List<String> matchReasons) {
+    private String buildMessage(String header, Job job, Company company, int score, List<String> matchReasons) {
         StringBuilder sb = new StringBuilder();
         sb.append(header);
         sb.append("🏢 Empresa: ").append(company != null ? company.getName() : "—").append("\n");
         sb.append("💼 Cargo: ").append(job.getTitle()).append("\n");
-        if (job.getMatchScore() != null) {
-            sb.append("📊 Match: ").append(job.getMatchScore()).append("/100\n");
-        }
+        sb.append("📊 Match: ").append(score).append("/100\n");
         if (job.getSeniority() != null) {
             sb.append("🎯 Nível: ").append(job.getSeniority()).append("\n");
         }

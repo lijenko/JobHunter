@@ -4,6 +4,11 @@ import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.infrastructure.JobRepository;
+import com.jobhunter.personalization.application.PersonalizationService;
+import com.jobhunter.personalization.domain.UserJobMatch;
+import com.jobhunter.personalization.domain.UserJobState;
+import com.jobhunter.personalization.infrastructure.UserJobMatchRepository;
+import com.jobhunter.personalization.infrastructure.UserJobStateRepository;
 import com.jobhunter.shared.audit.AuditService;
 import com.jobhunter.shared.exception.ResourceNotFoundException;
 import com.jobhunter.tracking.application.ApplicationDtos.ApplicationUpdate;
@@ -44,21 +49,28 @@ public class ApplicationService {
     private final CompanyRepository companies;
     private final AuditService audit;
     private final com.jobhunter.account.application.AccountService accounts;
+    private final UserJobStateRepository states;
+    private final UserJobMatchRepository matches;
+    private final PersonalizationService personalization;
 
     public ApplicationService(JobApplicationRepository applications, ApplicationEventRepository events,
                               JobRepository jobs, CompanyRepository companies, AuditService audit,
-                              com.jobhunter.account.application.AccountService accounts) {
+                              com.jobhunter.account.application.AccountService accounts, UserJobStateRepository states,
+                              UserJobMatchRepository matches, PersonalizationService personalization) {
         this.applications = applications;
         this.events = events;
         this.jobs = jobs;
         this.companies = companies;
         this.audit = audit;
         this.accounts = accounts;
+        this.states = states;
+        this.matches = matches;
+        this.personalization = personalization;
     }
 
     @Transactional(readOnly = true)
     public List<ApplicationView> list() {
-        return views(applications.findAllByOrderByUpdatedAtDesc());
+        return views(applications.findByUserIdOrderByUpdatedAtDesc(accounts.current().getId()));
     }
 
     /** Colunas do Kanban na ordem do funil, inclusive as vazias. */
@@ -82,32 +94,33 @@ public class ApplicationService {
 
     @Transactional(readOnly = true)
     public Optional<ApplicationView> findByJob(UUID jobId) {
-        return applications.findFirstByJobId(jobId).map(a -> views(List.of(a)).get(0));
+        return applications.findFirstByUserIdAndJobId(accounts.current().getId(), jobId).map(a -> views(List.of(a)).get(0));
     }
 
     /** Cria a candidatura a partir de uma vaga coletada. Idempotente: se já existir, devolve a atual. */
     @Transactional
     public ApplicationView createFromJob(UUID jobId, FromJobRequest request) {
-        Optional<JobApplication> existing = applications.findFirstByJobId(jobId);
+        UUID userId = accounts.current().getId();
+        Optional<JobApplication> existing = applications.findFirstByUserIdAndJobId(userId, jobId);
         if (existing.isPresent()) {
             return views(List.of(existing.get())).get(0);
         }
         Job job = jobs.findById(jobId).orElseThrow(() -> new ResourceNotFoundException("Vaga não encontrada: " + jobId));
         String company = companies.findById(job.getCompanyId()).map(Company::getName).orElse("—");
         JobApplication application = new JobApplication(job.getId(), company, job.getTitle(), job.getApplyUrl());
-        application.setUserId(accounts.current().getId());
+        application.setUserId(userId);
         ApplicationStatus status = request == null || request.status() == null ? ApplicationStatus.SAVED : request.status();
         application.moveTo(status);
         if (request != null && request.notes() != null && !request.notes().isBlank()) {
             application.setNotes(request.notes());
         }
         applications.save(application);
-        // Vaga com candidatura nunca fica arquivada/descartada nem é removida pela retenção
-        if (job.isArchived() || job.isDiscarded()) {
-            job.setArchived(false);
-            job.setDiscarded(false);
-            jobs.save(job);
-        }
+        // Vaga com candidatura volta a ficar visível para o usuário (e nunca é removida pela retenção)
+        states.findByUserIdAndJobId(userId, jobId).filter(UserJobState::isDiscarded).ifPresent(s -> {
+            s.setDiscarded(false);
+            states.save(s);
+        });
+        personalization.evaluateForUser(userId, job);
         events.save(new ApplicationEvent(application.getId(), ApplicationEvent.Type.CREATED, null, status,
                 "Criada a partir da vaga coletada"));
         audit.record("APPLICATION_CREATED", "Application", application.getId(), company + " — " + job.getTitle());
@@ -192,7 +205,8 @@ public class ApplicationService {
     }
 
     private JobApplication find(UUID id) {
-        return applications.findById(id)
+        // Só as candidaturas do próprio usuário: a de outro usuário responde como inexistente (404)
+        return applications.findByIdAndUserId(id, accounts.current().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Candidatura não encontrada: " + id));
     }
 
@@ -201,13 +215,17 @@ public class ApplicationService {
         List<UUID> jobIds = list.stream().map(JobApplication::getJobId).filter(Objects::nonNull).toList();
         Map<UUID, Job> linked = jobIds.isEmpty() ? Map.of()
                 : jobs.findAllById(jobIds).stream().collect(Collectors.toMap(Job::getId, Function.identity()));
+        UUID userId = list.isEmpty() || list.get(0).getUserId() == null ? accounts.current().getId() : list.get(0).getUserId();
+        Map<UUID, Integer> scores = jobIds.isEmpty() ? Map.of()
+                : matches.findByUserIdAndJobIdIn(userId, jobIds).stream()
+                .collect(Collectors.toMap(UserJobMatch::getJobId, UserJobMatch::getScore));
         return list.stream().map(a -> {
             Job job = a.getJobId() == null ? null : linked.get(a.getJobId());
             return new ApplicationView(a.getId(), a.getJobId(), a.getCompanyName(), a.getJobTitle(), a.getApplyUrl(),
                     a.getStatus(), a.getStatus().label(), a.getAppliedAt(), a.getSalaryExpectation(),
                     a.getNegotiatedSalary(), a.getRecruiterName(), a.getRecruiterContact(), a.getNextStep(),
                     a.getNextStepAt(), a.getNotes(), a.getFeedback(),
-                    job == null ? null : job.getMatchScore(),
+                    job == null ? null : scores.get(job.getId()),
                     job == null ? null : job.getStatus().name(),
                     a.getCreatedAt(), a.getUpdatedAt());
         }).toList();

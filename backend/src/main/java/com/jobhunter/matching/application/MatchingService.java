@@ -76,7 +76,21 @@ public class MatchingService {
 
     /** Usado em testes e quando não há perfil salvo: perfil vem do application.yml, pesos padrão. */
     public MatchingService(MatchProfileProperties profile) {
-        this(() -> MatchProfile.fromProperties(profile), ScoringWeights.DEFAULT);
+        this(fixedProfile(MatchProfile.fromProperties(profile)), ScoringWeights.DEFAULT);
+    }
+
+    private static MatchProfileProvider fixedProfile(MatchProfile profile) {
+        return new MatchProfileProvider() {
+            @Override
+            public MatchProfile current() {
+                return profile;
+            }
+
+            @Override
+            public MatchProfile forUser(java.util.UUID userId) {
+                return profile;
+            }
+        };
     }
 
     @Autowired

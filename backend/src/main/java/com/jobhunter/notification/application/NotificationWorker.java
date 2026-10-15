@@ -22,19 +22,25 @@ public class NotificationWorker {
 
     private final NotificationRepository notificationRepository;
     private final TelegramClient telegramClient;
+    private final NotificationChannels channels;
 
-    public NotificationWorker(NotificationRepository notificationRepository, TelegramClient telegramClient) {
+    public NotificationWorker(NotificationRepository notificationRepository, TelegramClient telegramClient,
+                              NotificationChannels channels) {
         this.notificationRepository = notificationRepository;
         this.telegramClient = telegramClient;
+        this.channels = channels;
     }
 
-    @Scheduled(fixedDelayString = "${job-hunter.notifications.worker-delay-ms:15000}")
+    // Espera o fim do startup (seeds, reavaliação) antes do primeiro envio
+    @Scheduled(fixedDelayString = "${job-hunter.notifications.worker-delay-ms:15000}",
+            initialDelayString = "${job-hunter.notifications.initial-delay-ms:60000}")
     @Transactional
     public void processQueue() {
         List<Notification> due = notificationRepository.findDueNotifications(Instant.now());
         for (Notification notification : due) {
             try {
-                telegramClient.sendMessage(notification.getMessage());
+                // Cada usuário recebe no próprio chat (notificações antigas, sem usuário, vão para o dono)
+                telegramClient.sendMessage(channels.telegramChatFor(notification.getUserId()), notification.getMessage());
                 notification.markDelivered();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

@@ -11,9 +11,9 @@ import java.util.UUID;
 
 public interface JobMatchRepository extends JpaRepository<JobMatch, UUID> {
 
-    Optional<JobMatch> findFirstByJobIdOrderByCreatedAtDesc(UUID jobId);
+    Optional<JobMatch> findFirstByUserIdAndJobIdOrderByCreatedAtDesc(UUID userId, UUID jobId);
 
-    List<JobMatch> findByJobIdOrderByCreatedAtDesc(UUID jobId);
+    List<JobMatch> findByUserIdAndJobIdOrderByCreatedAtDesc(UUID userId, UUID jobId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM JobMatch m WHERE NOT EXISTS (SELECT 1 FROM Job j WHERE j.id = m.jobId)")

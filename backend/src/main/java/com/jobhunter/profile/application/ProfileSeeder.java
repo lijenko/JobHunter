@@ -38,20 +38,30 @@ public class ProfileSeeder implements CommandLineRunner {
     private final CandidateProfileRepository profiles;
     private final SkillRepository skills;
     private final MatchProfileProperties defaults;
+    private final com.jobhunter.account.application.AccountService accounts;
 
-    public ProfileSeeder(CandidateProfileRepository profiles, SkillRepository skills, MatchProfileProperties defaults) {
+    public ProfileSeeder(CandidateProfileRepository profiles, SkillRepository skills, MatchProfileProperties defaults,
+                         com.jobhunter.account.application.AccountService accounts) {
         this.profiles = profiles;
         this.skills = skills;
         this.defaults = defaults;
+        this.accounts = accounts;
     }
 
     @Override
     @Transactional
     public void run(String... args) {
-        if (profiles.count() > 0) {
+        java.util.UUID ownerId = accounts.owner().getId();
+        // Perfis criados antes do multiusuário (sem dono) pertencem ao dono
+        profiles.findAll().stream().filter(p -> p.getUserId() == null).forEach(p -> {
+            p.setUserId(ownerId);
+            profiles.save(p);
+        });
+        if (profiles.findFirstByUserIdOrderByCreatedAtAsc(ownerId).isPresent()) {
             return;
         }
         CandidateProfile profile = new CandidateProfile(null);
+        profile.setUserId(ownerId);
         profile.setHeadline("Profissional de tecnologia em transição para DevSecOps");
         profile.setCareerGoal("Construir carreira em DevSecOps: DevOps, Cloud, segurança de aplicações, "
                 + "automação de infraestrutura, CI/CD e observabilidade.");

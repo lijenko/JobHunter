@@ -14,90 +14,135 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Vagas GLOBAIS (iguais para todos os usuários). O que é individual — score, visibilidade, favorita,
+ * descarte, notificação — fica em user_job_matches / user_job_states; as consultas "ForUser" juntam os dois.
+ * Nas consultas paginadas, o alias da vaga é {@code j} e o da avaliação é {@code m} (para ordenar por m.score).
+ */
 public interface JobRepository extends JpaRepository<Job, UUID> {
 
     Optional<Job> findBySourceIdAndExternalId(UUID sourceId, String externalId);
 
     Optional<Job> findByIdentityHash(String identityHash);
 
-    Page<Job> findByStatus(JobStatus status, Pageable pageable);
+    Page<Job> findByFirstSeenAtAfter(Instant after, Pageable pageable);
 
-    @Query("""
-            SELECT j FROM Job j
-            WHERE LOWER(j.title) LIKE LOWER(CONCAT('%', :query, '%'))
-               OR LOWER(j.normalizedTitle) LIKE LOWER(CONCAT('%', :query, '%'))
-               OR LOWER(j.location) LIKE LOWER(CONCAT('%', :query, '%'))
-            """)
-    Page<Job> search(@Param("query") String query, Pageable pageable);
-
-    Page<Job> findByFirstSeenAtAfter(java.time.Instant after, Pageable pageable);
-
-    /** Dedup entre fontes: mesma empresa + mesmo título normalizado já notificado. */
-    boolean existsByCompanyIdAndNormalizedTitleIgnoreCaseAndNotifiedTrue(UUID companyId, String normalizedTitle);
+    List<Job> findByFirstSeenAtAfter(Instant after);
 
     List<Job> findByCompanyId(UUID companyId);
 
-    List<Job> findByNotifiedFalseAndMatchScoreGreaterThanEqual(int minimumScore);
-
     long countByStatus(JobStatus status);
 
+    // ── Retenção ──
+
     /**
-     * Vagas expiradas pela política de retenção: publicadas (ou vistas pela primeira vez,
-     * quando a fonte não informa a data de publicação) antes do corte; com {@code includeLowScore},
-     * também as com score abaixo do mínimo (ou sem score). Vagas com candidatura nunca expiram.
+     * Vagas expiradas: publicadas (ou vistas pela primeira vez, sem data de publicação) antes do corte.
+     * Nunca expiram: favoritas de algum usuário (com keepFavorites) e vagas com candidatura.
      */
     @Query("""
             SELECT COUNT(j) FROM Job j
-            WHERE (COALESCE(j.publishedAt, j.firstSeenAt) < :cutoff
-                   OR (:includeLowScore = true AND (j.matchScore IS NULL OR j.matchScore < :minScore)))
-              AND (:keepFavorites = false OR j.favorite = false)
+            WHERE COALESCE(j.publishedAt, j.firstSeenAt) < :cutoff
+              AND (:keepFavorites = false OR NOT EXISTS
+                   (SELECT 1 FROM UserJobState s WHERE s.jobId = j.id AND s.favorite = true))
               AND NOT EXISTS (SELECT 1 FROM JobApplication a WHERE a.jobId = j.id)
             """)
-    long countExpired(@Param("cutoff") Instant cutoff,
-                      @Param("minScore") int minScore,
-                      @Param("includeLowScore") boolean includeLowScore,
-                      @Param("keepFavorites") boolean keepFavorites);
+    long countExpired(@Param("cutoff") Instant cutoff, @Param("keepFavorites") boolean keepFavorites);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             DELETE FROM Job j
-            WHERE (COALESCE(j.publishedAt, j.firstSeenAt) < :cutoff
-                   OR (:includeLowScore = true AND (j.matchScore IS NULL OR j.matchScore < :minScore)))
-              AND (:keepFavorites = false OR j.favorite = false)
+            WHERE COALESCE(j.publishedAt, j.firstSeenAt) < :cutoff
+              AND (:keepFavorites = false OR NOT EXISTS
+                   (SELECT 1 FROM UserJobState s WHERE s.jobId = j.id AND s.favorite = true))
               AND NOT EXISTS (SELECT 1 FROM JobApplication a WHERE a.jobId = j.id)
             """)
-    int deleteExpired(@Param("cutoff") Instant cutoff,
-                      @Param("minScore") int minScore,
-                      @Param("includeLowScore") boolean includeLowScore,
-                      @Param("keepFavorites") boolean keepFavorites);
+    int deleteExpired(@Param("cutoff") Instant cutoff, @Param("keepFavorites") boolean keepFavorites);
 
-    // ── Visibilidade: arquivadas (score baixo) e descartadas ficam fora das listagens padrão ──
+    // ── Listagens por usuário ──
 
-    Page<Job> findByArchivedFalseAndDiscardedFalseAndFirstSeenAtAfter(Instant after, Pageable pageable);
+    @Query(value = """
+            SELECT j FROM Job j, UserJobMatch m
+            WHERE m.jobId = j.id AND m.userId = :userId AND m.visible = true AND j.firstSeenAt > :after
+              AND NOT EXISTS (SELECT 1 FROM UserJobState s WHERE s.userId = :userId AND s.jobId = j.id AND s.discarded = true)
+            """,
+            countQuery = """
+            SELECT COUNT(j) FROM Job j, UserJobMatch m
+            WHERE m.jobId = j.id AND m.userId = :userId AND m.visible = true AND j.firstSeenAt > :after
+              AND NOT EXISTS (SELECT 1 FROM UserJobState s WHERE s.userId = :userId AND s.jobId = j.id AND s.discarded = true)
+            """)
+    Page<Job> findVisibleForUser(@Param("userId") UUID userId, @Param("after") Instant after, Pageable pageable);
 
-    Page<Job> findByArchivedTrueAndDiscardedFalseAndFirstSeenAtAfter(Instant after, Pageable pageable);
+    @Query(value = """
+            SELECT j FROM Job j, UserJobMatch m
+            WHERE m.jobId = j.id AND m.userId = :userId AND m.visible = false AND j.firstSeenAt > :after
+              AND NOT EXISTS (SELECT 1 FROM UserJobState s WHERE s.userId = :userId AND s.jobId = j.id AND s.discarded = true)
+            """,
+            countQuery = """
+            SELECT COUNT(j) FROM Job j, UserJobMatch m
+            WHERE m.jobId = j.id AND m.userId = :userId AND m.visible = false AND j.firstSeenAt > :after
+              AND NOT EXISTS (SELECT 1 FROM UserJobState s WHERE s.userId = :userId AND s.jobId = j.id AND s.discarded = true)
+            """)
+    Page<Job> findHiddenForUser(@Param("userId") UUID userId, @Param("after") Instant after, Pageable pageable);
 
-    Page<Job> findByDiscardedTrueAndFirstSeenAtAfter(Instant after, Pageable pageable);
+    @Query(value = """
+            SELECT j FROM Job j, UserJobState s
+            WHERE s.jobId = j.id AND s.userId = :userId AND s.discarded = true AND j.firstSeenAt > :after
+            """,
+            countQuery = """
+            SELECT COUNT(j) FROM Job j, UserJobState s
+            WHERE s.jobId = j.id AND s.userId = :userId AND s.discarded = true AND j.firstSeenAt > :after
+            """)
+    Page<Job> findDiscardedForUser(@Param("userId") UUID userId, @Param("after") Instant after, Pageable pageable);
 
-    @Query("""
-            SELECT j FROM Job j
-            WHERE j.archived = false AND j.discarded = false
+    @Query(value = """
+            SELECT j FROM Job j, UserJobMatch m
+            WHERE m.jobId = j.id AND m.userId = :userId AND m.visible = true
+              AND NOT EXISTS (SELECT 1 FROM UserJobState s WHERE s.userId = :userId AND s.jobId = j.id AND s.discarded = true)
+              AND (LOWER(j.title) LIKE LOWER(CONCAT('%', :query, '%'))
+                   OR LOWER(j.normalizedTitle) LIKE LOWER(CONCAT('%', :query, '%'))
+                   OR LOWER(j.location) LIKE LOWER(CONCAT('%', :query, '%')))
+            """,
+            countQuery = """
+            SELECT COUNT(j) FROM Job j, UserJobMatch m
+            WHERE m.jobId = j.id AND m.userId = :userId AND m.visible = true
+              AND NOT EXISTS (SELECT 1 FROM UserJobState s WHERE s.userId = :userId AND s.jobId = j.id AND s.discarded = true)
               AND (LOWER(j.title) LIKE LOWER(CONCAT('%', :query, '%'))
                    OR LOWER(j.normalizedTitle) LIKE LOWER(CONCAT('%', :query, '%'))
                    OR LOWER(j.location) LIKE LOWER(CONCAT('%', :query, '%')))
             """)
-    Page<Job> searchVisible(@Param("query") String query, Pageable pageable);
+    Page<Job> searchVisibleForUser(@Param("userId") UUID userId, @Param("query") String query, Pageable pageable);
 
-    long countByArchivedFalseAndDiscardedFalse();
+    // Mesmas listagens ordenadas pela nota DO USUÁRIO (ORDER BY explícito: o alias m não é o da raiz)
 
-    long countByArchivedFalseAndDiscardedFalseAndFirstSeenAtAfter(Instant after);
+    String VISIBLE_WHERE = """
+            m.jobId = j.id AND m.userId = :userId AND m.visible = true AND j.firstSeenAt > :after
+              AND NOT EXISTS (SELECT 1 FROM UserJobState s WHERE s.userId = :userId AND s.jobId = j.id AND s.discarded = true)
+            """;
 
-    long countByArchivedFalseAndDiscardedFalseAndMatchScoreGreaterThanEqual(int score);
+    @Query(value = "SELECT j FROM Job j, UserJobMatch m WHERE " + VISIBLE_WHERE + " ORDER BY m.score DESC, j.firstSeenAt DESC",
+            countQuery = "SELECT COUNT(j) FROM Job j, UserJobMatch m WHERE " + VISIBLE_WHERE)
+    Page<Job> findVisibleForUserByScore(@Param("userId") UUID userId, @Param("after") Instant after, Pageable pageable);
 
-    long countByArchivedTrue();
+    String HIDDEN_WHERE = """
+            m.jobId = j.id AND m.userId = :userId AND m.visible = false AND j.firstSeenAt > :after
+              AND NOT EXISTS (SELECT 1 FROM UserJobState s WHERE s.userId = :userId AND s.jobId = j.id AND s.discarded = true)
+            """;
 
-    long countByDiscardedTrue();
+    @Query(value = "SELECT j FROM Job j, UserJobMatch m WHERE " + HIDDEN_WHERE + " ORDER BY m.score DESC, j.firstSeenAt DESC",
+            countQuery = "SELECT COUNT(j) FROM Job j, UserJobMatch m WHERE " + HIDDEN_WHERE)
+    Page<Job> findHiddenForUserByScore(@Param("userId") UUID userId, @Param("after") Instant after, Pageable pageable);
 
+    String SEARCH_WHERE = """
+            m.jobId = j.id AND m.userId = :userId AND m.visible = true
+              AND NOT EXISTS (SELECT 1 FROM UserJobState s WHERE s.userId = :userId AND s.jobId = j.id AND s.discarded = true)
+              AND (LOWER(j.title) LIKE LOWER(CONCAT('%', :query, '%'))
+                   OR LOWER(j.normalizedTitle) LIKE LOWER(CONCAT('%', :query, '%'))
+                   OR LOWER(j.location) LIKE LOWER(CONCAT('%', :query, '%')))
+            """;
+
+    @Query(value = "SELECT j FROM Job j, UserJobMatch m WHERE " + SEARCH_WHERE + " ORDER BY m.score DESC, j.firstSeenAt DESC",
+            countQuery = "SELECT COUNT(j) FROM Job j, UserJobMatch m WHERE " + SEARCH_WHERE)
+    Page<Job> searchVisibleForUserByScore(@Param("userId") UUID userId, @Param("query") String query, Pageable pageable);
     // ── Encerramento ──
 
     @Query("SELECT j FROM Job j WHERE j.sourceId = :sourceId AND j.status IN ("
@@ -108,4 +153,3 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
             + "com.jobhunter.job.domain.JobStatus.OPEN, com.jobhunter.job.domain.JobStatus.REPUBLISHED)")
     List<Job> findOpenNotSeenSince(@Param("before") Instant before);
 }
-

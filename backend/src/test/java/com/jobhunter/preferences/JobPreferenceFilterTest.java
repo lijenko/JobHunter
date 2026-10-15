@@ -20,21 +20,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class JobPreferenceFilterTest {
 
-    private final JobPreferences defaults = JobPreferences.defaults();
+    /** Regras no estilo do dono: júnior/trainee, São Paulo (com região metropolitana), afirmativas para pessoas negras. */
+    private final JobPreferences defaults = new JobPreferences(1, EnumSet.of(Seniority.TRAINEE, Seniority.JUNIOR), true,
+            EnumSet.of(WorkMode.REMOTE, WorkMode.HYBRID, WorkMode.ONSITE), true, List.of("São Paulo"), true,
+            JobPreferences.RemoteScope.BRAZIL, EnumSet.of(AffirmativeGroup.BLACK_BROWN),
+            EnumSet.complementOf(EnumSet.of(CareerTrack.NON_TECH)), false, 60, List.of(), List.of());
+
+    private static final int SCORE = 80;
 
     private Job job(String title, Seniority seniority, WorkMode mode, String location) {
         Job job = new Job(UUID.randomUUID(), UUID.randomUUID(), "x", title, "https://x", "h", "c");
         job.setSeniority(seniority);
         job.setWorkMode(mode);
         job.setLocation(location);
-        job.setMatchScore(80);
         job.setCareerTrack(CareerTrack.BACKEND.name());
         job.setOpportunityType("ENGINEERING");
         return job;
     }
 
     private List<Rule> rules(Job job, JobPreferences p) {
-        return JobPreferenceFilter.evaluate(job, "Empresa", p).rejections().stream()
+        return JobPreferenceFilter.evaluate(job, "Empresa", SCORE, p).rejections().stream()
                 .map(JobPreferenceFilter.Rejection::rule).toList();
     }
 
@@ -51,7 +56,7 @@ class JobPreferenceFilterTest {
     @Test
     void nivelForaDasPreferenciasEscondeComMotivo() {
         Job pleno = job("Desenvolvedor Java Pleno", Seniority.MID, WorkMode.REMOTE, "Brasil");
-        var result = JobPreferenceFilter.evaluate(pleno, "Empresa", defaults);
+        var result = JobPreferenceFilter.evaluate(pleno, "Empresa", SCORE, defaults);
         assertThat(result.passes()).isFalse();
         assertThat(result.reason()).isEqualTo("Nível Pleno não selecionado");
     }
@@ -139,7 +144,7 @@ class JobPreferenceFilterTest {
         assertThat(rules(job("Desenvolvedor Júnior", Seniority.JUNIOR, WorkMode.REMOTE, "Brasil"),
                 with(b -> b.excludedKeywords(List.of("php"))))).isEmpty();
 
-        assertThat(JobPreferenceFilter.evaluate(php, "Consultoria XPTO Ltda",
+        assertThat(JobPreferenceFilter.evaluate(php, "Consultoria XPTO Ltda", SCORE,
                 with(b -> b.excludedCompanies(List.of("xpto")))).rejections())
                 .extracting(JobPreferenceFilter.Rejection::rule).containsExactly(Rule.COMPANY);
     }
@@ -147,13 +152,34 @@ class JobPreferenceFilterTest {
     @Test
     void scoreMinimoEVariasRegrasAoMesmoTempo() {
         Job ruim = job("Desenvolvedor Pleno - Exclusiva para PCD", Seniority.MID, WorkMode.ONSITE, "Recife, PE");
-        ruim.setMatchScore(40);
-        var result = JobPreferenceFilter.evaluate(ruim, "Empresa", defaults);
+        var result = JobPreferenceFilter.evaluate(ruim, "Empresa", 40, defaults);
         assertThat(result.rejections()).extracting(JobPreferenceFilter.Rejection::rule)
                 .containsExactly(Rule.SCORE, Rule.SENIORITY, Rule.LOCATION, Rule.AFFIRMATIVE);
         assertThat(result.reason()).startsWith("Score 40 abaixo do mínimo 60; Nível Pleno não selecionado");
     }
 
+    @Test
+    void preFiltroIgnoraScoreMasAplicaAsDemaisRegras() {
+        Job pleno = job("Desenvolvedor Pleno", Seniority.MID, WorkMode.REMOTE, "Brasil");
+        assertThat(JobPreferenceFilter.hardRules(pleno, "Empresa", defaults).rejections())
+                .extracting(JobPreferenceFilter.Rejection::rule).containsExactly(Rule.SENIORITY);
+        Job junior = job("Desenvolvedor Júnior", Seniority.JUNIOR, WorkMode.REMOTE, "Brasil");
+        assertThat(JobPreferenceFilter.hardRules(junior, "Empresa", defaults).passes()).isTrue();
+        assertThat(JobPreferenceFilter.evaluate(junior, "Empresa", 10, defaults).rejections())
+                .extracting(JobPreferenceFilter.Rejection::rule).containsExactly(Rule.SCORE);
+    }
+
+    @Test
+    void padraoDeUsuarioNovoNaoPresumeGrupoNemCidade() {
+        JobPreferences novo = JobPreferences.defaults();
+        assertThat(novo.eligibleGroups()).isEmpty();
+        assertThat(novo.onsiteLocations()).isEmpty();
+        Job recife = job("Dev Júnior", Seniority.JUNIOR, WorkMode.ONSITE, "Recife, PE");
+        assertThat(JobPreferenceFilter.evaluate(recife, "Empresa", SCORE, novo).passes()).isTrue();
+        Job pardas = job("Dev Júnior - Vaga afirmativa para pessoas pretas e pardas", Seniority.JUNIOR, WorkMode.REMOTE, "Brasil");
+        assertThat(JobPreferenceFilter.evaluate(pardas, "Empresa", SCORE, novo).rejections())
+                .extracting(JobPreferenceFilter.Rejection::rule).containsExactly(Rule.AFFIRMATIVE);
+    }
     /** Monta variações das preferências padrão nos testes. */
     private static final class Builder {
         private JobPreferences p;

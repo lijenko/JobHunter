@@ -31,12 +31,15 @@ public class ApplicationReminderWorker {
     private final JobApplicationRepository applications;
     private final ApplicationEventRepository events;
     private final TelegramClient telegram;
+    private final com.jobhunter.notification.application.NotificationChannels channels;
 
     public ApplicationReminderWorker(JobApplicationRepository applications, ApplicationEventRepository events,
-                                     TelegramClient telegram) {
+                                     TelegramClient telegram,
+                                     com.jobhunter.notification.application.NotificationChannels channels) {
         this.applications = applications;
         this.events = events;
         this.telegram = telegram;
+        this.channels = channels;
     }
 
     @Scheduled(fixedDelayString = "${job-hunter.applications.reminder-delay-ms:3600000}", initialDelay = 120000)
@@ -51,7 +54,7 @@ public class ApplicationReminderWorker {
                 continue;
             }
             try {
-                telegram.sendMessage(message(a));
+                telegram.sendMessage(channels.telegramChatFor(a.getUserId()), message(a));
                 a.setReminderSent(true);
                 applications.save(a);
                 events.save(new ApplicationEvent(a.getId(), ApplicationEvent.Type.REMINDER, null, null,

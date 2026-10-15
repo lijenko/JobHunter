@@ -56,12 +56,25 @@ export interface Settings {
   minScore: number
   excludedKeywords: string[]
   excludedCompanies: string[]
+  /** Consentimento explícito para guardar grupos de vagas afirmativas (dado sensível — LGPD). */
+  sensitiveDataConsent: boolean
+  /** Chat do Telegram deste usuário (vazio: o dono usa o TELEGRAM_CHAT_ID da instância). */
+  telegramChatId: string | null
+  notificationsEnabled: boolean
+}
+
+/** Regras de vagas, como o backend devolve em preferences/defaults. */
+export type Preferences = Omit<Settings, 'sensitiveDataConsent' | 'telegramChatId' | 'notificationsEnabled'> & {
+  version: number
 }
 
 export interface SettingsView {
-  preferences: Settings & { version: number }
+  preferences: Preferences
   version: number
   updatedAt: string
+  sensitiveConsentAt: string | null
+  telegramChatId: string | null
+  notificationsEnabled: boolean
 }
 
 export interface Option<T extends string = string> {
@@ -76,7 +89,7 @@ export interface SettingsOptions {
   remoteScopes: Option<RemoteScope>[]
   affirmativeGroups: Option<AffirmativeGroup>[]
   tracks: Option<CareerTrack>[]
-  defaults: Settings & { version: number }
+  defaults: Preferences
 }
 
 export interface SettingsPreview {

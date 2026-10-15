@@ -1,10 +1,17 @@
 package com.jobhunter.job.presentation;
 
 import com.jobhunter.job.domain.Job;
+import com.jobhunter.personalization.domain.UserJobMatch;
+import com.jobhunter.personalization.domain.UserJobState;
 
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * Vaga vista por um usuário: atributos globais + avaliação dele ({@code matchScore}, {@code devsecopsScore},
+ * {@code urgent}, {@code archived} = oculta pelas regras dele, {@code hiddenReason}) + estado dele
+ * ({@code favorite}, {@code discarded}). Sem avaliação materializada, a vaga não passou no pré-filtro dele.
+ */
 public record JobResponse(
         UUID id,
         String company,
@@ -36,7 +43,8 @@ public record JobResponse(
         Instant closedAt
 ) {
 
-    public static JobResponse of(Job job, String companyName) {
+    public static JobResponse of(Job job, String companyName, UserJobMatch match, UserJobState state) {
+        boolean evaluated = match != null;
         return new JobResponse(
                 job.getId(),
                 companyName,
@@ -44,8 +52,8 @@ public record JobResponse(
                 job.getSeniority() != null ? job.getSeniority().name() : null,
                 job.getLocation(),
                 job.getWorkMode() != null ? job.getWorkMode().name() : null,
-                job.getMatchScore(),
-                job.getDevsecopsScore(),
+                evaluated ? match.getScore() : null,
+                evaluated ? match.getDevsecopsScore() : null,
                 job.getCareerTrack(),
                 job.getOpportunityType(),
                 job.getSalaryInfo(),
@@ -57,11 +65,11 @@ public record JobResponse(
                 job.getApplyUrl(),
                 job.getSourceUrl(),
                 job.getStatus().name(),
-                job.isFavorite(),
-                job.isUrgent(),
-                job.isArchived(),
-                job.isDiscarded(),
-                job.getHiddenReason(),
+                state != null && state.isFavorite(),
+                evaluated && match.isUrgent(),
+                !evaluated || !match.isVisible(),
+                state != null && state.isDiscarded(),
+                evaluated ? match.getHiddenReason() : "Fora das suas configurações",
                 job.getFirstSeenAt(),
                 job.getLastSeenAt(),
                 job.getPublishedAt(),

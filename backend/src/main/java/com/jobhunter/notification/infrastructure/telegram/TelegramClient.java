@@ -34,18 +34,26 @@ public class TelegramClient {
 
     public boolean isEnabled() {
         return properties.enabled()
-                && properties.botToken() != null && !properties.botToken().isBlank()
-                && properties.chatId() != null && !properties.chatId().isBlank();
+                && properties.botToken() != null && !properties.botToken().isBlank();
+    }
+
+    /** Chat padrão (TELEGRAM_CHAT_ID): usado pelo dono quando ele não configurou outro. */
+    public String defaultChatId() {
+        return properties.chatId() == null || properties.chatId().isBlank() ? null : properties.chatId();
     }
 
     public void sendMessage(String text) throws IOException, InterruptedException {
-        if (!isEnabled()) {
-            log.warn("Telegram desabilitado ou sem configuração; mensagem não enviada.");
+        sendMessage(defaultChatId(), text);
+    }
+
+    public void sendMessage(String chatId, String text) throws IOException, InterruptedException {
+        if (!isEnabled() || chatId == null || chatId.isBlank()) {
+            log.warn("Telegram desabilitado ou sem chat configurado; mensagem não enviada.");
             return;
         }
         String url = "https://api.telegram.org/bot" + properties.botToken() + "/sendMessage";
         String payload = objectMapper.writeValueAsString(Map.of(
-                "chat_id", properties.chatId(),
+                "chat_id", chatId,
                 "text", text,
                 "disable_web_page_preview", true
         ));
@@ -60,7 +68,7 @@ public class TelegramClient {
         if (response.statusCode() != 200) {
             throw new IOException("Telegram respondeu HTTP " + response.statusCode() + ": " + response.body());
         }
-        log.info("Notificação enviada ao Telegram (chat {})", properties.chatId());
+        log.info("Notificação enviada ao Telegram");
     }
 }
 

@@ -34,9 +34,17 @@ public final class SettingsDtos {
             boolean hideOperational,
             @Min(0) @Max(100) int minScore,
             @NotNull @Size(max = 100) List<@Size(max = 100) String> excludedKeywords,
-            @NotNull @Size(max = 100) List<@Size(max = 150) String> excludedCompanies
+            @NotNull @Size(max = 100) List<@Size(max = 150) String> excludedCompanies,
+            /** Consentimento explícito para guardar os grupos de vagas afirmativas (obrigatório se houver grupos). */
+            boolean sensitiveDataConsent,
+            @Size(max = 100) String telegramChatId,
+            Boolean notificationsEnabled
     ) {
         public JobPreferences toPreferences(int version) {
+            if (!eligibleGroups.isEmpty() && !sensitiveDataConsent) {
+                throw new IllegalArgumentException("Para marcar grupos de vagas afirmativas é preciso consentir com o "
+                        + "armazenamento desse dado sensível (sensitiveDataConsent: true)");
+            }
             Set<WorkMode> modes = new java.util.HashSet<>(workModes);
             modes.retainAll(JobPreferences.CONFIGURABLE_WORK_MODES);
             Set<Seniority> levels = new java.util.HashSet<>(seniorities);
@@ -60,7 +68,8 @@ public final class SettingsDtos {
         }
     }
 
-    public record SettingsView(JobPreferences preferences, int version, Instant updatedAt) {
+    public record SettingsView(JobPreferences preferences, int version, Instant updatedAt,
+                               Instant sensitiveConsentAt, String telegramChatId, boolean notificationsEnabled) {
     }
 
     public record Option(String value, String label, String description) {

@@ -1,12 +1,25 @@
 package com.jobhunter.job.presentation;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobhunter.account.application.AccountService;
+import com.jobhunter.account.domain.AppUser;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
 import com.jobhunter.job.domain.Job;
+import com.jobhunter.job.infrastructure.JobPostingVersionRepository;
 import com.jobhunter.job.infrastructure.JobRepository;
+import com.jobhunter.matching.application.MatchingService;
+import com.jobhunter.matching.infrastructure.JobMatchRepository;
+import com.jobhunter.personalization.application.PersonalizationService;
+import com.jobhunter.personalization.domain.UserJobMatch;
+import com.jobhunter.personalization.domain.UserJobState;
+import com.jobhunter.personalization.infrastructure.UserJobMatchRepository;
+import com.jobhunter.personalization.infrastructure.UserJobStateRepository;
 import com.jobhunter.shared.audit.AuditService;
 import com.jobhunter.shared.exception.ResourceNotFoundException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -15,85 +28,53 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
+/**
+ * Vagas vistas pelo usuário autenticado: as vagas são globais, mas score, visibilidade, favorita e
+ * descarte são DELE ({@code user_job_matches} / {@code user_job_states}).
+ */
 @RestController
 @RequestMapping("/api/v1/jobs")
 public class JobController {
 
-    /** Quais vagas listar: visíveis (padrão), arquivadas por score baixo, descartadas ou todas. */
+    /** Quais vagas listar: visíveis (padrão), ocultas pelas regras, descartadas ou todas as guardadas. */
     public enum Visibility { VISIBLE, ARCHIVED, DISCARDED, ALL }
 
     private final JobRepository jobRepository;
     private final CompanyRepository companyRepository;
     private final AuditService audit;
-    private final com.jobhunter.matching.application.MatchingService matchingService;
-    private final com.jobhunter.matching.infrastructure.JobMatchRepository matchRepository;
-    private final com.jobhunter.job.infrastructure.JobPostingVersionRepository versionRepository;
-    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+    private final MatchingService matchingService;
+    private final JobMatchRepository historyRepository;
+    private final JobPostingVersionRepository versionRepository;
+    private final ObjectMapper objectMapper;
+    private final AccountService accounts;
+    private final UserJobMatchRepository matches;
+    private final UserJobStateRepository states;
+    private final PersonalizationService personalization;
 
     public JobController(JobRepository jobRepository, CompanyRepository companyRepository, AuditService audit,
-                         com.jobhunter.matching.application.MatchingService matchingService,
-                         com.jobhunter.matching.infrastructure.JobMatchRepository matchRepository,
-                         com.jobhunter.job.infrastructure.JobPostingVersionRepository versionRepository,
-                         com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
+                         MatchingService matchingService, JobMatchRepository historyRepository,
+                         JobPostingVersionRepository versionRepository, ObjectMapper objectMapper,
+                         AccountService accounts, UserJobMatchRepository matches, UserJobStateRepository states,
+                         PersonalizationService personalization) {
         this.jobRepository = jobRepository;
         this.companyRepository = companyRepository;
         this.audit = audit;
         this.matchingService = matchingService;
-        this.matchRepository = matchRepository;
+        this.historyRepository = historyRepository;
         this.versionRepository = versionRepository;
         this.objectMapper = objectMapper;
-    }
-
-    /**
-     * Avaliação atual da vaga com o perfil vigente ("Por que esta vaga é recomendada?"): critérios com
-     * pesos e evidências, competências atendidas/ausentes, pontos positivos, riscos e incertezas.
-     */
-    @GetMapping("/{id}/evaluation")
-    public com.jobhunter.matching.application.MatchingService.MatchResult evaluation(@PathVariable UUID id) {
-        Job job = findJob(id);
-        Company company = job.getCompanyId() == null ? null : companyRepository.findById(job.getCompanyId()).orElse(null);
-        return matchingService.score(job, company);
-    }
-
-    /** Histórico de avaliações: um registro por mudança de resultado (perfil, regras ou conteúdo da vaga). */
-    @GetMapping("/{id}/matches")
-    public java.util.List<MatchHistoryEntry> matches(@PathVariable UUID id) {
-        findJob(id);
-        return matchRepository.findByJobIdOrderByCreatedAtDesc(id).stream()
-                .map(m -> new MatchHistoryEntry(m.getId(), m.getCreatedAt(), m.getProfileVersion(), m.getScoringVersion(),
-                        m.getTotalScore(), m.getDevsecopsScore(), m.getCareerTrack(), m.getOpportunityType(),
-                        parse(m.getBreakdown())))
-                .toList();
-    }
-
-    /** Versões anteriores do anúncio, gravadas quando a própria fonte alterou título, descrição ou local. */
-    @GetMapping("/{id}/versions")
-    public java.util.List<VersionEntry> versions(@PathVariable UUID id) {
-        findJob(id);
-        return versionRepository.findByJobIdOrderByCapturedAtDesc(id).stream()
-                .map(v -> new VersionEntry(v.getId(), v.getCapturedAt(), v.getTitle(), v.getLocation(), v.getDescription()))
-                .toList();
-    }
-
-    public record MatchHistoryEntry(UUID id, Instant createdAt, int profileVersion, String scoringVersion,
-                                    int totalScore, Integer devsecopsScore, String careerTrack,
-                                    String opportunityType, com.fasterxml.jackson.databind.JsonNode breakdown) {
-    }
-
-    public record VersionEntry(UUID id, Instant capturedAt, String title, String location, String description) {
-    }
-
-    private com.fasterxml.jackson.databind.JsonNode parse(String json) {
-        try {
-            return objectMapper.readTree(json);
-        } catch (Exception e) {
-            return null;
-        }
+        this.accounts = accounts;
+        this.matches = matches;
+        this.states = states;
+        this.personalization = personalization;
     }
 
     @GetMapping
@@ -114,63 +95,124 @@ public class JobController {
     @GetMapping("/search")
     public Page<JobResponse> search(@RequestParam("q") String query,
                                     @PageableDefault(size = 20, sort = "firstSeenAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return toResponsePage(jobRepository.searchVisible(query, pageable));
+        UUID userId = user().getId();
+        return toResponsePage(sortsByScore(pageable)
+                ? jobRepository.searchVisibleForUserByScore(userId, query, unsorted(pageable))
+                : jobRepository.searchVisibleForUser(userId, query, pageable));
     }
 
     @GetMapping("/{id}")
     public JobResponse get(@PathVariable UUID id) {
         Job job = findJob(id);
-        return JobResponse.of(job, companyName(job.getCompanyId()));
+        return toResponsePage(new org.springframework.data.domain.PageImpl<>(List.of(job))).getContent().get(0);
+    }
+
+    /**
+     * Avaliação atual da vaga com o perfil do usuário ("Por que esta vaga é recomendada?"): critérios com
+     * pesos e evidências, competências atendidas/ausentes, pontos positivos, riscos e incertezas.
+     */
+    @GetMapping("/{id}/evaluation")
+    public MatchingService.MatchResult evaluation(@PathVariable UUID id) {
+        Job job = findJob(id);
+        Company company = job.getCompanyId() == null ? null : companyRepository.findById(job.getCompanyId()).orElse(null);
+        return matchingService.score(job, company);
+    }
+
+    /** Histórico das avaliações desta vaga para o usuário (muda com o perfil, as regras ou o conteúdo da vaga). */
+    @GetMapping("/{id}/matches")
+    public List<MatchHistoryEntry> matches(@PathVariable UUID id) {
+        findJob(id);
+        return historyRepository.findByUserIdAndJobIdOrderByCreatedAtDesc(user().getId(), id).stream()
+                .map(m -> new MatchHistoryEntry(m.getId(), m.getCreatedAt(), m.getProfileVersion(), m.getScoringVersion(),
+                        m.getTotalScore(), m.getDevsecopsScore(), m.getCareerTrack(), m.getOpportunityType(),
+                        parse(m.getBreakdown())))
+                .toList();
+    }
+
+    /** Versões anteriores do anúncio, gravadas quando a própria fonte alterou título, descrição ou local. */
+    @GetMapping("/{id}/versions")
+    public List<VersionEntry> versions(@PathVariable UUID id) {
+        findJob(id);
+        return versionRepository.findByJobIdOrderByCapturedAtDesc(id).stream()
+                .map(v -> new VersionEntry(v.getId(), v.getCapturedAt(), v.getTitle(), v.getLocation(), v.getDescription()))
+                .toList();
     }
 
     @PostMapping("/{id}/favorite")
     @Transactional
     public JobResponse favorite(@PathVariable UUID id) {
-        Job job = findJob(id);
-        job.setFavorite(true);
-        job.setArchived(false);
-        return save(job);
+        return changeState(id, s -> s.setFavorite(true), "JOB_FAVORITED");
     }
 
     @DeleteMapping("/{id}/favorite")
     @Transactional
     public JobResponse unfavorite(@PathVariable UUID id) {
-        Job job = findJob(id);
-        job.setFavorite(false);
-        return save(job);
+        return changeState(id, s -> s.setFavorite(false), "JOB_UNFAVORITED");
     }
 
-    /** Descarta a vaga: some das listagens e não volta com reavaliações. */
+    /** Descarta a vaga para o usuário: some das listagens dele e não volta com reavaliações. */
     @PostMapping("/{id}/discard")
     @Transactional
     public JobResponse discard(@PathVariable UUID id) {
-        Job job = findJob(id);
-        job.setDiscarded(true);
-        audit.record("JOB_DISCARDED", "Job", id, job.getTitle());
-        return save(job);
+        return changeState(id, s -> s.setDiscarded(true), "JOB_DISCARDED");
     }
 
     @DeleteMapping("/{id}/discard")
     @Transactional
     public JobResponse restore(@PathVariable UUID id) {
-        Job job = findJob(id);
-        job.setDiscarded(false);
-        audit.record("JOB_RESTORED", "Job", id, job.getTitle());
-        return save(job);
+        return changeState(id, s -> s.setDiscarded(false), "JOB_RESTORED");
+    }
+
+    public record MatchHistoryEntry(UUID id, Instant createdAt, int profileVersion, String scoringVersion,
+                                    int totalScore, Integer devsecopsScore, String careerTrack,
+                                    String opportunityType, JsonNode breakdown) {
+    }
+
+    public record VersionEntry(UUID id, Instant capturedAt, String title, String location, String description) {
+    }
+
+    private JobResponse changeState(UUID jobId, java.util.function.Consumer<UserJobState> change, String action) {
+        Job job = findJob(jobId);
+        AppUser user = user();
+        UserJobState state = states.findByUserIdAndJobId(user.getId(), jobId)
+                .orElseGet(() -> new UserJobState(user.getId(), jobId));
+        change.accept(state);
+        states.save(state);
+        // Favorita passa a ficar sempre visível (e desmarcar pode voltar a ocultá-la)
+        personalization.evaluateForUser(user.getId(), job);
+        audit.record(action, "Job", jobId, job.getTitle());
+        return get(jobId);
     }
 
     private Page<Job> find(Visibility visibility, Instant after, Pageable pageable) {
+        UUID userId = user().getId();
+        boolean byScore = sortsByScore(pageable);
         return switch (visibility) {
-            case VISIBLE -> jobRepository.findByArchivedFalseAndDiscardedFalseAndFirstSeenAtAfter(after, pageable);
-            case ARCHIVED -> jobRepository.findByArchivedTrueAndDiscardedFalseAndFirstSeenAtAfter(after, pageable);
-            case DISCARDED -> jobRepository.findByDiscardedTrueAndFirstSeenAtAfter(after, pageable);
-            case ALL -> jobRepository.findByFirstSeenAtAfter(after, pageable);
+            case VISIBLE -> byScore ? jobRepository.findVisibleForUserByScore(userId, after, unsorted(pageable))
+                    : jobRepository.findVisibleForUser(userId, after, pageable);
+            case ARCHIVED -> byScore ? jobRepository.findHiddenForUserByScore(userId, after, unsorted(pageable))
+                    : jobRepository.findHiddenForUser(userId, after, pageable);
+            case DISCARDED -> jobRepository.findDiscardedForUser(userId, after, byScore ? byFirstSeen(pageable) : pageable);
+            case ALL -> jobRepository.findByFirstSeenAtAfter(after, byScore ? byFirstSeen(pageable) : pageable);
         };
     }
 
-    private JobResponse save(Job job) {
-        Job saved = jobRepository.save(job);
-        return JobResponse.of(saved, companyName(saved.getCompanyId()));
+    /** Pedido de ordenação pela nota ("matchScore" ou "score"): usa as consultas com ORDER BY m.score. */
+    private static boolean sortsByScore(Pageable pageable) {
+        return pageable.getSort().stream().anyMatch(o -> "matchScore".equals(o.getProperty()) || "score".equals(o.getProperty()));
+    }
+
+    private static Pageable unsorted(Pageable pageable) {
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+    }
+
+    /** Consultas sem a avaliação do usuário: ordenar por nota vira ordenar pela descoberta mais recente. */
+    private static Pageable byFirstSeen(Pageable pageable) {
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(Sort.Direction.DESC, "firstSeenAt"));
+    }
+
+    private AppUser user() {
+        return accounts.current();
     }
 
     private Job findJob(UUID id) {
@@ -178,23 +220,30 @@ public class JobController {
                 .orElseThrow(() -> new ResourceNotFoundException("Vaga não encontrada: " + id));
     }
 
-    private String companyName(UUID companyId) {
-        if (companyId == null) {
-            return null;
-        }
-        return companyRepository.findById(companyId).map(Company::getName).orElse(null);
+    /** Monta as respostas com nome da empresa, avaliação e estado do usuário em poucas consultas. */
+    private Page<JobResponse> toResponsePage(Page<Job> page) {
+        UUID userId = user().getId();
+        List<UUID> jobIds = page.getContent().stream().map(Job::getId).toList();
+        Set<UUID> companyIds = page.getContent().stream().map(Job::getCompanyId).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, String> names = companyIds.isEmpty() ? Map.of()
+                : companyRepository.findAllById(companyIds).stream()
+                .collect(Collectors.toMap(Company::getId, Company::getName, (a, b) -> a));
+        Map<UUID, UserJobMatch> userMatches = jobIds.isEmpty() ? Map.of()
+                : matches.findByUserIdAndJobIdIn(userId, jobIds).stream()
+                .collect(Collectors.toMap(UserJobMatch::getJobId, Function.identity()));
+        Map<UUID, UserJobState> userStates = jobIds.isEmpty() ? Map.of()
+                : states.findByUserIdAndJobIdIn(userId, jobIds).stream()
+                .collect(Collectors.toMap(UserJobState::getJobId, Function.identity()));
+        return page.map(job -> JobResponse.of(job, names.get(job.getCompanyId()),
+                userMatches.get(job.getId()), userStates.get(job.getId())));
     }
 
-    /** Carrega os nomes das empresas da página em uma única query (evita N+1). */
-    private Page<JobResponse> toResponsePage(Page<Job> page) {
-        Set<UUID> companyIds = page.getContent().stream()
-                .map(Job::getCompanyId)
-                .filter(java.util.Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<UUID, String> names = companyIds.isEmpty()
-                ? Map.of()
-                : companyRepository.findAllById(companyIds).stream()
-                        .collect(Collectors.toMap(Company::getId, Company::getName, (a, b) -> a));
-        return page.map(job -> JobResponse.of(job, names.get(job.getCompanyId())));
+    private JsonNode parse(String json) {
+        try {
+            return objectMapper.readTree(json);
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

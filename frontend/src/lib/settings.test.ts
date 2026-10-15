@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Settings } from '../api/types'
-import { sameSettings, toSettings, toggle, validate } from './settings'
+import type { Settings, SettingsView } from '../api/types'
+import { fromView, sameSettings, toSettings, toggle, validate } from './settings'
 
 const base: Settings = {
   seniorities: ['TRAINEE', 'JUNIOR'],
@@ -16,6 +16,9 @@ const base: Settings = {
   minScore: 60,
   excludedKeywords: [],
   excludedCompanies: [],
+  sensitiveDataConsent: true,
+  telegramChatId: null,
+  notificationsEnabled: true,
 }
 
 describe('toggle', () => {
@@ -33,16 +36,30 @@ describe('sameSettings', () => {
   it('detecta mudanças', () => {
     expect(sameSettings(base, { ...base, minScore: 70 })).toBe(false)
     expect(sameSettings(base, { ...base, eligibleGroups: [] })).toBe(false)
+    expect(sameSettings(base, { ...base, telegramChatId: '123' })).toBe(false)
   })
 })
 
-describe('toSettings', () => {
+describe('toSettings / fromView', () => {
   it('remove a versão e copia as listas', () => {
-    const view = { ...base, version: 3 }
-    const settings = toSettings(view)
+    const { sensitiveDataConsent: _a, telegramChatId: _b, notificationsEnabled: _c, ...rules } = base
+    const prefs = { ...rules, version: 3 }
+    const settings = toSettings(prefs)
     expect('version' in settings).toBe(false)
+    expect(settings.sensitiveDataConsent).toBe(false)
     settings.seniorities.push('MID')
-    expect(view.seniorities).toEqual(['TRAINEE', 'JUNIOR'])
+    expect(prefs.seniorities).toEqual(['TRAINEE', 'JUNIOR'])
+  })
+  it('consentimento vem da data registrada pelo backend', () => {
+    const { sensitiveDataConsent: _a, telegramChatId: _b, notificationsEnabled: _c, ...rules } = base
+    const view: SettingsView = {
+      preferences: { ...rules, version: 2 }, version: 2, updatedAt: '2026-10-15T00:00:00Z',
+      sensitiveConsentAt: '2026-10-15T00:00:00Z', telegramChatId: '42', notificationsEnabled: false,
+    }
+    const settings = fromView(view)
+    expect(settings.sensitiveDataConsent).toBe(true)
+    expect(settings.telegramChatId).toBe('42')
+    expect(settings.notificationsEnabled).toBe(false)
   })
 })
 
@@ -53,5 +70,9 @@ describe('validate', () => {
   it('exige modalidade, área e algum nível', () => {
     const problems = validate({ ...base, workModes: [], tracks: [], seniorities: [], includeUnknownSeniority: false })
     expect(problems).toHaveLength(3)
+  })
+  it('grupos afirmativos exigem consentimento', () => {
+    expect(validate({ ...base, sensitiveDataConsent: false })).toHaveLength(1)
+    expect(validate({ ...base, sensitiveDataConsent: false, eligibleGroups: [] })).toEqual([])
   })
 })

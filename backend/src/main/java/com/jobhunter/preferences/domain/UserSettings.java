@@ -77,6 +77,16 @@ public class UserSettings {
     @Column(nullable = false)
     private int version;
 
+    /** Consentimento explícito para guardar grupos de vagas afirmativas (dados sensíveis — LGPD art. 11). */
+    private Instant sensitiveConsentAt;
+
+    /** Chat do Telegram do usuário (o dono herda TELEGRAM_CHAT_ID quando vazio). */
+    @Column(length = 100)
+    private String telegramChatId;
+
+    @Column(nullable = false)
+    private boolean notificationsEnabled = true;
+
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -135,6 +145,25 @@ public class UserSettings {
     public UUID getUserId() { return userId; }
     public int getVersion() { return version; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public Instant getSensitiveConsentAt() { return sensitiveConsentAt; }
+    public String getTelegramChatId() { return telegramChatId; }
+    public boolean isNotificationsEnabled() { return notificationsEnabled; }
+
+    /** Registra (ou revoga) o consentimento. Revogar apaga os grupos guardados. */
+    public void setSensitiveConsent(boolean consent) {
+        if (consent && sensitiveConsentAt == null) {
+            sensitiveConsentAt = Instant.now();
+        } else if (!consent) {
+            sensitiveConsentAt = null;
+            eligibleAffirmativeGroups = "";
+        }
+    }
+
+    public void setTelegramChatId(String telegramChatId) {
+        this.telegramChatId = telegramChatId == null || telegramChatId.isBlank() ? null : telegramChatId.trim();
+    }
+
+    public void setNotificationsEnabled(boolean notificationsEnabled) { this.notificationsEnabled = notificationsEnabled; }
 
     private static String csv(Collection<? extends Enum<?>> values) {
         return values.stream().map(Enum::name).sorted().collect(Collectors.joining(","));
