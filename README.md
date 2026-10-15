@@ -228,13 +228,17 @@ Para adicionar novas buscas ou empresas, use a API admin (abaixo) — nenhum có
 
 ### Exemplo: adicionar uma nova busca na Gupy
 
+A Gupy desativou a antiga API JSON (404); o coletor lê a página pública de busca
+(`https://portal.gupy.io/job-search/term=...`, 12 vagas por página, `pages=N` na configuração da fonte,
+padrão 2). Endpoints antigos já cadastrados são convertidos automaticamente.
+
 ```powershell
 $gupy = (Invoke-RestMethod "http://localhost:8080/api/v1/companies?size=500").content | Where-Object slug -eq "gupy-busca"
 Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/admin/sources -ContentType "application/json" -Body (@{
   companyId = $gupy.id
   name = "Gupy: qa junior"
   sourceType = "GUPY"
-  endpointUrl = "https://portal.api.gupy.io/api/job?name=qa%20junior&offset=0&limit=100"
+  endpointUrl = "https://portal.gupy.io/job-search/term=qa%20junior"
 } | ConvertTo-Json)
 ```
 
@@ -316,8 +320,8 @@ primeiro e os alertas são enviados na hora ao Telegram. Só depois o agendament
 - **Cargos:** Trainee, Graduate Program, Early Career, New Grad, SDE I, Software Engineer I e
   Analyst/Engineer Junior. Estágio, aprendiz, sênior/pleno e níveis II/III ficam de fora.
 - **Fontes:** uma busca LinkedIn (Brasil, 30 dias) por empresa + cargos de entrada, a Workday da
-  Mastercard e as fontes já existentes do Nubank e do Santander, a busca de trainee do Itaú no LinkedIn
-  e as buscas de SDE / Software Engineer I.
+  Mastercard e as fontes já existentes do Nubank e do Santander, a busca de trainee do Itaú no LinkedIn,
+  as buscas de trainee da Gupy (Itaú, BTG, Santander, Nubank) e as buscas de SDE / Software Engineer I.
 
 Uma vaga só vira **🚨 URGÊNCIA** (alerta no Telegram e destaque no painel) quando, ao mesmo tempo:
 

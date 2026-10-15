@@ -330,14 +330,15 @@ public class DataSeeder {
     private static final String ENTRY_LEVEL_QUERY =
             "(trainee OR graduate OR \"early career\" OR \"new grad\" OR junior OR \"engineer I\" OR SDE)";
 
-    /**
-     * Fontes já existentes que também entram na busca prioritária. As fontes Gupy ficam de fora
-     * enquanto a API pública da Gupy responder 404 (só atrasariam os alertas urgentes).
-     */
+    /** Fontes já existentes que também entram na busca prioritária. */
     private static final java.util.Set<String> EXISTING_PRIORITY_SOURCES = java.util.Set.of(
             "Nubank Greenhouse",
             "Santander Workday: tecnologia",
             "Santander Workday: desenvolvedor",
+            "Gupy: trainee itau",
+            "Gupy: trainee btg",
+            "Gupy: trainee santander",
+            "Gupy: trainee nubank",
             "LinkedIn: Itaú trainee BR (14 dias)",
             "LinkedIn: Nubank BR (14 dias)",
             "LinkedIn: software engineer I BR (14 dias)",
