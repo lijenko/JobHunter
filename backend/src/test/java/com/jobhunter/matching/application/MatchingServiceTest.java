@@ -45,14 +45,17 @@ class MatchingServiceTest {
     }
 
     @Test
-    void vagaExclusivaPcdOuMulheresTemScoreZero() {
+    void vagaAfirmativaMantemScoreEInformaOGrupo() {
         Company company = new Company("Nubank", "nubank", "FINTECH", 1, null);
         Job pcd = job("Software Engineer I - Exclusiva para PCD", "Java, Spring Boot, AWS, Docker e PostgreSQL",
                 Seniority.JUNIOR, WorkMode.REMOTE);
         Job negras = job("Software Engineer I - Vaga afirmativa para pessoas negras",
                 "Java, Spring Boot, AWS, Docker e PostgreSQL", Seniority.JUNIOR, WorkMode.REMOTE);
 
-        assertEquals(0, service.score(pcd, company).score());
+        // Visibilidade fica com as configurações do usuário; o score mede só a compatibilidade
+        MatchingService.MatchResult result = service.score(pcd, company);
+        assertTrue(result.score() >= 75);
+        assertTrue(result.risks().stream().anyMatch(r -> r.contains("Pessoas com deficiência")));
         assertTrue(service.score(negras, company).score() >= 75);
     }
 

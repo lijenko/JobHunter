@@ -1,12 +1,45 @@
 package com.jobhunter.matching.application;
 
+import com.jobhunter.matching.domain.AffirmativeGroup;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AffirmativeActionFilterTest {
+
+    @Test
+    void detectaOsGruposDaVaga() {
+        assertThat(AffirmativeActionFilter.detect("Dev Jr - Vaga afirmativa para pessoas pretas e pardas", null))
+                .containsExactly(AffirmativeGroup.BLACK_BROWN);
+        assertThat(AffirmativeActionFilter.detect("Analista Jr | Exclusiva para Mulheres PcD", null))
+                .containsExactlyInAnyOrder(AffirmativeGroup.WOMEN, AffirmativeGroup.PCD);
+        assertThat(AffirmativeActionFilter.detect("Desenvolvedor Júnior",
+                "Processo seletivo afirmativo destinado a pessoas LGBTQIA+ e pessoas trans."))
+                .containsExactlyInAnyOrder(AffirmativeGroup.LGBTQIA, AffirmativeGroup.TRANS);
+        assertThat(AffirmativeActionFilter.detect("Desenvolvedor Júnior", "Valorizamos a diversidade.")).isEmpty();
+    }
+
+    @Test
+    void elegibilidade() {
+        Set<AffirmativeGroup> soNegras = EnumSet.of(AffirmativeGroup.BLACK_BROWN);
+        Set<AffirmativeGroup> negrasEPcd = EnumSet.of(AffirmativeGroup.BLACK_BROWN, AffirmativeGroup.PCD);
+        Set<AffirmativeGroup> mulheresNegras = EnumSet.of(AffirmativeGroup.WOMEN, AffirmativeGroup.BLACK_BROWN);
+
+        assertThat(AffirmativeActionFilter.isEligible(EnumSet.noneOf(AffirmativeGroup.class), Set.of())).isTrue();
+        // "pessoas negras e pessoas com deficiência": basta pertencer a um dos grupos
+        assertThat(AffirmativeActionFilter.isEligible(negrasEPcd, soNegras)).isTrue();
+        // "mulheres negras": precisa ser mulher E negra
+        assertThat(AffirmativeActionFilter.isEligible(mulheresNegras, soNegras)).isFalse();
+        assertThat(AffirmativeActionFilter.isEligible(mulheresNegras,
+                EnumSet.of(AffirmativeGroup.WOMEN, AffirmativeGroup.BLACK_BROWN))).isTrue();
+        assertThat(AffirmativeActionFilter.isEligible(EnumSet.of(AffirmativeGroup.WOMEN),
+                EnumSet.of(AffirmativeGroup.WOMEN))).isTrue();
+    }
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {

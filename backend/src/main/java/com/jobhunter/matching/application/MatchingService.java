@@ -279,9 +279,14 @@ public class MatchingService {
             total -= 100;
             penalties.add("-100 Vaga de estágio (não desejada)");
         }
-        if (AffirmativeActionFilter.isRestrictedToIneligibleGroup(title, description)) {
-            total = 0;
-            penalties.add("Vaga exclusiva para grupo ao qual você não pertence");
+        // Vaga afirmativa: o score continua medindo compatibilidade; quem decide se o usuário é elegível
+        // (e se a vaga aparece) são as configurações dele, no filtro de preferências.
+        java.util.Set<com.jobhunter.matching.domain.AffirmativeGroup> affirmative =
+                AffirmativeActionFilter.detect(title, description);
+        if (!affirmative.isEmpty()) {
+            risks.add("Vaga afirmativa/exclusiva para: " + affirmative.stream()
+                    .map(com.jobhunter.matching.domain.AffirmativeGroup::label)
+                    .collect(java.util.stream.Collectors.joining(", ")));
         }
 
         int finalScore = (int) Math.round(Math.max(0, Math.min(100, total)));

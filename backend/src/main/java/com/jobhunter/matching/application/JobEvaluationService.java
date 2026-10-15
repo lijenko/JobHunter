@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
-import com.jobhunter.job.application.JobRetentionProperties;
+import com.jobhunter.preferences.application.JobPreferenceFilter;
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.infrastructure.JobRepository;
 import com.jobhunter.matching.domain.JobMatch;
@@ -44,7 +44,7 @@ public class JobEvaluationService {
     private final JobMatchRepository matchRepository;
     private final MatchingService matchingService;
     private final PrioritySearchMatcher priorityMatcher;
-    private final JobRetentionProperties retention;
+    private final com.jobhunter.preferences.application.UserSettingsService settings;
     private final CandidateProfileService profileService;
     private final com.jobhunter.tracking.infrastructure.JobApplicationRepository applications;
     private final com.jobhunter.job.application.JobNormalizer normalizer;
@@ -54,7 +54,8 @@ public class JobEvaluationService {
 
     public JobEvaluationService(JobRepository jobRepository, CompanyRepository companyRepository,
                                 JobMatchRepository matchRepository, MatchingService matchingService,
-                                PrioritySearchMatcher priorityMatcher, JobRetentionProperties retention,
+                                PrioritySearchMatcher priorityMatcher,
+                                com.jobhunter.preferences.application.UserSettingsService settings,
                                 CandidateProfileService profileService,
                                 com.jobhunter.tracking.infrastructure.JobApplicationRepository applications,
                                 com.jobhunter.job.application.JobNormalizer normalizer,
@@ -64,7 +65,7 @@ public class JobEvaluationService {
         this.matchRepository = matchRepository;
         this.matchingService = matchingService;
         this.priorityMatcher = priorityMatcher;
-        this.retention = retention;
+        this.settings = settings;
         this.profileService = profileService;
         this.applications = applications;
         this.normalizer = normalizer;
@@ -88,9 +89,14 @@ public class JobEvaluationService {
         job.setDevsecopsScore(result.devsecopsScore());
         job.setCareerTrack(result.careerTrack());
         job.setOpportunityType(result.opportunityType());
-        job.setUrgent(priorityMatcher.matches(job, company, result.score()));
-        job.setArchived(retention.archiveLowScore() && result.score() < retention.minScore()
-                && !job.isFavorite() && !hasApplication);
+        // Regras do usuário (score mínimo, nível, local, áreas, afirmativas...): fora delas a vaga fica
+        // oculta com o motivo registrado, e volta se as regras mudarem. Favoritas e com candidatura ficam visíveis.
+        JobPreferenceFilter.Result filter = JobPreferenceFilter.evaluate(job, company == null ? null : company.getName(),
+                settings.ownerPreferences());
+        boolean hidden = !filter.passes() && !job.isFavorite() && !hasApplication;
+        job.setArchived(hidden);
+        job.setHiddenReason(hidden ? filter.reason() : null);
+        job.setUrgent(!hidden && priorityMatcher.matches(job, company, result.score()));
         if (persisted) {
             recordMatch(job, result, profile.version());
         }
@@ -155,6 +161,7 @@ public class JobEvaluationService {
 
     private int reevaluateOnce(String reason) {
         profileService.invalidate();
+        settings.invalidate();
         MatchProfile profile = profileService.current();
         Map<UUID, Company> companies = new HashMap<>();
         companyRepository.findAll().forEach(c -> companies.put(c.getId(), c));
@@ -173,6 +180,7 @@ public class JobEvaluationService {
             String trackBefore = job.getCareerTrack();
             Integer salaryBefore = job.getSalaryMin();
             var seniorityBefore = job.getSeniority();
+            String hiddenBefore = job.getHiddenReason();
             // Regras de senioridade evoluem (ex.: Jovem Aprendiz = estágio): reaplica às vagas existentes
             job.setSeniority(normalizer.detectSeniority(job.getTitle(), job.getDescription()));
 
@@ -182,18 +190,28 @@ public class JobEvaluationService {
                     || urgentBefore != job.isUrgent() || archivedBefore != job.isArchived()
                     || !Objects.equals(trackBefore, job.getCareerTrack())
                     || !Objects.equals(salaryBefore, job.getSalaryMin())
-                    || seniorityBefore != job.getSeniority()) {
+                    || seniorityBefore != job.getSeniority()
+                    || !Objects.equals(hiddenBefore, job.getHiddenReason())) {
                 jobRepository.save(job);
                 changed++;
             }
         }
-        log.info("Reavaliação ({}): {} vagas atualizadas, {} arquivadas por score baixo (perfil v{}).",
+        log.info("Reavaliação ({}): {} vagas atualizadas, {} ocultas por score baixo ou pelas configurações (perfil v{}).",
                 reason, changed, archived, profile.version());
         return changed;
     }
 
     public boolean isRunning() {
         return running.get();
+    }
+
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void onSettingsChanged(com.jobhunter.preferences.application.SettingsChangedEvent event) {
+        if (event.affectsEvaluation()) {
+            reevaluateAll("configurações v" + event.version());
+        }
     }
 
     @Async

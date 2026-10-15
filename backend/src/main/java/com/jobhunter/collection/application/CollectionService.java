@@ -12,7 +12,6 @@ import com.jobhunter.job.domain.JobPostingVersion;
 import com.jobhunter.job.infrastructure.JobPostingVersionRepository;
 import com.jobhunter.matching.application.JobEvaluationService;
 import com.jobhunter.matching.application.MatchProfile;
-import com.jobhunter.job.domain.Seniority;
 import com.jobhunter.job.infrastructure.JobRepository;
 import com.jobhunter.matching.application.MatchingService;
 import com.jobhunter.notification.application.NotificationTemplates;
@@ -295,9 +294,9 @@ public class CollectionService {
 
         MatchingService.MatchResult match = evaluationService.evaluate(job, company, profile, false);
 
-        // Retenção: não grava vagas antigas nem abaixo do score mínimo (as buscas as trazem de novo
-        // no ciclo seguinte, já avaliadas com o perfil vigente)
-        if (retention.enabled() && (!retention.isRecent(job.getPublishedAt()) || match.score() < retention.minScore())) {
+        // Retenção: não grava vagas antigas nem as que as configurações do usuário escondem (score baixo,
+        // nível, local, área...). As buscas as trazem de novo no ciclo seguinte, já com as regras vigentes.
+        if (retention.enabled() && (!retention.isRecent(job.getPublishedAt()) || job.isArchived())) {
             return new boolean[]{false, false};
         }
 
@@ -361,41 +360,32 @@ public class CollectionService {
         job.setNotified(true);
     }
 
-    private static final java.util.regex.Pattern NOTIFY_LOCATION = java.util.regex.Pattern.compile(
-            "(?i)brasil|brazil|s[ãa]o\\s?paulo|\\bsp\\b|remoto|remote|anywhere");
-
     /** Janela de novidade alinhada ao filtro f_TPR das buscas (14 dias). */
     private static final Duration NOTIFY_MAX_AGE = Duration.ofDays(14);
 
     /**
      * Regras de notificação:
-     * - score mínimo configurado (inclusive para vagas urgentes);
-     * - nunca notificar estágio;
+     * - só vagas visíveis: as configurações do usuário (nível, modalidade, cidades, áreas, vagas
+     *   afirmativas, score mínimo) já ocultaram o resto;
+     * - score mínimo de notificação (job-hunter.matching.minimum-notification-score);
      * - somente vagas publicadas nos últimos 14 dias (30 para urgentes) quando a data é conhecida;
-     * - localização: somente REMOTO ou Brasil/São Paulo (híbrido/presencial);
      * - dedup entre fontes: se a mesma vaga (empresa + título normalizado) já foi
      *   notificada via outra fonte (ex.: LinkedIn e Workday), não notifica de novo;
      * - a flag notified da vaga garante que nenhuma notificação é reenviada.
      */
     private boolean shouldNotify(Job job, int score) {
         boolean urgent = job.isUrgent();
-        if (score < minimumNotificationScore) {
+        // Oculta pelas configurações do usuário (nível, local, área, afirmativas...) ou descartada: não notifica
+        if (job.isArchived() || job.isDiscarded()) {
             return false;
         }
-        if (job.getSeniority() == Seniority.INTERN) {
+        if (score < minimumNotificationScore) {
             return false;
         }
         Duration maxAge = urgent ? Duration.ofDays(prioritySearch.maxAgeDays()) : NOTIFY_MAX_AGE;
         Instant published = job.getPublishedAt();
         if (published != null && published.isBefore(Instant.now().minus(maxAge))) {
             return false;
-        }
-        // Localização: remoto sempre ok; senão precisa ser Brasil/São Paulo
-        if (job.getWorkMode() != com.jobhunter.job.domain.WorkMode.REMOTE) {
-            String location = job.getLocation();
-            if (location == null || !NOTIFY_LOCATION.matcher(location).find()) {
-                return false;
-            }
         }
         if (job.getNormalizedTitle() != null && jobRepository
                 .existsByCompanyIdAndNormalizedTitleIgnoreCaseAndNotifiedTrue(job.getCompanyId(), job.getNormalizedTitle())) {

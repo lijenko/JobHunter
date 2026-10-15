@@ -23,6 +23,9 @@ public class JobApplication {
     /** Vaga coletada (opcional: candidaturas manuais não têm vaga associada). */
     private UUID jobId;
 
+    /** Dono da candidatura (preparação para multiusuário). */
+    private UUID userId;
+
     @Column(nullable = false, length = 150)
     private String companyName;
 
@@ -94,6 +97,8 @@ public class JobApplication {
 
     public UUID getId() { return id; }
     public UUID getJobId() { return jobId; }
+    public UUID getUserId() { return userId; }
+    public void setUserId(UUID userId) { this.userId = userId; }
     public String getCompanyName() { return companyName; }
     public String getJobTitle() { return jobTitle; }
     public String getApplyUrl() { return applyUrl; }

@@ -43,14 +43,17 @@ public class ApplicationService {
     private final JobRepository jobs;
     private final CompanyRepository companies;
     private final AuditService audit;
+    private final com.jobhunter.account.application.AccountService accounts;
 
     public ApplicationService(JobApplicationRepository applications, ApplicationEventRepository events,
-                              JobRepository jobs, CompanyRepository companies, AuditService audit) {
+                              JobRepository jobs, CompanyRepository companies, AuditService audit,
+                              com.jobhunter.account.application.AccountService accounts) {
         this.applications = applications;
         this.events = events;
         this.jobs = jobs;
         this.companies = companies;
         this.audit = audit;
+        this.accounts = accounts;
     }
 
     @Transactional(readOnly = true)
@@ -92,6 +95,7 @@ public class ApplicationService {
         Job job = jobs.findById(jobId).orElseThrow(() -> new ResourceNotFoundException("Vaga não encontrada: " + jobId));
         String company = companies.findById(job.getCompanyId()).map(Company::getName).orElse("—");
         JobApplication application = new JobApplication(job.getId(), company, job.getTitle(), job.getApplyUrl());
+        application.setUserId(accounts.current().getId());
         ApplicationStatus status = request == null || request.status() == null ? ApplicationStatus.SAVED : request.status();
         application.moveTo(status);
         if (request != null && request.notes() != null && !request.notes().isBlank()) {
@@ -114,6 +118,7 @@ public class ApplicationService {
     public ApplicationView createManual(ManualApplicationRequest request) {
         JobApplication application = new JobApplication(null, request.companyName().trim(), request.jobTitle().trim(),
                 blankToNull(request.applyUrl()));
+        application.setUserId(accounts.current().getId());
         ApplicationStatus status = request.status() == null ? ApplicationStatus.SAVED : request.status();
         application.moveTo(status);
         application.setNotes(blankToNull(request.notes()));

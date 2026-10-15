@@ -40,10 +40,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:apitest;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "job-hunter.notifications.telegram.enabled=false",
+        "job-hunter.security.username=owner@test",
         "spring.web.resources.static-locations=classpath:/static/"
 })
 @AutoConfigureMockMvc
-@WithMockUser
+@WithMockUser(username = "owner@test")
 class ApiIntegrationTest {
 
     @TestConfiguration
@@ -63,7 +64,7 @@ class ApiIntegrationTest {
     @Autowired CompanyRepository companies;
 
     private JsonNode body(ResultActions result) throws Exception {
-        return json.readTree(result.andReturn().getResponse().getContentAsString());
+        return json.readTree(result.andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private Job newJob(String title) {
@@ -239,6 +240,75 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.archivedJobs").isNumber())
                 .andExpect(jsonPath("$.applicationsSent").isNumber())
                 .andExpect(jsonPath("$.interviewsInProgress").isNumber());
+    }
+
+    // ── Configurações ──
+
+    private static final String DEFAULT_SETTINGS = """
+            {"seniorities":["TRAINEE","JUNIOR"],"includeUnknownSeniority":true,
+             "workModes":["REMOTE","HYBRID","ONSITE"],"includeUnknownWorkMode":true,
+             "onsiteLocations":["São Paulo"],"includeMetroRegion":true,"remoteScope":"BRAZIL",
+             "eligibleGroups":["BLACK_BROWN"],
+             "tracks":["DEVSECOPS","APPSEC","SRE","PLATFORM","DEVOPS","CLOUD","INFRASTRUCTURE","BACKEND","QA","DATA",
+                       "SOFTWARE","TECH_PROGRAM","OTHER_TECH","UNKNOWN"],
+             "hideOperational":false,"minScore":60,"excludedKeywords":[],"excludedCompanies":[]}
+            """;
+
+    @Test
+    void configuracoesEscondemEDevolvemVagas() throws Exception {
+        mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(DEFAULT_SETTINGS))
+                .andExpect(status().isOk());
+        Job job = newJob("Desenvolvedor Java Júnior");
+
+        // Prévia: só pleno → a vaga júnior ficaria oculta (nada é gravado)
+        String soPleno = DEFAULT_SETTINGS.replace("\"seniorities\":[\"TRAINEE\",\"JUNIOR\"]", "\"seniorities\":[\"MID\"]")
+                .replace("\"includeUnknownSeniority\":true", "\"includeUnknownSeniority\":false");
+        JsonNode preview = body(mvc.perform(post("/api/v1/settings/preview").contentType(MediaType.APPLICATION_JSON)
+                .content(soPleno)).andExpect(status().isOk()));
+        assertThat(preview.path("hiddenByRule").path("SENIORITY").asInt()).isPositive();
+        assertThat(jobs.findById(job.getId()).orElseThrow().isArchived()).isFalse();
+
+        int version = body(mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(soPleno))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preferences.seniorities[0]").value("MID"))).path("version").asInt();
+
+        Job hidden = jobs.findById(job.getId()).orElseThrow();
+        assertThat(hidden.isArchived()).isTrue();
+        assertThat(hidden.getHiddenReason()).contains("Nível Júnior não selecionado");
+        assertThat(body(mvc.perform(get("/api/v1/jobs/recent?visibility=ARCHIVED&size=500")))
+                .path("content").findValuesAsText("hiddenReason")).anyMatch(r -> r.contains("Nível Júnior"));
+
+        // Voltar às regras anteriores devolve a vaga (o motivo de nível some)
+        mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(DEFAULT_SETTINGS))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(version + 1));
+        Job back = jobs.findById(job.getId()).orElseThrow();
+        assertThat(back.getHiddenReason() == null || !back.getHiddenReason().contains("Nível")).isTrue();
+    }
+
+    @Test
+    void configuracoesValidamEntradaEOferecemOpcoes() throws Exception {
+        mvc.perform(get("/api/v1/settings"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preferences.minScore").isNumber());
+        mvc.perform(get("/api/v1/settings/options"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.affirmativeGroups.length()").value(9))
+                .andExpect(jsonPath("$.defaults.eligibleGroups[0]").value("BLACK_BROWN"));
+        mvc.perform(get("/api/v1/me"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("owner@test"))
+                .andExpect(jsonPath("$.role").value("OWNER"));
+
+        mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON)
+                        .content(DEFAULT_SETTINGS.replace("\"workModes\":[\"REMOTE\",\"HYBRID\",\"ONSITE\"]", "\"workModes\":[]")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON)
+                        .content(DEFAULT_SETTINGS.replace("\"minScore\":60", "\"minScore\":150")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON)
+                        .content(DEFAULT_SETTINGS.replace("BLACK_BROWN", "OUTRO_GRUPO")))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

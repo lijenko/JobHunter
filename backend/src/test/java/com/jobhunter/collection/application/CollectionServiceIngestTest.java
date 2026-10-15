@@ -47,6 +47,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import({CollectionService.class, CollectorFactory.class, JobNormalizer.class, JobInfoExtractor.class,
         NotificationTemplates.class, PrioritySearchMatcher.class, JobEvaluationService.class,
         CandidateProfileService.class, AuditService.class, JobClosureService.class,
+        com.jobhunter.preferences.application.UserSettingsService.class,
+        com.jobhunter.account.application.AccountService.class,
         CollectionServiceIngestTest.TestBeans.class})
 class CollectionServiceIngestTest {
 

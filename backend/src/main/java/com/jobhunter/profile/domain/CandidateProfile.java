@@ -21,6 +21,9 @@ public class CandidateProfile {
     @Id
     private UUID id;
 
+    /** Dono do perfil (preparação para multiusuário). */
+    private UUID userId;
+
     @Column(length = 150)
     private String fullName;
 
@@ -86,6 +89,8 @@ public class CandidateProfile {
     }
 
     public UUID getId() { return id; }
+    public UUID getUserId() { return userId; }
+    public void setUserId(UUID userId) { this.userId = userId; }
     public String getFullName() { return fullName; }
     public String getHeadline() { return headline; }
     public String getSummary() { return summary; }

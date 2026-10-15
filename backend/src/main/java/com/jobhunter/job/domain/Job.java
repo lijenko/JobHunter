@@ -106,6 +106,10 @@ public class Job {
     @Column(nullable = false)
     private boolean discarded = false;
 
+    /** Por que a vaga está oculta (score baixo ou regras das configurações). Nulo = visível. */
+    @Column(length = 1000)
+    private String hiddenReason;
+
     /** Alinhamento à trilha DevSecOps (0-100), calculado pelo matching. */
     private Integer devsecopsScore;
 
@@ -172,6 +176,10 @@ public class Job {
     public Instant getClosedAt() { return closedAt; }
     public boolean isArchived() { return archived; }
     public boolean isDiscarded() { return discarded; }
+    public String getHiddenReason() { return hiddenReason; }
+    public void setHiddenReason(String hiddenReason) {
+        this.hiddenReason = hiddenReason != null && hiddenReason.length() > 1000 ? hiddenReason.substring(0, 1000) : hiddenReason;
+    }
     public Integer getDevsecopsScore() { return devsecopsScore; }
     public String getCareerTrack() { return careerTrack; }
     public String getOpportunityType() { return opportunityType; }
