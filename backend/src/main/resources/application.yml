@@ -281,6 +281,55 @@ job-hunter:
       - Auxiliar de Limpeza
       - Pedreiro
       - Corretor
+      - Civil
+      - Obras
+      - Construção
+      - Edificações
+      - Química
+      - Químico
+      - Mecânica
+      - Ambiental
+      - Agronomia
+      - Florestal
+      - Financeiro
+      - Finanças
+      - Psicólogo
+      - Médico
+      - Fisioterapeuta
+      - Biomedicina
+      - Jornalista
+      - Almoxarife
+      - Almoxarifado
+      - Estoquista
+      - Repositor
+      - Auditor
+      - Auditora
+      - Auditoria
+      - Comprador
+      - Compradora
+      - Contador
+      - Contadora
+      - Enfermeiro
+      - Enfermeira
+      - Promotor
+      - Promotora
+      - Encarregado
+      - Operador
+      - Operadora
+      - Inspetor
+      - Planejador
+      - Agrônomo
+      - Veterinário
+      - Geólogo
+      - Professor
+      - Professora
+      - Redator
+      - Nutricionista
+      - Farmacêutica
+      - Dentista
+      - Biólogo
+      - Arquiteto
+      - Arquiteta
 
 logging:
   level:

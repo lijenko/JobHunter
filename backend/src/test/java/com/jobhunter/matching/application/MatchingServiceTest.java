@@ -136,6 +136,53 @@ class MatchingServiceTest {
     }
 
     @Test
+    void tituloNaoTechVenceMesmoComSoftwareNaDescricao() {
+        // Caso real: "Engenheiro Civil de Obras Trainee" (Cyrela) aparecia com 68 por citar software/Excel
+        MatchingService civil = new MatchingService(new MatchProfileProperties(
+                List.of("Java", "AWS"), List.of("Software Engineer"), List.of("São Paulo"), List.of("Senior"),
+                List.of("Civil", "Obras")));
+        Job job = job("Engenheiro Civil de Obras Trainee | São Paulo/SP",
+                "Acompanhamento de obras, uso de software AutoCAD, Excel avançado e Power BI para relatórios.",
+                Seniority.TRAINEE, WorkMode.ONSITE);
+
+        MatchingService.MatchResult result = civil.score(job, null);
+
+        assertEquals("NON_TECH", result.careerTrack());
+        assertTrue(result.score() < 40, "Vaga de engenharia civil deveria ter score baixo, foi " + result.score());
+    }
+
+    @Test
+    void termoNaoTechNaoDerrubaVagaComTituloDeTecnologia() {
+        Job job = job("Desenvolvedor Java Júnior - Time Comercial", "Java, Spring Boot e AWS em APIs REST.",
+                Seniority.JUNIOR, WorkMode.REMOTE);
+
+        MatchingService.MatchResult result = service.score(job, null);
+
+        assertEquals("BACKEND", result.careerTrack());
+        assertTrue(result.penalties().stream().anyMatch(p -> p.startsWith("-15")),
+                "Só a penalidade leve (-15), não a de vaga não-tech: " + result.penalties());
+    }
+
+    @Test
+    void cargoDeSuporteNoTituloEhOperacional() {
+        // Caso real: "IT Analyst I (Suporte)" no topo do radar com 79
+        Job suporte = job("IT Analyst I (Suporte)",
+                "Atuar no suporte aos usuários, instalação de softwares e configuração de notebooks. Conhecimento em Windows e redes.",
+                Seniority.JUNIOR, WorkMode.ONSITE);
+        Job sre = job("SRE Júnior - Suporte à Produção",
+                "Automação com Terraform, pipelines CI/CD, Kubernetes, observabilidade com Prometheus e Grafana.",
+                Seniority.JUNIOR, WorkMode.REMOTE);
+
+        MatchingService.MatchResult suporteResult = service.score(suporte, null);
+        MatchingService.MatchResult sreResult = service.score(sre, null);
+
+        assertEquals("OPERATIONAL", suporteResult.opportunityType());
+        assertTrue(suporteResult.score() < 70, "Suporte não deveria ficar no topo, foi " + suporteResult.score());
+        assertTrue(sreResult.score() > suporteResult.score());
+        assertTrue(!"OPERATIONAL".equals(sreResult.opportunityType()), "SRE de suporte à produção é engenharia");
+    }
+
+    @Test
     void scoreShouldNeverExceedBounds() {
         Company company = new Company("Nubank", "nubank", "FINTECH", 1, null);
         Job job = job("Software Engineer Backend Júnior",

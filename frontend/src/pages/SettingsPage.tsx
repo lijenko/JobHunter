@@ -6,7 +6,7 @@ import { Card } from '../components/Card'
 import { CheckboxCard } from '../components/CheckboxCard'
 import { TagInput } from '../components/TagInput'
 import { Toggle } from '../components/Toggle'
-import { RULE_LABELS, TRACK_GROUPS, fromView, sameSettings, toSettings, toggle, validate } from '../lib/settings'
+import { RULE_LABELS, TRACK_GROUPS, channelFields, fromView, sameSettings, toSettings, toggle, validate } from '../lib/settings'
 
 type Status = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; message: string } | { kind: 'error'; message: string }
 
@@ -308,6 +308,29 @@ export function SettingsPage() {
             Vazio: o administrador da instância usa o chat configurado no servidor (TELEGRAM_CHAT_ID).
           </span>
         </label>
+        <div className="mt-4 border-t border-slate-800 pt-4">
+          <Toggle
+            label="Resumo diário"
+            description="Uma mensagem por dia com as 5 melhores vagas novas que você ainda não abriu."
+            checked={form.digestEnabled}
+            onChange={(v) => update({ digestEnabled: v })}
+          />
+          <label className="mt-2 flex items-center gap-2 text-sm text-slate-300">
+            Horário (Brasília)
+            <select
+              value={form.digestHour}
+              disabled={!form.digestEnabled}
+              onChange={(e) => update({ digestHour: Number(e.target.value) })}
+              className="rounded-lg border border-slate-800 bg-slate-950/40 px-2 py-1 text-sm text-slate-100 disabled:opacity-50"
+            >
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h}>
+                  {String(h).padStart(2, '0')}:00
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </Card>
 
       <footer className="fixed inset-x-0 bottom-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur">
@@ -342,15 +365,7 @@ export function SettingsPage() {
           <div className="flex gap-2">
             <Button
               variant="ghost"
-              onClick={() =>
-                update(
-                  toSettings(options.defaults, {
-                    sensitiveDataConsent: form.sensitiveDataConsent,
-                    telegramChatId: form.telegramChatId,
-                    notificationsEnabled: form.notificationsEnabled,
-                  }),
-                )
-              }
+              onClick={() => update(toSettings(options.defaults, channelFields(form)))}
             >
               Restaurar padrão
             </Button>

@@ -1,22 +1,28 @@
-import type { CareerTrack, FilterRule, Preferences, Settings, SettingsView } from '../api/types'
+import type { CareerTrack, ChannelFields, FilterRule, Preferences, Settings, SettingsView } from '../api/types'
 
-/** Corpo aceito pela API a partir do que o backend devolveu (regras + canal + consentimento). */
+/** Corpo aceito pela API a partir do que o backend devolveu (regras + canal + consentimento + resumo). */
 export function fromView(view: SettingsView): Settings {
-  return toSettings(view.preferences, {
-    sensitiveDataConsent: view.sensitiveConsentAt != null,
-    telegramChatId: view.telegramChatId,
-    notificationsEnabled: view.notificationsEnabled,
-  })
+  return toSettings(view.preferences, channelFields(view))
+}
+
+/** Campos do usuário (canal, consentimento, resumo) de uma view ou de um formulário. */
+export function channelFields(source: SettingsView | Settings): ChannelFields {
+  return {
+    sensitiveDataConsent:
+      'sensitiveConsentAt' in source ? source.sensitiveConsentAt != null : source.sensitiveDataConsent,
+    telegramChatId: source.telegramChatId,
+    notificationsEnabled: source.notificationsEnabled,
+    digestEnabled: source.digestEnabled ?? false,
+    digestHour: source.digestHour ?? 8,
+  }
 }
 
 /** Remove a versão e mantém só os campos editáveis (o corpo aceito pela API). */
 export function toSettings(
   source: Preferences | Settings,
-  extra: Pick<Settings, 'sensitiveDataConsent' | 'telegramChatId' | 'notificationsEnabled'> = {
-    sensitiveDataConsent: 'sensitiveDataConsent' in source ? source.sensitiveDataConsent : false,
-    telegramChatId: 'telegramChatId' in source ? source.telegramChatId : null,
-    notificationsEnabled: 'notificationsEnabled' in source ? source.notificationsEnabled : true,
-  },
+  extra: ChannelFields = 'telegramChatId' in source
+    ? channelFields(source)
+    : { sensitiveDataConsent: false, telegramChatId: null, notificationsEnabled: true, digestEnabled: false, digestHour: 8 },
 ): Settings {
   return {
     seniorities: [...source.seniorities],
@@ -35,6 +41,8 @@ export function toSettings(
     sensitiveDataConsent: extra.sensitiveDataConsent,
     telegramChatId: extra.telegramChatId,
     notificationsEnabled: extra.notificationsEnabled,
+    digestEnabled: extra.digestEnabled,
+    digestHour: extra.digestHour,
   }
 }
 

@@ -45,6 +45,9 @@ public final class CareerClassifier {
     private static final Map<String, Pattern> DEVSECOPS_SIGNALS = new LinkedHashMap<>();
     private static final Map<String, Pattern> OPERATIONAL = new LinkedHashMap<>();
     private static final Map<String, Pattern> ENGINEERING = new LinkedHashMap<>();
+    /** Trilhas em que "suporte" no título não torna a vaga operacional (ex.: SRE de suporte à produção). */
+    private static final java.util.Set<CareerTrack> ENGINEERING_TRACKS = java.util.EnumSet.of(
+            CareerTrack.DEVSECOPS, CareerTrack.APPSEC, CareerTrack.SRE, CareerTrack.PLATFORM, CareerTrack.DEVOPS);
 
     static {
         TITLE_TRACKS.put(CareerTrack.DEVSECOPS, p("devsecops|dev sec ops"));
@@ -109,6 +112,9 @@ public final class CareerClassifier {
     }
 
     private static final Pattern GENERIC_PROGRAM = p("\\b(trainee|graduate|early[\\s-]?careers?|new[\\s-]?grad\\w*|programa)\\b");
+    /** Cargo de suporte/atendimento no título: a vaga é operacional salvo se a engenharia dominar a descrição. */
+    private static final Pattern OPERATIONAL_TITLE = p("\\bsuporte\\b|\\bsupport\\b|help ?desk|service ?desk|\\bn[123]\\b"
+            + "|field service|tecnico(a)? de (ti|informatica|suporte|campo)|\\bnoc\\b|\\batendimento\\b");
 
     private CareerClassifier() {
     }
@@ -136,8 +142,17 @@ public final class CareerClassifier {
         List<Signal> operational = signals(OPERATIONAL, combined);
         List<Signal> engineering = signals(ENGINEERING, combined);
 
+        Matcher supportTitle = OPERATIONAL_TITLE.matcher(t);
+        boolean operationalTitle = supportTitle.find() && !ENGINEERING_TRACKS.contains(track);
+        if (operationalTitle) {
+            operational = new ArrayList<>(operational);
+            operational.add(0, new Signal("Cargo de suporte/atendimento", TechCatalog.snippet(t, supportTitle.start(), supportTitle.end())));
+        }
+
         OpportunityType type;
-        if (operational.size() >= 2 && operational.size() >= engineering.size()) {
+        if (operationalTitle && engineering.size() < operational.size() + 2) {
+            type = OpportunityType.OPERATIONAL;
+        } else if (operational.size() >= 2 && operational.size() >= engineering.size()) {
             type = OpportunityType.OPERATIONAL;
         } else if (engineering.size() >= 2 && operational.isEmpty()) {
             type = OpportunityType.ENGINEERING;

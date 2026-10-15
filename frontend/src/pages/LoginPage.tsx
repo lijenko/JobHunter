@@ -7,7 +7,7 @@ import { Button } from '../components/Button'
 /** Destino depois do login: rota do app (?next=/settings) ou o painel de vagas. */
 export function afterLoginTarget(next: string | null): string {
   if (next && next.startsWith('/') && !next.startsWith('//')) return `/app/#${next}`
-  return '/'
+  return '/app/#/radar'
 }
 
 export function LoginPage({ onLogin }: { onLogin: () => void }) {

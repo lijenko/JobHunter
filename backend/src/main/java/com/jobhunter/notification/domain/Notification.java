@@ -12,7 +12,7 @@ public class Notification {
     @Id
     private UUID id;
 
-    @Column(nullable = false)
+    @Column
     private UUID jobId;
 
     @Column(nullable = false, length = 10000)
@@ -65,6 +65,23 @@ public class Notification {
 
     public static String dedupeKey(UUID userId, String channel, UUID jobId) {
         return userId + ":" + channel + ":" + jobId;
+    }
+
+    /** Resumo diário (várias vagas): uma por usuário, canal e dia. */
+    public static Notification digest(UUID userId, String channel, java.time.LocalDate day, String message) {
+        Notification n = new Notification();
+        n.id = UUID.randomUUID();
+        n.userId = userId;
+        n.channel = channel;
+        n.kind = "DIGEST";
+        n.message = message;
+        n.dedupeKey = digestKey(userId, channel, day);
+        n.nextAttemptAt = Instant.now();
+        return n;
+    }
+
+    public static String digestKey(UUID userId, String channel, java.time.LocalDate day) {
+        return userId + ":" + channel + ":digest:" + day;
     }
 
     public UUID getUserId() { return userId; }

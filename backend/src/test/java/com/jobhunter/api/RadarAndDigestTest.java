@@ -1,0 +1,201 @@
+package com.jobhunter.api;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobhunter.collection.infrastructure.scheduler.CollectionScheduler;
+import com.jobhunter.company.domain.Company;
+import com.jobhunter.company.infrastructure.CompanyRepository;
+import com.jobhunter.job.domain.Job;
+import com.jobhunter.job.domain.Seniority;
+import com.jobhunter.job.domain.WorkMode;
+import com.jobhunter.job.infrastructure.JobRepository;
+import com.jobhunter.matching.application.JobEvaluationService;
+import com.jobhunter.notification.application.DigestService;
+import com.jobhunter.notification.application.NotificationChannels;
+import com.jobhunter.notification.domain.Notification;
+import com.jobhunter.notification.infrastructure.NotificationRepository;
+import com.jobhunter.personalization.application.PersonalizationService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Etapa 3: radar (janela, já vistas), detalhe da vaga, clique no link oficial e resumo diário por usuário. */
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:radar;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+        "job-hunter.notifications.telegram.enabled=false",
+        "job-hunter.security.username=dono@test",
+        "spring.web.resources.static-locations=classpath:/static/"
+})
+class RadarAndDigestTest {
+
+    @TestConfiguration
+    static class SyncAsync {
+        @Bean(name = "taskExecutor")
+        SyncTaskExecutor taskExecutor() {
+            return new SyncTaskExecutor();
+        }
+    }
+
+    @MockBean CollectionScheduler collectionScheduler;
+    @MockBean NotificationChannels channels;
+
+    @Autowired WebApplicationContext context;
+    @Autowired ObjectMapper json;
+    @Autowired JobRepository jobs;
+    @Autowired CompanyRepository companies;
+    @Autowired JobEvaluationService evaluation;
+    @Autowired PersonalizationService personalization;
+    @Autowired DigestService digest;
+    @Autowired NotificationRepository notifications;
+    MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity())
+                .defaultRequest(get("/").with(csrf())).build();
+    }
+
+    private static String settings(boolean digestEnabled, int digestHour) {
+        return """
+                {"seniorities":["JUNIOR"],"includeUnknownSeniority":false,
+                 "workModes":["REMOTE","HYBRID","ONSITE"],"includeUnknownWorkMode":true,
+                 "onsiteLocations":[],"includeMetroRegion":true,"remoteScope":"BRAZIL","eligibleGroups":[],
+                 "tracks":["DEVSECOPS","APPSEC","SRE","PLATFORM","DEVOPS","CLOUD","INFRASTRUCTURE","BACKEND","QA","DATA",
+                           "SOFTWARE","TECH_PROGRAM","OTHER_TECH","UNKNOWN"],
+                 "hideOperational":false,"minScore":0,"excludedKeywords":[],"excludedCompanies":[],
+                 "sensitiveDataConsent":false,"digestEnabled":%s,"digestHour":%d}
+                """.formatted(digestEnabled, digestHour);
+    }
+
+    private JsonNode call(MockHttpServletRequestBuilder request, RequestPostProcessor who, int expected) throws Exception {
+        String body = mvc.perform(request.with(who)).andExpect(status().is(expected))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return body.isBlank() ? null : json.readTree(body);
+    }
+
+    private Job job(String title, Instant publishedAt) {
+        Company company = companies.findBySlug("nubank").orElseThrow();
+        Job job = new Job(company.getId(), UUID.randomUUID(), UUID.randomUUID().toString(), title,
+                "https://example.com/" + UUID.randomUUID(), UUID.randomUUID().toString(), UUID.randomUUID().toString());
+        job.setDescription("APIs REST com Java, Spring Boot, Docker e AWS.");
+        job.setLocation("São Paulo, SP");
+        job.setSeniority(Seniority.JUNIOR);
+        job.setWorkMode(WorkMode.REMOTE);
+        job.setPublishedAt(publishedAt);
+        evaluation.analyze(job, company);
+        Job saved = jobs.save(job);
+        personalization.evaluateForAllUsers(saved, company);
+        return saved;
+    }
+
+    private static List<String> ids(JsonNode list) {
+        return list.findValuesAsText("id");
+    }
+
+    @Test
+    void radarRespeitaJanelaEVagasJaVistas() throws Exception {
+        RequestPostProcessor ana = user("ana-radar@test");
+        RequestPostProcessor bruno = user("bruno-radar@test");
+        call(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(settings(false, 8)), ana, 200);
+        call(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(settings(false, 8)), bruno, 200);
+
+        Job hoje = job("Desenvolvedor Java Júnior (publicada hoje)", Instant.now());
+        Job antiga = job("Desenvolvedor Java Júnior (publicada há 2 dias)", Instant.now().minus(Duration.ofDays(2)));
+
+        assertThat(ids(call(get("/api/v1/jobs/radar"), ana, 200))).contains(hoje.getId().toString(), antiga.getId().toString());
+        assertThat(ids(call(get("/api/v1/jobs/radar?window=PUBLISHED_TODAY"), ana, 200)))
+                .contains(hoje.getId().toString()).doesNotContain(antiga.getId().toString());
+        assertThat(ids(call(get("/api/v1/jobs/radar?window=COLLECTED_TODAY"), ana, 200)))
+                .contains(hoje.getId().toString(), antiga.getId().toString());
+
+        // Abrir a vaga marca como vista só para quem abriu
+        assertThat(call(post("/api/v1/jobs/" + hoje.getId() + "/seen"), ana, 200).path("seenAt").isNull()).isFalse();
+        assertThat(ids(call(get("/api/v1/jobs/radar?unseenOnly=true"), ana, 200))).doesNotContain(hoje.getId().toString());
+        assertThat(ids(call(get("/api/v1/jobs/radar?unseenOnly=true"), bruno, 200))).contains(hoje.getId().toString());
+
+        // Clique no link oficial
+        JsonNode clicked = call(post("/api/v1/jobs/" + antiga.getId() + "/apply-click"), ana, 200);
+        assertThat(clicked.path("applyClickedAt").isNull()).isFalse();
+        assertThat(clicked.path("seenAt").isNull()).isFalse();
+        assertThat(call(get("/api/v1/jobs/" + antiga.getId()), bruno, 200).path("applyClickedAt").isNull()).isTrue();
+    }
+
+    @Test
+    void detalheTrazDescricaoAvaliacaoERotulo() throws Exception {
+        RequestPostProcessor carla = user("carla-radar@test");
+        call(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(settings(false, 8)), carla, 200);
+        Job vaga = job("Engenheiro de Software Júnior", Instant.now());
+
+        JsonNode detail = call(get("/api/v1/jobs/" + vaga.getId() + "/detail"), carla, 200);
+        assertThat(detail.path("description").asText()).contains("Spring Boot");
+        assertThat(detail.path("evaluation").path("criteria").isArray()).isTrue();
+        assertThat(detail.path("job").path("id").asText()).isEqualTo(vaga.getId().toString());
+        assertThat(detail.path("feedbackLabel").isNull()).isTrue();
+
+        call(put("/api/v1/jobs/" + vaga.getId() + "/feedback").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"label\":\"RELEVANT\"}"), carla, 200);
+        assertThat(call(get("/api/v1/jobs/" + vaga.getId() + "/detail"), carla, 200).path("feedbackLabel").asText())
+                .isEqualTo("RELEVANT");
+    }
+
+    @Test
+    void resumoDiarioUmaVezPorDiaSemVagasJaVistas() throws Exception {
+        int hour = Instant.now().atZone(ZoneId.of("America/Sao_Paulo")).getHour();
+        RequestPostProcessor diego = user("diego-radar@test");
+        RequestPostProcessor elisa = user("elisa-radar@test");
+        call(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(settings(true, hour)), diego, 200);
+        call(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(settings(false, hour)), elisa, 200);
+        JsonNode view = call(get("/api/v1/settings"), diego, 200);
+        assertThat(view.path("digestEnabled").asBoolean()).isTrue();
+        assertThat(view.path("digestHour").asInt()).isEqualTo(hour);
+        UUID diegoId = UUID.fromString(call(get("/api/v1/me"), diego, 200).path("id").asText());
+        UUID elisaId = UUID.fromString(call(get("/api/v1/me"), elisa, 200).path("id").asText());
+        when(channels.hasChannel(any())).thenReturn(true);
+
+        Job vista = job("Analista DevOps Júnior (já vista)", Instant.now());
+        Job nova = job("SRE Júnior (nova no resumo)", Instant.now());
+        call(post("/api/v1/jobs/" + vista.getId() + "/seen"), diego, 200);
+
+        digest.sendDue(Instant.now());
+
+        List<Notification> diegoDigests = notifications.findAll().stream()
+                .filter(n -> diegoId.equals(n.getUserId()) && "DIGEST".equals(n.getKind())).toList();
+        assertThat(diegoDigests).hasSize(1);
+        assertThat(diegoDigests.get(0).getMessage()).contains(nova.getTitle()).doesNotContain(vista.getTitle())
+                .contains("/app/#/radar");
+        assertThat(diegoDigests.get(0).getJobId()).isNull();
+        assertThat(notifications.findAll()).noneMatch(n -> elisaId.equals(n.getUserId()) && "DIGEST".equals(n.getKind()));
+
+        // Mesmo dia: não repete
+        digest.sendDue(Instant.now());
+        assertThat(notifications.findAll().stream()
+                .filter(n -> diegoId.equals(n.getUserId()) && "DIGEST".equals(n.getKind()))).hasSize(1);
+    }
+}

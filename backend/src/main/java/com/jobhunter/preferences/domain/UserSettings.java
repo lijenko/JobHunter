@@ -87,6 +87,15 @@ public class UserSettings {
     @Column(nullable = false)
     private boolean notificationsEnabled = true;
 
+    /** Resumo diário: as melhores vagas novas, uma vez por dia em {@code digestHour} (horário de Brasília). */
+    @Column(nullable = false)
+    private boolean digestEnabled;
+
+    @Column(nullable = false)
+    private int digestHour = 8;
+
+    private Instant lastDigestAt;
+
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -164,6 +173,13 @@ public class UserSettings {
     }
 
     public void setNotificationsEnabled(boolean notificationsEnabled) { this.notificationsEnabled = notificationsEnabled; }
+
+    public boolean isDigestEnabled() { return digestEnabled; }
+    public int getDigestHour() { return digestHour; }
+    public Instant getLastDigestAt() { return lastDigestAt; }
+    public void setDigestEnabled(boolean digestEnabled) { this.digestEnabled = digestEnabled; }
+    public void setDigestHour(int digestHour) { this.digestHour = Math.max(0, Math.min(23, digestHour)); }
+    public void markDigestSent(Instant at) { this.lastDigestAt = at; }
 
     private static String csv(Collection<? extends Enum<?>> values) {
         return values.stream().map(Enum::name).sorted().collect(Collectors.joining(","));

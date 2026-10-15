@@ -3,7 +3,11 @@ import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { api } from './api/client'
 import type { Me } from './api/types'
 import { LoginPage } from './pages/LoginPage'
+import { JobDetailPage } from './pages/JobDetailPage'
+import { JobsPage } from './pages/JobsPage'
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordPages'
+import { ProfilePage } from './pages/ProfilePage'
+import { RadarPage } from './pages/RadarPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { SettingsPage } from './pages/SettingsPage'
 
@@ -39,8 +43,12 @@ function Protected({ me }: { me: Me | null | undefined }) {
   return (
     <Shell me={me}>
       <Routes>
+        <Route path="/radar" element={<RadarPage />} />
+        <Route path="/jobs" element={<JobsPage />} />
+        <Route path="/jobs/:id" element={<JobDetailPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
         <Route path="/settings" element={<SettingsPage />} />
-        <Route path="*" element={<Navigate to="/settings" replace />} />
+        <Route path="*" element={<Navigate to="/radar" replace />} />
       </Routes>
     </Shell>
   )
@@ -64,13 +72,22 @@ function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
             <span className="font-semibold">
               🎯 Job<span className="text-sky-400">Hunter</span>
             </span>
-            <nav className="flex gap-1">
-              <a href="/" className="rounded-md px-3 py-1.5 text-sm text-slate-400 hover:text-white">
+            <nav className="flex flex-wrap gap-1">
+              <NavLink to="/radar" className={link}>
+                Radar
+              </NavLink>
+              <NavLink to="/jobs" end={false} className={link}>
                 Vagas
-              </a>
+              </NavLink>
+              <NavLink to="/profile" className={link}>
+                Perfil
+              </NavLink>
               <NavLink to="/settings" className={link}>
                 Configurações
               </NavLink>
+              <a href="/" title="Painel clássico (Kanban, métricas, administração)" className="rounded-md px-3 py-1.5 text-sm text-slate-500 hover:text-white">
+                Painel clássico
+              </a>
             </nav>
           </div>
           <div className="flex items-center gap-3 text-sm text-slate-400">

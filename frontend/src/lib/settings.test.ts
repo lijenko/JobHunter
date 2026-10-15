@@ -19,6 +19,8 @@ const base: Settings = {
   sensitiveDataConsent: true,
   telegramChatId: null,
   notificationsEnabled: true,
+  digestEnabled: true,
+  digestHour: 7,
 }
 
 describe('toggle', () => {
@@ -42,24 +44,29 @@ describe('sameSettings', () => {
 
 describe('toSettings / fromView', () => {
   it('remove a versão e copia as listas', () => {
-    const { sensitiveDataConsent: _a, telegramChatId: _b, notificationsEnabled: _c, ...rules } = base
+    const { sensitiveDataConsent: _a, telegramChatId: _b, notificationsEnabled: _c, digestEnabled: _d, digestHour: _e, ...rules } = base
     const prefs = { ...rules, version: 3 }
     const settings = toSettings(prefs)
     expect('version' in settings).toBe(false)
     expect(settings.sensitiveDataConsent).toBe(false)
+    expect(settings.digestEnabled).toBe(false)
+    expect(settings.digestHour).toBe(8)
     settings.seniorities.push('MID')
     expect(prefs.seniorities).toEqual(['TRAINEE', 'JUNIOR'])
   })
   it('consentimento vem da data registrada pelo backend', () => {
-    const { sensitiveDataConsent: _a, telegramChatId: _b, notificationsEnabled: _c, ...rules } = base
+    const { sensitiveDataConsent: _a, telegramChatId: _b, notificationsEnabled: _c, digestEnabled: _d, digestHour: _e, ...rules } = base
     const view: SettingsView = {
       preferences: { ...rules, version: 2 }, version: 2, updatedAt: '2026-10-15T00:00:00Z',
       sensitiveConsentAt: '2026-10-15T00:00:00Z', telegramChatId: '42', notificationsEnabled: false,
+      digestEnabled: true, digestHour: 7,
     }
     const settings = fromView(view)
     expect(settings.sensitiveDataConsent).toBe(true)
     expect(settings.telegramChatId).toBe('42')
     expect(settings.notificationsEnabled).toBe(false)
+    expect(settings.digestEnabled).toBe(true)
+    expect(settings.digestHour).toBe(7)
   })
 })
 

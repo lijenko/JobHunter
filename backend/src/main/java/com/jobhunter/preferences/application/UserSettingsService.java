@@ -115,6 +115,12 @@ public class UserSettingsService {
         if (request.notificationsEnabled() != null) {
             s.setNotificationsEnabled(request.notificationsEnabled());
         }
+        if (request.digestEnabled() != null) {
+            s.setDigestEnabled(request.digestEnabled());
+        }
+        if (request.digestHour() != null) {
+            s.setDigestHour(request.digestHour());
+        }
         settings.save(s);
         cache.remove(user.getId());
         audit.record("SETTINGS_UPDATED", "UserSettings", s.getId(), "versão " + s.getVersion());
@@ -199,6 +205,6 @@ public class UserSettingsService {
 
     private static SettingsView view(UserSettings s) {
         return new SettingsView(s.toPreferences(), s.getVersion(), s.getUpdatedAt(), s.getSensitiveConsentAt(),
-                s.getTelegramChatId(), s.isNotificationsEnabled());
+                s.getTelegramChatId(), s.isNotificationsEnabled(), s.isDigestEnabled(), s.getDigestHour());
     }
 }

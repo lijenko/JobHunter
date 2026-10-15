@@ -38,7 +38,10 @@ public final class SettingsDtos {
             /** Consentimento explícito para guardar os grupos de vagas afirmativas (obrigatório se houver grupos). */
             boolean sensitiveDataConsent,
             @Size(max = 100) String telegramChatId,
-            Boolean notificationsEnabled
+            Boolean notificationsEnabled,
+            /** Resumo diário com as melhores vagas novas (nulo = mantém). */
+            Boolean digestEnabled,
+            @Min(0) @Max(23) Integer digestHour
     ) {
         public JobPreferences toPreferences(int version) {
             if (!eligibleGroups.isEmpty() && !sensitiveDataConsent) {
@@ -69,7 +72,8 @@ public final class SettingsDtos {
     }
 
     public record SettingsView(JobPreferences preferences, int version, Instant updatedAt,
-                               Instant sensitiveConsentAt, String telegramChatId, boolean notificationsEnabled) {
+                               Instant sensitiveConsentAt, String telegramChatId, boolean notificationsEnabled,
+                               boolean digestEnabled, int digestHour) {
     }
 
     public record Option(String value, String label, String description) {

@@ -29,6 +29,7 @@ public class UserJobState {
 
     private Instant seenAt;
     private Instant notifiedAt;
+    private Instant applyClickedAt;
 
     @Column(nullable = false)
     private Instant updatedAt = Instant.now();
@@ -47,7 +48,10 @@ public class UserJobState {
     public boolean isDiscarded() { return discarded; }
     public Instant getSeenAt() { return seenAt; }
     public Instant getNotifiedAt() { return notifiedAt; }
+    public Instant getApplyClickedAt() { return applyClickedAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+
+    public void markApplyClicked() { applyClickedAt = Instant.now(); markSeen(); touch(); }
 
     public void setFavorite(boolean favorite) { this.favorite = favorite; touch(); }
     public void setDiscarded(boolean discarded) { this.discarded = discarded; touch(); }

@@ -37,9 +37,9 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
     boolean alreadyNotifiedSameJob(@Param("userId") UUID userId, @Param("companyId") UUID companyId,
                                    @Param("normalizedTitle") String normalizedTitle);
 
-    /** Remove notificações cujas vagas já não existem (ex.: expurgadas pela retenção). */
+    /** Remove notificações cujas vagas já não existem (ex.: expurgadas pela retenção). Resumos não têm vaga. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("DELETE FROM Notification n WHERE NOT EXISTS (SELECT 1 FROM Job j WHERE j.id = n.jobId)")
+    @Query("DELETE FROM Notification n WHERE n.jobId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM Job j WHERE j.id = n.jobId)")
     int deleteOrphans();
 }
 

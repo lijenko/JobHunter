@@ -61,10 +61,19 @@ export interface Settings {
   /** Chat do Telegram deste usuário (vazio: o dono usa o TELEGRAM_CHAT_ID da instância). */
   telegramChatId: string | null
   notificationsEnabled: boolean
+  /** Resumo diário com as melhores vagas novas, no horário escolhido (0–23, Brasília). */
+  digestEnabled: boolean
+  digestHour: number
 }
 
+/** Campos do usuário que não são regras de vagas (canal, consentimento, resumo). */
+export type ChannelFields = Pick<
+  Settings,
+  'sensitiveDataConsent' | 'telegramChatId' | 'notificationsEnabled' | 'digestEnabled' | 'digestHour'
+>
+
 /** Regras de vagas, como o backend devolve em preferences/defaults. */
-export type Preferences = Omit<Settings, 'sensitiveDataConsent' | 'telegramChatId' | 'notificationsEnabled'> & {
+export type Preferences = Omit<Settings, keyof ChannelFields> & {
   version: number
 }
 
@@ -75,6 +84,8 @@ export interface SettingsView {
   sensitiveConsentAt: string | null
   telegramChatId: string | null
   notificationsEnabled: boolean
+  digestEnabled: boolean
+  digestHour: number
 }
 
 export interface Option<T extends string = string> {
@@ -109,4 +120,189 @@ export interface Me {
   hasPassword: boolean
   googleLinked: boolean
   lastLoginAt: string | null
+}
+
+// ── Vagas (/api/v1/jobs) ──
+
+export type Visibility = 'VISIBLE' | 'ARCHIVED' | 'DISCARDED' | 'ALL'
+export type RadarWindow = 'COLLECTED_TODAY' | 'PUBLISHED_TODAY' | 'WEEK'
+export type FeedbackLabel = 'RELEVANT' | 'IRRELEVANT'
+
+export interface Job {
+  id: string
+  company: string | null
+  title: string
+  seniority: string | null
+  location: string | null
+  workMode: string | null
+  matchScore: number | null
+  devsecopsScore: number | null
+  careerTrack: string | null
+  opportunityType: string | null
+  salaryInfo: string | null
+  salaryMin: number | null
+  salaryMax: number | null
+  contractType: string | null
+  contractInfo: string | null
+  benefits: string | null
+  applyUrl: string
+  sourceUrl: string | null
+  status: string
+  favorite: boolean
+  urgent: boolean
+  archived: boolean
+  discarded: boolean
+  hiddenReason: string | null
+  firstSeenAt: string
+  lastSeenAt: string
+  publishedAt: string | null
+  closedAt: string | null
+  seenAt: string | null
+  applyClickedAt: string | null
+}
+
+export interface Page<T> {
+  content: T[]
+  totalElements: number
+  totalPages: number
+  number: number
+  size: number
+}
+
+export interface Criterion {
+  key: string
+  label: string
+  weight: number
+  value: number
+  points: number
+  detail: string
+  evidence: string[]
+}
+
+export interface Evaluation {
+  score: number
+  reasons: string[]
+  classification: string
+  summary: string
+  criteria: Criterion[]
+  matchedSkills: string[]
+  missingSkills: string[]
+  transferableSkills: string[]
+  detectedTechnologies: string[]
+  positives: string[]
+  risks: string[]
+  uncertainties: string[]
+  penalties: string[]
+  careerTrack: string
+  careerTrackLabel: string
+  opportunityType: string
+  devsecopsScore: number
+}
+
+export interface JobDetail {
+  job: Job
+  description: string | null
+  evaluation: Evaluation
+  feedbackLabel: FeedbackLabel | null
+}
+
+export interface FeedbackReason {
+  value: string
+  label: string
+}
+
+// ── Perfil (/api/v1/profile) ──
+
+export type SkillProficiency = 'EXPERIENCED' | 'FAMILIAR' | 'LEARNING'
+
+export interface Skill {
+  id: string
+  name: string
+  proficiency: SkillProficiency | null
+  yearsExperience: number | null
+  source: string | null
+  evidence: string | null
+}
+
+export interface Experience {
+  id: string
+  company: string
+  title: string
+  startDate: string | null
+  endDate: string | null
+  currentJob: boolean
+  description: string | null
+  source: string | null
+}
+
+export interface ResumeSummary {
+  id: string
+  fileName: string
+  contentType: string | null
+  sizeBytes: number
+  textLength: number
+  uploadedAt: string
+}
+
+export interface Profile {
+  id: string
+  fullName: string | null
+  headline: string | null
+  summary: string | null
+  careerGoal: string | null
+  targetRoles: string[]
+  preferredLocations: string[]
+  acceptedWorkModes: string | null
+  minSalary: number | null
+  acceptInternational: boolean
+  languages: string | null
+  version: number
+  updatedAt: string
+  skills: Skill[]
+  experiences: Experience[]
+  resumes: ResumeSummary[]
+}
+
+export type ProfileUpdate = Pick<
+  Profile,
+  | 'fullName'
+  | 'headline'
+  | 'summary'
+  | 'careerGoal'
+  | 'targetRoles'
+  | 'preferredLocations'
+  | 'acceptedWorkModes'
+  | 'minSalary'
+  | 'acceptInternational'
+  | 'languages'
+>
+
+export interface SkillInput {
+  name: string
+  proficiency: SkillProficiency | null
+  yearsExperience: number | null
+  evidence: string | null
+}
+
+export interface ExperienceInput {
+  company: string
+  title: string
+  startDate: string | null
+  endDate: string | null
+  currentJob: boolean
+  description: string | null
+}
+
+export interface DetectedSkill {
+  name: string
+  evidence: string
+  alreadyInProfile: boolean
+}
+
+export interface ResumeImport {
+  resumeId: string
+  fileName: string
+  textLength: number
+  preview: string
+  detectedSkills: DetectedSkill[]
 }

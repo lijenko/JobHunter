@@ -50,6 +50,8 @@ import java.util.Set;
 public class SecurityConfig {
 
     static final String LOGIN_PAGE = "/app/#/login";
+    /** Destino padrão após o login: o radar no app React. */
+    static final String HOME_PAGE = "/app/#/radar";
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "TRACE", "OPTIONS");
 
     @Bean
@@ -111,7 +113,7 @@ public class SecurityConfig {
                     .loginPage(LOGIN_PAGE)
                     .clientRegistrationRepository(registrations)
                     .userInfoEndpoint(info -> info.oidcUserService(userService))
-                    .defaultSuccessUrl("/", false)
+                    .defaultSuccessUrl(HOME_PAGE, false)
                     .failureHandler((request, response, exception) -> response.sendRedirect("/app/#/login?google-error")));
         }
         return http.build();
@@ -134,7 +136,7 @@ public class SecurityConfig {
             response.getWriter().write("{\"email\":\"" + authentication.getName().replace("\"", "") + "\"}");
         } else {
             SavedRequestAwareAuthenticationSuccessHandler redirect = new SavedRequestAwareAuthenticationSuccessHandler();
-            redirect.setDefaultTargetUrl("/");
+            redirect.setDefaultTargetUrl(HOME_PAGE);
             redirect.onAuthenticationSuccess(request, response, authentication);
         }
     }

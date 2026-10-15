@@ -58,12 +58,15 @@ public class JobController {
     private final UserJobMatchRepository matches;
     private final UserJobStateRepository states;
     private final PersonalizationService personalization;
+    private final com.jobhunter.feedback.application.FeedbackService feedback;
 
     public JobController(JobRepository jobRepository, CompanyRepository companyRepository, AuditService audit,
                          MatchingService matchingService, JobMatchRepository historyRepository,
                          JobPostingVersionRepository versionRepository, ObjectMapper objectMapper,
                          AccountService accounts, UserJobMatchRepository matches, UserJobStateRepository states,
-                         PersonalizationService personalization) {
+                         PersonalizationService personalization,
+                         com.jobhunter.feedback.application.FeedbackService feedback) {
+        this.feedback = feedback;
         this.jobRepository = jobRepository;
         this.companyRepository = companyRepository;
         this.audit = audit;
@@ -136,6 +139,70 @@ public class JobController {
         return versionRepository.findByJobIdOrderByCapturedAtDesc(id).stream()
                 .map(v -> new VersionEntry(v.getId(), v.getCapturedAt(), v.getTitle(), v.getLocation(), v.getDescription()))
                 .toList();
+    }
+
+    /** Janela do radar: coletadas hoje, publicadas hoje (data informada pela fonte) ou últimos 7 dias. */
+    public enum RadarWindow { COLLECTED_TODAY, PUBLISHED_TODAY, WEEK }
+
+    private static final java.time.ZoneId RADAR_ZONE = java.time.ZoneId.of("America/Sao_Paulo");
+
+    /**
+     * Meu radar: as melhores vagas visíveis para o usuário (nota dele), abertas, na janela pedida.
+     * {@code unseenOnly} esconde as que ele já abriu, para não repetir sugestões.
+     */
+    @GetMapping("/radar")
+    public List<JobResponse> radar(@RequestParam(name = "window", defaultValue = "WEEK") RadarWindow window,
+                                   @RequestParam(name = "limit", defaultValue = "10") int limit,
+                                   @RequestParam(name = "unseenOnly", defaultValue = "false") boolean unseenOnly) {
+        Instant startOfToday = java.time.LocalDate.now(RADAR_ZONE).atStartOfDay(RADAR_ZONE).toInstant();
+        Instant after = switch (window) {
+            case COLLECTED_TODAY -> startOfToday;
+            case PUBLISHED_TODAY -> Instant.now().minus(Duration.ofDays(3));
+            case WEEK -> Instant.now().minus(Duration.ofDays(7));
+        };
+        Page<Job> candidates = jobRepository.findVisibleForUserByScore(user().getId(), after, PageRequest.of(0, 300));
+        return toResponsePage(candidates).getContent().stream()
+                .filter(j -> j.closedAt() == null)
+                .filter(j -> window != RadarWindow.PUBLISHED_TODAY
+                        || (j.publishedAt() != null && !j.publishedAt().isBefore(startOfToday)))
+                .filter(j -> !unseenOnly || j.seenAt() == null)
+                .limit(Math.max(1, Math.min(limit, 50)))
+                .toList();
+    }
+
+    public record JobDetail(JobResponse job, String description, MatchingService.MatchResult evaluation,
+                            String feedbackLabel) {
+    }
+
+    /** Tudo o que a tela de detalhe precisa: a vaga, a descrição original, a avaliação e o rótulo do usuário. */
+    @GetMapping("/{id}/detail")
+    public JobDetail detail(@PathVariable UUID id) {
+        Job job = findJob(id);
+        var label = feedback.labelsFor(List.of(id)).get(id);
+        return new JobDetail(get(id), job.getDescription(), evaluation(id), label != null ? label.name() : null);
+    }
+
+    /** O usuário abriu a vaga (o radar pode esconder as já vistas). */
+    @PostMapping("/{id}/seen")
+    @Transactional
+    public JobResponse seen(@PathVariable UUID id) {
+        return touchState(id, UserJobState::markSeen);
+    }
+
+    /** O usuário clicou no link oficial da candidatura (métrica do piloto). */
+    @PostMapping("/{id}/apply-click")
+    @Transactional
+    public JobResponse applyClick(@PathVariable UUID id) {
+        return touchState(id, UserJobState::markApplyClicked);
+    }
+
+    private JobResponse touchState(UUID jobId, java.util.function.Consumer<UserJobState> change) {
+        findJob(jobId);
+        UUID userId = user().getId();
+        UserJobState state = states.findByUserIdAndJobId(userId, jobId).orElseGet(() -> new UserJobState(userId, jobId));
+        change.accept(state);
+        states.save(state);
+        return get(jobId);
     }
 
     @PostMapping("/{id}/favorite")

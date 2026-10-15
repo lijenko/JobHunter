@@ -40,7 +40,9 @@ public record JobResponse(
         Instant firstSeenAt,
         Instant lastSeenAt,
         Instant publishedAt,
-        Instant closedAt
+        Instant closedAt,
+        Instant seenAt,
+        Instant applyClickedAt
 ) {
 
     public static JobResponse of(Job job, String companyName, UserJobMatch match, UserJobState state) {
@@ -73,7 +75,9 @@ public record JobResponse(
                 job.getFirstSeenAt(),
                 job.getLastSeenAt(),
                 job.getPublishedAt(),
-                job.getClosedAt()
+                job.getClosedAt(),
+                state != null ? state.getSeenAt() : null,
+                state != null ? state.getApplyClickedAt() : null
         );
     }
 }

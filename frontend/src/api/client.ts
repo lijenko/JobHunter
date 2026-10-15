@@ -1,4 +1,25 @@
-import type { Me, Settings, SettingsOptions, SettingsPreview, SettingsView } from './types'
+import type {
+  Experience,
+  ExperienceInput,
+  FeedbackLabel,
+  FeedbackReason,
+  Job,
+  JobDetail,
+  Me,
+  Page,
+  Profile,
+  ProfileUpdate,
+  RadarWindow,
+  ResumeImport,
+  Settings,
+  SettingsOptions,
+  SettingsPreview,
+  SettingsView,
+  Skill,
+  SkillInput,
+  SkillProficiency,
+  Visibility,
+} from './types'
 
 /** Erro da API com a mensagem já pronta para mostrar (ProblemDetail do backend). */
 export class ApiError extends Error {
@@ -30,7 +51,7 @@ const PUBLIC_ROUTES = ['#/login', '#/register', '#/forgot-password', '#/reset-pa
 /** Sessão expirada: leva para o login guardando para onde voltar. */
 export function goToLogin() {
   if (PUBLIC_ROUTES.some((r) => window.location.hash.startsWith(r))) return
-  const next = encodeURIComponent(window.location.hash.replace(/^#/, '') || '/settings')
+  const next = encodeURIComponent(window.location.hash.replace(/^#/, '') || '/radar')
   window.location.hash = `#/login?next=${next}`
 }
 
@@ -112,4 +133,64 @@ export const api = {
     request<SettingsView>('/api/v1/settings', { method: 'PUT', body: JSON.stringify(settings) }),
   previewSettings: (settings: Settings, signal?: AbortSignal) =>
     request<SettingsPreview>('/api/v1/settings/preview', { method: 'POST', body: JSON.stringify(settings), signal }),
+
+  // Vagas
+  radar: (window: RadarWindow, unseenOnly: boolean, limit = 10) =>
+    request<Job[]>(`/api/v1/jobs/radar?window=${window}&unseenOnly=${unseenOnly}&limit=${limit}`),
+  jobs: (params: { visibility: Visibility; sort: string; page: number; size?: number; q?: string }) => {
+    const query = new URLSearchParams({ sort: params.sort, page: String(params.page), size: String(params.size ?? 20) })
+    if (params.q) {
+      query.set('q', params.q)
+      return request<Page<Job>>(`/api/v1/jobs/search?${query}`)
+    }
+    query.set('visibility', params.visibility)
+    return request<Page<Job>>(`/api/v1/jobs?${query}`)
+  },
+  jobDetail: (id: string) => request<JobDetail>(`/api/v1/jobs/${id}/detail`),
+  markSeen: (id: string) => request<Job>(`/api/v1/jobs/${id}/seen`, { method: 'POST' }),
+  applyClick: (id: string) => request<Job>(`/api/v1/jobs/${id}/apply-click`, { method: 'POST' }),
+  setFavorite: (id: string, on: boolean) =>
+    request<Job>(`/api/v1/jobs/${id}/favorite`, { method: on ? 'POST' : 'DELETE' }),
+  setDiscarded: (id: string, on: boolean) =>
+    request<Job>(`/api/v1/jobs/${id}/discard`, { method: on ? 'POST' : 'DELETE' }),
+  feedbackReasons: () => request<FeedbackReason[]>('/api/v1/feedback/reasons'),
+  feedbackLabels: (jobIds: string[]) =>
+    jobIds.length === 0
+      ? Promise.resolve({} as Record<string, FeedbackLabel>)
+      : request<Record<string, FeedbackLabel>>(`/api/v1/feedback/labels?jobIds=${jobIds.join(',')}`),
+  label: (id: string, label: FeedbackLabel, reason?: string | null) =>
+    request<unknown>(`/api/v1/jobs/${id}/feedback`, {
+      method: 'PUT',
+      body: JSON.stringify({ label, reason: reason ?? null }),
+    }),
+  unlabel: (id: string) => request<void>(`/api/v1/jobs/${id}/feedback`, { method: 'DELETE' }),
+  trackApplication: (jobId: string) =>
+    request<{ id: string }>(`/api/v1/applications/from-job/${jobId}`, { method: 'POST' }),
+
+  // Perfil
+  profile: () => request<Profile>('/api/v1/profile'),
+  saveProfile: (update: ProfileUpdate) =>
+    request<Profile>('/api/v1/profile', { method: 'PUT', body: JSON.stringify(update) }),
+  addSkill: (skill: SkillInput) =>
+    request<Skill>('/api/v1/profile/skills', { method: 'POST', body: JSON.stringify(skill) }),
+  addSkills: (names: string[], proficiency: SkillProficiency, source: 'RESUME' | 'MANUAL') =>
+    request<Skill[]>('/api/v1/profile/skills/bulk', {
+      method: 'POST',
+      body: JSON.stringify({ names, proficiency, source }),
+    }),
+  updateSkill: (id: string, skill: SkillInput) =>
+    request<Skill>(`/api/v1/profile/skills/${id}`, { method: 'PUT', body: JSON.stringify(skill) }),
+  deleteSkill: (id: string) => request<void>(`/api/v1/profile/skills/${id}`, { method: 'DELETE' }),
+  saveExperience: (id: string | null, input: ExperienceInput) =>
+    request<Experience>(id ? `/api/v1/profile/experiences/${id}` : '/api/v1/profile/experiences', {
+      method: id ? 'PUT' : 'POST',
+      body: JSON.stringify(input),
+    }),
+  deleteExperience: (id: string) => request<void>(`/api/v1/profile/experiences/${id}`, { method: 'DELETE' }),
+  importResume: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<ResumeImport>('/api/v1/profile/resumes', { method: 'POST', body: form })
+  },
+  deleteResume: (id: string) => request<void>(`/api/v1/profile/resumes/${id}`, { method: 'DELETE' }),
 }

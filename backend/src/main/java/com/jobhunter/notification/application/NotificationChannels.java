@@ -27,7 +27,12 @@ public class NotificationChannels {
     /** Usuário quer receber e tem para onde receber. */
     public boolean canNotify(UUID userId) {
         UserSettings s = settings.channelFor(userId);
-        return s.isNotificationsEnabled() && telegram.isEnabled() && telegramChatFor(userId) != null;
+        return s.isNotificationsEnabled() && hasChannel(userId);
+    }
+
+    /** Há canal configurado (independe de o usuário querer alertas imediatos — usado pelo resumo diário). */
+    public boolean hasChannel(UUID userId) {
+        return telegram.isEnabled() && telegramChatFor(userId) != null;
     }
 
     /** Chat do usuário; nulo se ele não configurou (o dono usa TELEGRAM_CHAT_ID como padrão). */
