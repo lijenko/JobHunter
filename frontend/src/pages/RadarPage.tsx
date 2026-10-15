@@ -16,10 +16,11 @@ const WINDOWS: { value: RadarWindow; label: string; hint: string }[] = [
 export function RadarPage() {
   const [window, setWindow] = useState<RadarWindow>('WEEK')
   const [unseenOnly, setUnseenOnly] = useState(false)
+  const [limit, setLimit] = useState(() => Number(localStorage.getItem('radar.limit')) || 10)
   const reasons = useFeedbackReasons()
   const { jobs, labels, error, replace, remove, setLabel } = useJobList(
-    () => api.radar(window, unseenOnly, 10),
-    [window, unseenOnly],
+    () => api.radar(window, unseenOnly, limit),
+    [window, unseenOnly, limit],
   )
 
   return (
@@ -27,29 +28,54 @@ export function RadarPage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold">Meu radar</h1>
-          <p className="text-sm text-slate-400">As melhores vagas para você agora — pela sua nota, com as suas regras.</p>
+          <p className="text-sm text-slate-400">
+            As {limit} melhores vagas para você agora — pela sua nota, com as suas regras.{' '}
+            <Link className="text-sky-300 hover:underline" to="/jobs">
+              Ver todas
+            </Link>
+          </p>
         </div>
         <div className="w-64">
           <Toggle label="Esconder as que já abri" checked={unseenOnly} onChange={setUnseenOnly} />
         </div>
       </header>
 
-      <nav className="flex flex-wrap gap-2" aria-label="Janela">
-        {WINDOWS.map((w) => (
-          <button
-            key={w.value}
-            type="button"
-            title={w.hint}
-            aria-pressed={window === w.value}
-            onClick={() => setWindow(w.value)}
-            className={`rounded-full px-3 py-1 text-sm ring-1 ${
-              window === w.value ? 'bg-sky-600 text-white ring-sky-500' : 'text-slate-300 ring-slate-700 hover:ring-slate-500'
-            }`}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav className="flex flex-wrap gap-2" aria-label="Janela">
+          {WINDOWS.map((w) => (
+            <button
+              key={w.value}
+              type="button"
+              title={w.hint}
+              aria-pressed={window === w.value}
+              onClick={() => setWindow(w.value)}
+              className={`rounded-full px-3 py-1 text-sm ring-1 ${
+                window === w.value ? 'bg-sky-600 text-white ring-sky-500' : 'text-slate-300 ring-slate-700 hover:ring-slate-500'
+              }`}
+            >
+              {w.label}
+            </button>
+          ))}
+        </nav>
+        <label className="flex items-center gap-2 text-sm text-slate-400">
+          Mostrar
+          <select
+            value={limit}
+            onChange={(e) => {
+              const value = Number(e.target.value)
+              setLimit(value)
+              localStorage.setItem('radar.limit', String(value))
+            }}
+            className="rounded-lg border border-slate-800 bg-slate-950/40 px-2 py-1 text-sm text-slate-100"
           >
-            {w.label}
-          </button>
-        ))}
-      </nav>
+            {[10, 20, 50].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       {error && <p className="text-red-300">{error}</p>}
       {!jobs && !error && <p className="text-slate-400">Carregando…</p>}
