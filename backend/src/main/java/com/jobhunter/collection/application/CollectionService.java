@@ -8,6 +8,10 @@ import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
 import com.jobhunter.job.application.JobNormalizer;
 import com.jobhunter.job.domain.Job;
+import com.jobhunter.job.domain.JobPostingVersion;
+import com.jobhunter.job.infrastructure.JobPostingVersionRepository;
+import com.jobhunter.matching.application.JobEvaluationService;
+import com.jobhunter.matching.application.MatchProfile;
 import com.jobhunter.job.domain.Seniority;
 import com.jobhunter.job.infrastructure.JobRepository;
 import com.jobhunter.matching.application.MatchingService;
@@ -50,6 +54,8 @@ public class CollectionService {
     private final com.jobhunter.job.application.JobRetentionProperties retention;
     private final com.jobhunter.matching.application.PrioritySearchMatcher priorityMatcher;
     private final com.jobhunter.matching.application.PrioritySearchProperties prioritySearch;
+    private final JobEvaluationService evaluationService;
+    private final JobPostingVersionRepository versionRepository;
 
     @Value("${job-hunter.matching.minimum-notification-score:65}")
     private int minimumNotificationScore;
@@ -66,7 +72,9 @@ public class CollectionService {
                              NotificationTemplates templates,
                              com.jobhunter.job.application.JobRetentionProperties retention,
                              com.jobhunter.matching.application.PrioritySearchMatcher priorityMatcher,
-                             com.jobhunter.matching.application.PrioritySearchProperties prioritySearch) {
+                             com.jobhunter.matching.application.PrioritySearchProperties prioritySearch,
+                             JobEvaluationService evaluationService,
+                             JobPostingVersionRepository versionRepository) {
         this.collectorFactory = collectorFactory;
         this.sourceRepository = sourceRepository;
         this.companyRepository = companyRepository;
@@ -80,6 +88,8 @@ public class CollectionService {
         this.retention = retention;
         this.priorityMatcher = priorityMatcher;
         this.prioritySearch = prioritySearch;
+        this.evaluationService = evaluationService;
+        this.versionRepository = versionRepository;
     }
 
     @Transactional
@@ -127,6 +137,7 @@ public class CollectionService {
             }
         }
 
+        closeMissing(source, result.jobs(), now);
         run.finishSuccess(result.jobs().size(), newJobs, updatedJobs);
         source.markSuccess(now, jitter);
         sourceRepository.save(source);
@@ -210,10 +221,11 @@ public class CollectionService {
                     .findFirst();
         }
 
+        MatchProfile profile = matchingService.currentProfile();
         if (existing.isPresent()) {
             Job job = existing.get();
-            boolean changed = !job.getContentHash().equals(contentHash);
             job.touch();
+            job.reopenIfClosed();
             // Merge entre fontes: completa dados que a outra fonte não tinha
             if (job.getPublishedAt() == null && externalJob.publishedAt() != null) {
                 job.setPublishedAt(externalJob.publishedAt());
@@ -222,32 +234,50 @@ public class CollectionService {
                     && externalJob.applyUrl() != null && !externalJob.applyUrl().contains("linkedin.com")) {
                 job.setApplyUrl(externalJob.applyUrl()); // prefere o link direto do ATS
             }
-            if (job.getDescription() == null && externalJob.description() != null) {
+
+            boolean sameSource = source.getId().equals(job.getSourceId());
+            boolean hasDescription = externalJob.description() != null && !externalJob.description().isBlank();
+            boolean changed = false;
+            boolean reevaluate = job.getMatchScore() == null;
+            if (hasDescription && job.getDescription() == null) {
                 job.setDescription(truncate(externalJob.description()));
-                var info = infoExtractor.extract(job.getTitle(), externalJob.description());
-                if (job.getSalaryInfo() == null) job.setSalaryInfo(info.salary());
-                if (job.getContractInfo() == null) job.setContractInfo(info.contract());
-                if (job.getBenefits() == null) job.setBenefits(info.benefits());
                 if (job.getLocation() == null && externalJob.location() != null) {
                     job.setLocation(externalJob.location());
                 }
-                // A descrição pode revelar senioridade, modelo de trabalho e sinais de tecnologia → recalcula
-                job.setSeniority(normalizer.detectSeniority(job.getTitle(), externalJob.description()));
-                job.setWorkMode(normalizer.detectWorkMode(job.getLocation(), externalJob.description()));
-                MatchingService.MatchResult rescored = matchingService.score(job, company);
-                job.setMatchScore(rescored.score());
-                job.setUrgent(priorityMatcher.matches(job, company, rescored.score()));
-                if (!job.isNotified() && shouldNotify(job, rescored.score())) {
-                    enqueueNotification(job, company, rescored.reasons());
+                if (sameSource) {
+                    job.setContentHash(contentHash);
                 }
+                refreshDerivedFields(job, externalJob.description(), false);
+                reevaluate = true;
+            } else if (hasDescription && sameSource && !contentHash.equals(job.getContentHash())) {
+                // A própria fonte alterou a vaga: guarda a versão anterior e atualiza o conteúdo.
+                // Só a fonte de origem atualiza, para outra fonte da MESMA vaga não sobrescrever.
+                versionRepository.save(JobPostingVersion.snapshotOf(job));
+                job.setTitle(externalJob.title());
+                job.setNormalizedTitle(normalizedTitle);
+                job.setDescription(truncate(externalJob.description()));
+                if (externalJob.location() != null) {
+                    job.setLocation(externalJob.location());
+                }
+                job.setContentHash(contentHash);
+                refreshDerivedFields(job, externalJob.description(), true);
+                changed = true;
+                reevaluate = true;
+                log.info("Vaga alterada pela fonte (versão anterior guardada): {}", job.getTitle());
             }
-            job.setUrgent(priorityMatcher.matches(job, company, job.getMatchScore()));
+
+            MatchingService.MatchResult result = null;
+            if (reevaluate) {
+                result = evaluationService.evaluate(job, company, profile, true);
+            } else {
+                job.setUrgent(priorityMatcher.matches(job, company, job.getMatchScore()));
+            }
             // Vaga urgente já conhecida mas nunca notificada (ex.: coletada antes da busca prioritária)
-            if (job.isUrgent() && !job.isNotified()) {
-                MatchingService.MatchResult current = matchingService.score(job, company);
-                if (shouldNotify(job, current.score())) {
-                    enqueueNotification(job, company, current.reasons());
-                }
+            if (result == null && job.isUrgent() && !job.isNotified()) {
+                result = evaluationService.evaluate(job, company, profile, true);
+            }
+            if (result != null && !job.isNotified() && !job.isDiscarded() && shouldNotify(job, result.score())) {
+                enqueueNotification(job, company, result.reasons());
             }
             jobRepository.save(job);
             return new boolean[]{false, changed};
@@ -261,21 +291,13 @@ public class CollectionService {
         job.setLocation(externalJob.location());
         job.setSourceUrl(externalJob.sourceUrl());
         job.setPublishedAt(externalJob.publishedAt());
-        job.setSeniority(normalizer.detectSeniority(externalJob.title(), externalJob.description()));
-        job.setWorkMode(normalizer.detectWorkMode(externalJob.location(), externalJob.description()));
+        refreshDerivedFields(job, externalJob.description(), true);
 
-        // Extrai salário, duração de contrato e benefícios (comum em vagas trainee)
-        var info = infoExtractor.extract(externalJob.title(), externalJob.description());
-        job.setSalaryInfo(info.salary());
-        job.setContractInfo(info.contract());
-        job.setBenefits(info.benefits());
+        MatchingService.MatchResult match = evaluationService.evaluate(job, company, profile, false);
 
-        MatchingService.MatchResult match = matchingService.score(job, company);
-        job.setMatchScore(match.score());
-        job.setUrgent(priorityMatcher.matches(job, company, match.score()));
-
-        // Retenção: não grava vagas que seriam removidas pela limpeza (score baixo ou antigas)
-        if (retention.enabled() && !retention.shouldKeep(match.score(), job.getPublishedAt())) {
+        // Retenção: não grava vagas antigas nem abaixo do score mínimo (as buscas as trazem de novo
+        // no ciclo seguinte, já avaliadas com o perfil vigente)
+        if (retention.enabled() && (!retention.isRecent(job.getPublishedAt()) || match.score() < retention.minScore())) {
             return new boolean[]{false, false};
         }
 
@@ -283,7 +305,48 @@ public class CollectionService {
             enqueueNotification(job, company, match.reasons());
         }
         jobRepository.save(job);
+        evaluationService.recordMatch(job, match, profile.version());
         return new boolean[]{true, false};
+    }
+
+    /** Salário, contrato, benefícios, senioridade e modelo de trabalho a partir da descrição. */
+    private void refreshDerivedFields(Job job, String description, boolean overwrite) {
+        var info = infoExtractor.extract(job.getTitle(), description);
+        if (overwrite || job.getSalaryInfo() == null) job.setSalaryInfo(info.salary());
+        if (overwrite || job.getContractInfo() == null) job.setContractInfo(info.contract());
+        if (overwrite || job.getBenefits() == null) job.setBenefits(info.benefits());
+        job.setSeniority(normalizer.detectSeniority(job.getTitle(), description));
+        job.setWorkMode(normalizer.detectWorkMode(job.getLocation(), description));
+    }
+
+    /** Fontes que devolvem o quadro COMPLETO da empresa: vaga ausente numa coleta bem-sucedida foi encerrada. */
+    private static final java.util.Set<com.jobhunter.source.domain.SourceType> FULL_FEED_SOURCES = java.util.EnumSet.of(
+            com.jobhunter.source.domain.SourceType.GREENHOUSE, com.jobhunter.source.domain.SourceType.LEVER);
+
+    private int closeMissing(JobSource source, java.util.List<ExternalJob> collected, Instant now) {
+        if (!FULL_FEED_SOURCES.contains(source.getSourceType())) {
+            return 0;
+        }
+        if (collected.isEmpty()) {
+            log.warn("Encerramento ignorado: {} retornou 0 vagas (feed vazio ou alterado)", source.getName());
+            return 0;
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        collected.forEach(j -> {
+            if (j.externalId() != null) seen.add(j.externalId());
+        });
+        int closed = 0;
+        for (Job job : jobRepository.findOpenBySource(source.getId())) {
+            if (job.getExternalId() != null && !seen.contains(job.getExternalId())) {
+                job.close(now);
+                jobRepository.save(job);
+                closed++;
+            }
+        }
+        if (closed > 0) {
+            log.info("Encerramento: {} vaga(s) de '{}' não estão mais no quadro da empresa", closed, source.getName());
+        }
+        return closed;
     }
 
     /** Enfileira o alerta (URGÊNCIA para a busca prioritária) e marca a vaga como notificada. */

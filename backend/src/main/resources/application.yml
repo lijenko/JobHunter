@@ -64,6 +64,7 @@ job-hunter:
     # Fontes com feed completo (Greenhouse, Lever): vaga ausente numa coleta bem-sucedida = encerrada.
     # Demais fontes (buscas): vaga não vista há N dias = provavelmente encerrada.
     stale-after-days: 21
+    worker-delay-ms: 21600000   # verificação de vagas inativas a cada 6 h
   salary:
     min-samples: 3
     lookback-days: 180
