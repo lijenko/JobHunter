@@ -28,6 +28,7 @@ public class AccountService {
     private final String ownerEmail;
     private final TransactionTemplate newTransaction;
     private volatile UUID ownerId;
+    private final java.util.Set<String> deletedEmails = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public AccountService(AppUserRepository users, PlatformTransactionManager transactionManager,
                           @Value("${job-hunter.security.username:admin}") String ownerEmail) {
@@ -67,7 +68,24 @@ public class AccountService {
         if (email.equals(ownerEmail)) {
             return owner();
         }
-        return users.findByEmail(email).orElseGet(() -> create(email, AppUser.Role.USER));
+        return users.findByEmail(email).orElseGet(() -> {
+            // Sessão aberta de uma conta excluída (ex.: outro dispositivo) não pode recriar a conta vazia
+            if (deletedEmails.contains(email)) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.UNAUTHORIZED, "Conta excluída");
+            }
+            return create(email, AppUser.Role.USER);
+        });
+    }
+
+    /** Conta excluída a pedido do usuário: sessões antigas dela deixam de funcionar. */
+    public void markDeleted(String email) {
+        deletedEmails.add(AppUser.normalizeEmail(email));
+    }
+
+    /** Novo cadastro com o mesmo e-mail volta a ser permitido. */
+    public void forgetDeleted(String email) {
+        deletedEmails.remove(AppUser.normalizeEmail(email));
     }
 
     public Optional<AppUser> findByEmail(String email) {

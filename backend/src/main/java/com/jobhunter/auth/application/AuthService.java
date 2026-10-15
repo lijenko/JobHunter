@@ -76,6 +76,7 @@ public class AuthService {
                 normalized.equals(accounts.ownerEmail()) ? AppUser.Role.OWNER : AppUser.Role.USER);
         user.setPasswordHash(encoder.encode(password));
         users.save(user);
+        accounts.forgetDeleted(normalized);
         audit.record("ACCOUNT_CREATED", "AppUser", user.getId(), normalized);
         return user;
     }

@@ -19,10 +19,13 @@ public class MeController {
 
     private final AccountService accounts;
     private final AuthService auth;
+    private final com.jobhunter.account.application.AccountDataService data;
 
-    public MeController(AccountService accounts, AuthService auth) {
+    public MeController(AccountService accounts, AuthService auth,
+                        com.jobhunter.account.application.AccountDataService data) {
         this.accounts = accounts;
         this.auth = auth;
+        this.data = data;
     }
 
     @GetMapping
@@ -43,5 +46,29 @@ public class MeController {
 
     public record Me(UUID id, String email, String displayName, String role, boolean hasPassword,
                      boolean googleLinked, Instant lastLoginAt) {
+    }
+
+    /** Baixa todos os dados da conta (LGPD: acesso e portabilidade). */
+    @GetMapping("/export")
+    public org.springframework.http.ResponseEntity<java.util.Map<String, Object>> export() {
+        String file = "headhunter-meus-dados-" + java.time.LocalDate.now() + ".json";
+        return org.springframework.http.ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + file + "\"")
+                .body(data.export(accounts.current()));
+    }
+
+    public record DeleteAccount(@Size(max = 200) String confirmEmail, @Size(max = 128) String password) {
+    }
+
+    /** Exclui a conta e todos os dados dela (LGPD: eliminação) e encerra a sessão. */
+    @DeleteMapping
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@Valid @RequestBody DeleteAccount request, jakarta.servlet.http.HttpServletRequest http) {
+        data.delete(accounts.current(), request.confirmEmail(), request.password());
+        var session = http.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
     }
 }

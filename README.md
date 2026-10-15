@@ -1,11 +1,11 @@
 # HeadHunter AI (Job Hunter)
 
-> Headhunter pessoal: coleta vagas de tecnologia em várias fontes, avalia a compatibilidade com o seu perfil e
-> com o objetivo de carreira (evolução para **DevSecOps**), esconde o que não interessa, avisa no Telegram o que
-> interessa e acompanha suas candidaturas.
+> Headhunter pessoal (e base de um SaaS): coleta vagas de tecnologia em várias fontes, avalia a compatibilidade
+> com o perfil e o objetivo de carreira de **cada usuário** (ex.: evolução para **DevSecOps**), mostra um radar
+> diário das melhores vagas, avisa no Telegram e acompanha as candidaturas.
 
 📘 **Documentação completa:** [`HeadHunter AI.md`](HeadHunter%20AI.md) (arquitetura, regras do score, filtros,
-API, modelo de dados, segurança, operação e roadmap). Especificação original: [`job-hunter-app-spec.md`](job-hunter-app-spec.md).
+API, modelo de dados, segurança, operação e roadmap). Plano de evolução: [`Plano_Evolucao_HeadHunter_AI_SaaS.md`](Plano_Evolucao_HeadHunter_AI_SaaS.md).
 
 ---
 
@@ -13,41 +13,63 @@ API, modelo de dados, segurança, operação e roadmap). Especificação origina
 
 | Funcionalidade | Resumo |
 |---|---|
-| **Coleta automática** | Cerca de 100 buscas/quadros: LinkedIn, Gupy, Greenhouse, Lever, Workday, Vagas.com, InfoJobs, oTrainee — cada fonte a cada 15 min |
-| **Deduplicação** | Mesma vaga em várias fontes vira uma só; empresas canonicalizadas ("Santander Brasil" = "Santander") |
-| **Score explicável (0–100)** | 6 critérios com pesos configuráveis (técnica 30, carreira 25, senioridade 15, remuneração 15, empresa 10, local 5), evidências, competências atendidas/ausentes, riscos e incertezas |
-| **Score DevSecOps (0–100)** | Quanto a vaga aproxima de DevOps/SRE/Platform/Cloud/AppSec; vagas operacionais valem metade |
-| **Configurações de vagas** | Tela `/app/#/settings`: nível, modalidade, cidades (com Grande SP), remoto Brasil/exterior, vagas afirmativas por grupo, áreas, operacionais, score mínimo, termos e empresas excluídos — com prévia ao vivo |
-| **Ocultar e devolver** | Vaga fora das regras fica oculta com o motivo e volta sozinha se as regras mudarem |
-| **Telegram** | Alertas sem repetição (nem entre fontes); **🚨 URGÊNCIA** para vagas de entrada de tecnologia em empresas-alvo |
-| **Histórico** | Versões do anúncio, histórico de avaliações, vagas encerradas/republicadas |
-| **Perfil e currículo** | Skills com nível de domínio, importação de PDF/DOCX/TXT com sugestões (API) |
-| **Kanban de candidaturas** | Etapas, notas, linha do tempo e lembretes no Telegram (API + botão no painel). Nunca se candidata por você |
+| **Coleta automática** | Cerca de 100 buscas/quadros: LinkedIn, Gupy, Greenhouse, Lever, Workday, Vagas.com, InfoJobs, oTrainee — cada fonte a cada 15 min. Vagas são globais; a avaliação é por usuário |
+| **Multiusuário** | Cadastro e login (e-mail + senha, Google opcional), perfil, regras, favoritos, descartes, candidaturas e notificações separados por conta |
+| **Meu radar** | As 10 melhores vagas para você: coletadas hoje, publicadas hoje ou da semana; esconde as que você já abriu |
+| **Score explicável (0–100)** | 6 critérios com pesos (técnica 30, carreira 25, senioridade 15, remuneração 15, empresa 10, local 5), evidências, competências atendidas/ausentes, riscos e incertezas — tela "Por que esta vaga?" |
+| **Score DevSecOps (0–100)** | Quanto a vaga aproxima de DevOps/SRE/Platform/Cloud/AppSec; vagas operacionais (suporte, help desk) valem metade |
+| **Configurações de vagas** | Nível, modalidade, cidades (com Grande SP), remoto Brasil/exterior, vagas afirmativas (com consentimento — LGPD), áreas, operacionais, score mínimo, termos e empresas excluídos — com prévia ao vivo |
+| **Telegram** | Alertas por usuário sem repetição (nem entre fontes); **🚨 URGÊNCIA** para vagas de entrada em empresas-alvo; **resumo diário** no horário escolhido |
+| **Feedback e qualidade** | 👍/👎 com motivo em cada vaga e métricas do ranking (Precision@5/10/20, rejeições por motivo) |
+| **Perfil e currículo** | Tela de perfil: currículo PDF/DOCX/TXT com tecnologias detectadas (só entram as que você confirmar), skills com nível, experiências |
+| **Kanban de candidaturas** | Etapas, notas, linha do tempo e lembretes. Nunca se candidata por você |
 
 ---
 
 ## 🚀 Como executar
 
-Requisitos: **Java 21**; **Node.js 20.19+/22.12+** para a tela de Configurações (opcional). O Maven fica em `.tools/`.
+Requisitos: **Java 21**; **Node.js 20.19+/22.12+** para o app React (opcional). O Maven fica em `.tools/`.
 
 ```powershell
 Copy-Item .env.example .env   # preencha ADMIN_USERNAME, ADMIN_PASSWORD, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 .\run.ps1                     # carrega o .env, gera o frontend e sobe o backend
 ```
 
+> Se o Windows bloquear scripts: `powershell -ExecutionPolicy Bypass -File .\run.ps1`
+
 | Endereço | O quê |
 |---|---|
-| `http://localhost:8080/` | Painel de vagas (login com `ADMIN_USERNAME` / `ADMIN_PASSWORD`) |
-| `http://localhost:8080/app/#/settings` | Configurações de vagas (React) |
-| `http://localhost:8080/api/v1/...` | API REST (sessão ou HTTP Basic) |
-| `http://localhost:8080/h2-console` | Banco H2 (`jdbc:h2:file:./data/jobhunter`, usuário `sa`) |
+| `http://localhost:8080/app/#/login` | Login / cadastro (o dono entra com `ADMIN_USERNAME` / `ADMIN_PASSWORD`) |
+| `http://localhost:8080/app/#/radar` | Meu radar, vagas, detalhe, perfil e configurações (React) |
+| `http://localhost:8080/` | Painel clássico (Kanban, métricas de qualidade, administração) |
+| `http://localhost:8080/api/v1/...` | API REST (sessão + token CSRF, ou HTTP Basic) |
 
 > Sem `ADMIN_PASSWORD`, uma senha aleatória é gerada a cada execução e aparece no log. Nunca versione o `.env`.
 
+### PostgreSQL (recomendado) e migração do H2
+
+Sem `DB_URL` o app usa o H2 local (`backend\data\jobhunter.mv.db`). Para usar PostgreSQL:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-postgres.ps1   # pede a senha do usuário postgres; grava DB_* no .env
+powershell -ExecutionPolicy Bypass -File .\run.ps1 -MigrateFromH2       # uma vez: copia os dados do H2 e sobe
+```
+
+A importação lê de uma **cópia** do H2 (guardada em `backend\data\backup\`), roda numa transação única, confere a
+contagem de cada tabela e não faz nada se o PostgreSQL já tiver dados (use `-Overwrite` para substituir).
+Depois disso, basta `.\run.ps1`.
+
 ### Telegram
 
-No `.env`: `TELEGRAM_BOT_TOKEN` (BotFather) e `TELEGRAM_CHAT_ID`. Vagas **visíveis** pelas suas configurações,
-com score ≥ 60 e publicadas nos últimos 14 dias chegam a cada 15 min (urgentes, na hora no startup).
+No `.env`: `TELEGRAM_BOT_TOKEN` (BotFather) e `TELEGRAM_CHAT_ID` (chat do dono). Cada usuário informa o próprio chat
+em Configurações. Vagas **visíveis** pelas regras do usuário, com score ≥ 60 e publicadas nos últimos 14 dias geram
+alerta; o resumo diário traz as 5 melhores vagas novas que ele ainda não abriu.
+
+### Outras variáveis
+
+`APP_BASE_URL`, `AUTH_REGISTRATION_ENABLED`, `AUTH_INVITE_CODE` (cadastro só com convite), `AUTH_LOG_RESET_LINKS`
+(link de redefinição de senha no log — ainda não há e-mail), `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
+(login com Google). Veja [`.env.example`](.env.example).
 
 ---
 
@@ -56,19 +78,22 @@ com score ≥ 60 e publicadas nos últimos 14 dias chegam a cada 15 min (urgente
 Monólito modular **Java 21 + Spring Boot 3.3** + frontend **React 19 + TypeScript + Tailwind 4 (Vite)**.
 
 ```
-Fontes ──► collection ──► job (normalização, dedup, versões, encerramento)
+Fontes ──► collection ──► job (vagas GLOBAIS: normalização, dedup, versões, encerramento)
                                │
                                ▼
-               matching (score, trilha, DevSecOps, urgência) ◄── profile
+               matching (análise global: trilha, senioridade, salário, DevSecOps)
                                │
                                ▼
-               preferences (regras do usuário: oculta/mostra) ◄── account (usuários)
+     personalization (POR USUÁRIO: pré-filtro → score com o perfil dele → regras dele)
+        ◄── profile · preferences · account/auth
                                │
-              ┌────────────────┴───────────────┐
-              ▼                                ▼
-   notification (Telegram)          tracking (candidaturas/Kanban)
+        ┌──────────────┬───────┴────────┬──────────────┐
+        ▼              ▼                ▼              ▼
+  notification     tracking         feedback      API + React
+  (alertas,        (Kanban)         (👍/👎 e       (radar, detalhe,
+   resumo diário)                    métricas)     perfil, config.)
 
-Banco: H2 em arquivo (padrão) ou PostgreSQL (perfil `postgres`), schema versionado pelo Flyway (V1–V3).
+Banco: PostgreSQL (perfil `postgres`) ou H2 em arquivo; schema versionado pelo Flyway (V1–V6).
 ```
 
 Detalhes de cada módulo, regras e rotinas: [`HeadHunter AI.md`](HeadHunter%20AI.md), seções 3 a 18.
@@ -79,11 +104,13 @@ Detalhes de cada módulo, regras e rotinas: [`HeadHunter AI.md`](HeadHunter%20AI
 
 | Recurso | Rotas |
 |---|---|
-| Vagas | `GET /api/v1/jobs`, `/jobs/recent?days=7`, `/jobs/search?q=`, `/jobs/{id}`, `/jobs/{id}/evaluation`, `/matches`, `/versions`; `POST/DELETE /jobs/{id}/favorite`, `/discard`; filtro `visibility=VISIBLE\|ARCHIVED\|DISCARDED\|ALL` |
-| Configurações | `GET/PUT /api/v1/settings`, `POST /settings/preview`, `GET /settings/options`, `GET /api/v1/me` |
+| Autenticação | `POST /login` (form `username`/`password`), `POST /logout`, `GET /api/v1/auth/providers`, `/auth/csrf`, `POST /auth/register`, `/auth/password/forgot`, `/auth/password/reset`, `GET /api/v1/me`, `POST /me/password` |
+| Radar e vagas | `GET /api/v1/jobs/radar?window=COLLECTED_TODAY\|PUBLISHED_TODAY\|WEEK&unseenOnly=`, `GET /jobs`, `/jobs/recent?days=7`, `/jobs/search?q=`, `/jobs/{id}`, `/jobs/{id}/detail`, `/evaluation`, `/matches`, `/versions`; `POST/DELETE /jobs/{id}/favorite`, `/discard`; `POST /jobs/{id}/seen`, `/apply-click`; filtro `visibility=VISIBLE\|ARCHIVED\|DISCARDED\|ALL` |
+| Feedback | `PUT/DELETE /api/v1/jobs/{id}/feedback`, `GET /api/v1/feedback`, `/feedback/labels?jobIds=`, `/feedback/reasons`, `/feedback/quality` |
+| Configurações | `GET/PUT /api/v1/settings` (regras, consentimento, Telegram, notificações, resumo diário), `POST /settings/preview`, `GET /settings/options` |
 | Perfil | `GET/PUT /api/v1/profile`, `/profile/skills[/bulk\|/{id}]`, `/profile/experiences[/{id}]`, `POST /profile/resumes` (multipart), `GET/DELETE /profile/resumes/{id}`, `POST /profile/reevaluate` |
 | Candidaturas | `GET /api/v1/applications`, `/board`, `/statuses`; `POST /applications`, `/applications/from-job/{jobId}`; `GET/PUT/DELETE /applications/{id}`; `POST /{id}/status`, `/{id}/notes`; `GET /{id}/events` |
-| Administração | `GET /api/v1/companies`, `POST /admin/companies`, `GET/POST /admin/sources`, `POST /admin/sources/{id}/collect`, `GET /admin/sources/{id}/runs`, `GET/POST /admin/jobs/purge`, `GET /api/v1/stats`, `/actuator/health` |
+| Administração (OWNER) | `GET /api/v1/companies`, `POST /admin/companies`, `GET/POST /admin/sources`, `POST /admin/sources/{id}/collect`, `GET /admin/sources/{id}/runs`, `GET/POST /admin/jobs/purge`, `GET /api/v1/stats`, `/actuator/health` |
 
 Referência completa com campos, validações e exemplos: [`HeadHunter AI.md`](HeadHunter%20AI.md#16-api-rest).
 
@@ -92,23 +119,29 @@ Referência completa com campos, validações e exemplos: [`HeadHunter AI.md`](H
 ## 🧪 Testes
 
 ```powershell
-cd backend;  ..\.tools\apache-maven-3.9.9\bin\mvn.cmd test    # 131 testes (JUnit, MockMvc, H2 em memória, sem rede)
-cd frontend; npm.cmd run typecheck; npm.cmd test              # tipos + Vitest
+cd backend;  ..\.tools\apache-maven-3.9.9\bin\mvn.cmd test    # 150 testes (JUnit, MockMvc, H2 em memória, sem rede)
+cd frontend; npm.cmd run typecheck; npm.cmd test              # tipos + 15 testes Vitest
 ```
+
+Inclui isolamento entre contas (`MultiUserIsolationTest`), login/CSRF/limite de tentativas (`AuthIntegrationTest`),
+radar e resumo diário (`RadarAndDigestTest`) e a importação H2 → PostgreSQL (`H2DataImporterTest`).
 
 ---
 
 ## 🗺️ Estado e próximos passos
 
-- ✅ Coleta multi-fonte, dedup, versões, encerramento, score v2, DevSecOps, URGÊNCIA, Telegram
-- ✅ Configurações por usuário (base para SaaS) com tela React e prévia
-- ✅ APIs de perfil/currículo, Kanban e histórico
-- 🟡 Camada de IA (OpenAI) — em construção
-- ⏳ Telas React de vagas, detalhe, perfil e Kanban · estimativa salarial · e-mail · Docker/CI · multiusuário completo
+- ✅ Coleta multi-fonte, dedup, versões, encerramento, score 2.1, DevSecOps, URGÊNCIA, Telegram
+- ✅ Multiusuário: vagas globais + avaliação/estado por usuário, isolamento, consentimento LGPD
+- ✅ Login real (senha com BCrypt, Google opcional, CSRF, limite de tentativas), cadastro com convite opcional
+- ✅ PostgreSQL com importação do H2
+- ✅ App React: radar, vagas, detalhe "Por que esta vaga?", perfil/currículo, configurações; resumo diário
+- ✅ Feedback 👍/👎 e métricas de qualidade do ranking
+- 🟡 Camada de IA (extração de requisitos, perfil assistido) — em construção
+- ⏳ E-mail transacional (redefinição de senha, resumo) · Kanban no React · termos/privacidade, exportar/excluir conta · cobrança · Docker/CI
 
 Roadmap detalhado: [`HeadHunter AI.md`](HeadHunter%20AI.md#25-roadmap).
 
 ## 📁 Stack
 
-Java 21 · Spring Boot 3.3 (Web, Data JPA, Security, Validation, Actuator) · Flyway · H2/PostgreSQL · Jsoup ·
-PDFBox · React 19 · TypeScript 5.9 · Vite 8 · Tailwind CSS 4 · JUnit 5 · Vitest · Maven
+Java 21 · Spring Boot 3.3 (Web, Data JPA, Security, OAuth2 Client, Validation, Actuator) · Flyway · PostgreSQL/H2 ·
+Jsoup · PDFBox · React 19 · TypeScript 5.9 · Vite 8 · Tailwind CSS 4 · JUnit 5 · Vitest · Maven

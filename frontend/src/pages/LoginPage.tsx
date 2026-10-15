@@ -50,6 +50,7 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
       }
     >
       {params.has('logout') && <Alert kind="info">Você saiu da sua conta.</Alert>}
+      {params.has('deleted') && <Alert kind="info">Sua conta e todos os seus dados foram excluídos.</Alert>}
       {params.has('google-error') && <Alert kind="error">Não foi possível entrar com o Google.</Alert>}
       {params.has('error') && !error && <Alert kind="error">E-mail ou senha incorretos.</Alert>}
       {error && <Alert kind="error">{error}</Alert>}

@@ -1,4 +1,9 @@
 import type {
+  Application,
+  ApplicationEvent,
+  ApplicationStatus,
+  ApplicationUpdate,
+  BoardColumn,
   Experience,
   ExperienceInput,
   FeedbackLabel,
@@ -18,6 +23,7 @@ import type {
   Skill,
   SkillInput,
   SkillProficiency,
+  StatusOption,
   Visibility,
 } from './types'
 
@@ -193,4 +199,25 @@ export const api = {
     return request<ResumeImport>('/api/v1/profile/resumes', { method: 'POST', body: form })
   },
   deleteResume: (id: string) => request<void>(`/api/v1/profile/resumes/${id}`, { method: 'DELETE' }),
+
+  // Candidaturas
+  board: () => request<BoardColumn[]>('/api/v1/applications/board'),
+  applicationStatuses: () => request<StatusOption[]>('/api/v1/applications/statuses'),
+  createApplication: (input: { companyName: string; jobTitle: string; applyUrl: string | null; status: ApplicationStatus }) =>
+    request<Application>('/api/v1/applications', { method: 'POST', body: JSON.stringify(input) }),
+  updateApplication: (id: string, update: ApplicationUpdate) =>
+    request<Application>(`/api/v1/applications/${id}`, { method: 'PUT', body: JSON.stringify(update) }),
+  moveApplication: (id: string, status: ApplicationStatus, note?: string) =>
+    request<Application>(`/api/v1/applications/${id}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status, note: note ?? null }),
+    }),
+  addApplicationNote: (id: string, text: string) =>
+    request<ApplicationEvent>(`/api/v1/applications/${id}/notes`, { method: 'POST', body: JSON.stringify({ text }) }),
+  applicationEvents: (id: string) => request<ApplicationEvent[]>(`/api/v1/applications/${id}/events`),
+  deleteApplication: (id: string) => request<void>(`/api/v1/applications/${id}`, { method: 'DELETE' }),
+
+  // Conta (LGPD)
+  deleteAccount: (confirmEmail: string, password: string | null) =>
+    request<void>('/api/v1/me', { method: 'DELETE', body: JSON.stringify({ confirmEmail, password }) }),
 }

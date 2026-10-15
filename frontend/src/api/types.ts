@@ -306,3 +306,64 @@ export interface ResumeImport {
   preview: string
   detectedSkills: DetectedSkill[]
 }
+// ── Candidaturas (/api/v1/applications) ──
+
+export type ApplicationStatus = string
+
+export interface Application {
+  id: string
+  jobId: string | null
+  companyName: string
+  jobTitle: string
+  applyUrl: string | null
+  status: ApplicationStatus
+  statusLabel: string
+  appliedAt: string | null
+  salaryExpectation: number | null
+  negotiatedSalary: number | null
+  recruiterName: string | null
+  recruiterContact: string | null
+  nextStep: string | null
+  nextStepAt: string | null
+  notes: string | null
+  feedback: string | null
+  jobMatchScore: number | null
+  jobStatus: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type ApplicationUpdate = Pick<
+  Application,
+  | 'salaryExpectation'
+  | 'negotiatedSalary'
+  | 'recruiterName'
+  | 'recruiterContact'
+  | 'nextStep'
+  | 'nextStepAt'
+  | 'appliedAt'
+  | 'notes'
+  | 'feedback'
+>
+
+export interface BoardColumn {
+  status: ApplicationStatus
+  label: string
+  applications: Application[]
+}
+
+export interface StatusOption {
+  status: ApplicationStatus
+  label: string
+  interview: boolean
+  active: boolean
+}
+
+export interface ApplicationEvent {
+  id: string
+  type: string
+  fromStatus: ApplicationStatus | null
+  toStatus: ApplicationStatus | null
+  description: string | null
+  occurredAt: string
+}

@@ -3,6 +3,8 @@ import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { api } from './api/client'
 import type { Me } from './api/types'
 import { LoginPage } from './pages/LoginPage'
+import { AccountPage } from './pages/AccountPage'
+import { ApplicationsPage } from './pages/ApplicationsPage'
 import { JobDetailPage } from './pages/JobDetailPage'
 import { JobsPage } from './pages/JobsPage'
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordPages'
@@ -46,8 +48,10 @@ function Protected({ me }: { me: Me | null | undefined }) {
         <Route path="/radar" element={<RadarPage />} />
         <Route path="/jobs" element={<JobsPage />} />
         <Route path="/jobs/:id" element={<JobDetailPage />} />
+        <Route path="/applications" element={<ApplicationsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/account" element={<AccountPage me={me} />} />
         <Route path="*" element={<Navigate to="/radar" replace />} />
       </Routes>
     </Shell>
@@ -79,19 +83,24 @@ function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
               <NavLink to="/jobs" end={false} className={link}>
                 Vagas
               </NavLink>
+              <NavLink to="/applications" className={link}>
+                Candidaturas
+              </NavLink>
               <NavLink to="/profile" className={link}>
                 Perfil
               </NavLink>
               <NavLink to="/settings" className={link}>
                 Configurações
               </NavLink>
-              <a href="/" title="Painel clássico (Kanban, métricas, administração)" className="rounded-md px-3 py-1.5 text-sm text-slate-500 hover:text-white">
+              <a href="/" title="Painel clássico (métricas de qualidade, administração)" className="rounded-md px-3 py-1.5 text-sm text-slate-500 hover:text-white">
                 Painel clássico
               </a>
             </nav>
           </div>
           <div className="flex items-center gap-3 text-sm text-slate-400">
-            <span title={me.role === 'OWNER' ? 'Administrador' : 'Usuário'}>{me.displayName ?? me.email}</span>
+            <NavLink to="/account" title={me.role === 'OWNER' ? 'Administrador — minha conta' : 'Minha conta'} className="hover:text-white">
+              {me.displayName ?? me.email}
+            </NavLink>
             <button type="button" onClick={logout} className="hover:text-white">
               Sair
             </button>
