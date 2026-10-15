@@ -52,7 +52,7 @@ async function ensureCsrf(): Promise<string> {
   return token
 }
 
-const PUBLIC_ROUTES = ['#/login', '#/register', '#/forgot-password', '#/reset-password']
+const PUBLIC_ROUTES = ['#/login', '#/register', '#/forgot-password', '#/reset-password', '#/terms', '#/privacy']
 
 /** Sessão expirada: leva para o login guardando para onde voltar. */
 export function goToLogin() {
@@ -106,6 +106,9 @@ export interface AuthProviders {
   registrationEnabled: boolean
   inviteRequired: boolean
   minPasswordLength: number
+  termsVersion: string
+  operatorName: string
+  contactEmail: string
 }
 
 export const api = {
@@ -122,10 +125,10 @@ export const api = {
       { redirectOn401: false },
     ),
   logout: () => request<void>('/logout', { method: 'POST' }, { redirectOn401: false }),
-  register: (email: string, password: string, displayName: string, inviteCode: string) =>
+  register: (email: string, password: string, displayName: string, inviteCode: string, acceptTerms: boolean) =>
     request<{ email: string }>('/api/v1/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ email, password, displayName, inviteCode }),
+      body: JSON.stringify({ email, password, displayName, inviteCode, acceptTerms }),
     }),
   forgotPassword: (email: string) =>
     request<void>('/api/v1/auth/password/forgot', { method: 'POST', body: JSON.stringify({ email }) }),
@@ -218,6 +221,8 @@ export const api = {
   deleteApplication: (id: string) => request<void>(`/api/v1/applications/${id}`, { method: 'DELETE' }),
 
   // Conta (LGPD)
+  acceptTerms: (version: string) =>
+    request<Me>('/api/v1/me/terms', { method: 'POST', body: JSON.stringify({ version }) }),
   deleteAccount: (confirmEmail: string, password: string | null) =>
     request<void>('/api/v1/me', { method: 'DELETE', body: JSON.stringify({ confirmEmail, password }) }),
 }

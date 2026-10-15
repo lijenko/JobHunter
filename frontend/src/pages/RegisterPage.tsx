@@ -12,6 +12,7 @@ export function RegisterPage({ onLogin }: { onLogin: () => void }) {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [invite, setInvite] = useState('')
+  const [accepted, setAccepted] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -28,10 +29,10 @@ export function RegisterPage({ onLogin }: { onLogin: () => void }) {
     setBusy(true)
     setError(null)
     try {
-      await api.register(email, password, name, invite)
+      await api.register(email, password, name, invite, accepted)
       await api.login(email, password)
       onLogin()
-      navigate('/settings')
+      navigate('/profile')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Não foi possível criar a conta')
     } finally {
@@ -69,7 +70,21 @@ export function RegisterPage({ onLogin }: { onLogin: () => void }) {
         {providers?.inviteRequired && (
           <Field label="Código de convite" value={invite} onChange={setInvite} hint="Acesso por convite durante o piloto." />
         )}
-        <Button type="submit" disabled={busy} className="w-full">
+        <label className="mb-4 flex items-start gap-2 text-sm text-slate-300">
+          <input type="checkbox" className="mt-1" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} required />
+          <span>
+            Li e aceito os{' '}
+            <Link className="text-sky-400 hover:underline" to="/terms" target="_blank">
+              termos de uso
+            </Link>{' '}
+            e a{' '}
+            <Link className="text-sky-400 hover:underline" to="/privacy" target="_blank">
+              política de privacidade
+            </Link>
+            .
+          </span>
+        </label>
+        <Button type="submit" disabled={busy || !accepted} className="w-full">
           {busy ? 'Criando…' : 'Criar conta'}
         </Button>
       </form>

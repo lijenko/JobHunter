@@ -7,6 +7,7 @@ import { AccountPage } from './pages/AccountPage'
 import { ApplicationsPage } from './pages/ApplicationsPage'
 import { JobDetailPage } from './pages/JobDetailPage'
 import { JobsPage } from './pages/JobsPage'
+import { PrivacyPage, TermsGate, TermsPage } from './pages/LegalPages'
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordPages'
 import { ProfilePage } from './pages/ProfilePage'
 import { RadarPage } from './pages/RadarPage'
@@ -29,18 +30,23 @@ export function App() {
       <Route path="/register" element={<RegisterPage onLogin={loadMe} />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route path="*" element={<Protected me={me} />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="*" element={<Protected me={me} reload={loadMe} />} />
     </Routes>
   )
 }
 
-function Protected({ me }: { me: Me | null | undefined }) {
+function Protected({ me, reload }: { me: Me | null | undefined; reload: () => void }) {
   const location = useLocation()
   if (me === undefined) {
     return <p className="p-6 text-slate-400">Carregando…</p>
   }
   if (me === null) {
     return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />
+  }
+  if (!me.termsAccepted) {
+    return <TermsGate me={me} onAccepted={reload} />
   }
   return (
     <Shell me={me}>

@@ -60,9 +60,12 @@ public class AuthService {
     }
 
     @Transactional
-    public AppUser register(String email, String password, String displayName, String inviteCode) {
+    public AppUser register(String email, String password, String displayName, String inviteCode, boolean acceptTerms) {
         if (!properties.registrationEnabled()) {
             throw new IllegalArgumentException("Cadastro fechado nesta instância");
+        }
+        if (!acceptTerms) {
+            throw new IllegalArgumentException("Para criar a conta, aceite os termos de uso e a política de privacidade");
         }
         if (properties.inviteRequired() && !properties.inviteCode().equals(inviteCode == null ? null : inviteCode.trim())) {
             throw new IllegalArgumentException("Código de convite inválido");
@@ -75,6 +78,7 @@ public class AuthService {
         AppUser user = new AppUser(normalized, blankToNull(displayName),
                 normalized.equals(accounts.ownerEmail()) ? AppUser.Role.OWNER : AppUser.Role.USER);
         user.setPasswordHash(encoder.encode(password));
+        user.acceptTerms(AppUser.CURRENT_TERMS_VERSION);
         users.save(user);
         accounts.forgetDeleted(normalized);
         audit.record("ACCOUNT_CREATED", "AppUser", user.getId(), normalized);

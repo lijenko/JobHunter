@@ -69,7 +69,7 @@ class AuthIntegrationTest {
     private void register(String email, String password, String invite, int expected) throws Exception {
         mvc.perform(post("/api/v1/auth/register").with(csrf()).with(ip("10.0.0." + Math.abs(email.hashCode() % 200)))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"%s\",\"password\":\"%s\",\"inviteCode\":\"%s\"}".formatted(email, password, invite)))
+                        .content("{\"email\":\"%s\",\"password\":\"%s\",\"inviteCode\":\"%s\",\"acceptTerms\":true}".formatted(email, password, invite)))
                 .andExpect(status().is(expected));
     }
 

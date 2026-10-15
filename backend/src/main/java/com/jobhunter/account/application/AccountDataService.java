@@ -52,7 +52,7 @@ public class AccountDataService {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("exportedAt", Instant.now());
         data.put("account", rows("""
-                SELECT id, email, display_name, role, created_at, last_login_at, email_verified,
+                SELECT id, email, display_name, role, created_at, last_login_at, email_verified, terms_version, terms_accepted_at,
                        CASE WHEN google_subject IS NULL THEN FALSE ELSE TRUE END AS google_linked,
                        CASE WHEN password_hash IS NULL THEN FALSE ELSE TRUE END AS has_password
                 FROM app_users WHERE id = ?""", id).stream().findFirst().orElse(Map.of()));

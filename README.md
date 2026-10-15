@@ -23,7 +23,7 @@ API, modelo de dados, segurança, operação e roadmap). Plano de evolução: [`
 | **Feedback e qualidade** | 👍/👎 com motivo em cada vaga e métricas do ranking (Precision@5/10/20, rejeições por motivo) |
 | **Perfil e currículo** | Tela de perfil: currículo PDF/DOCX/TXT com tecnologias detectadas (só entram as que você confirmar), skills com nível, experiências |
 | **Kanban de candidaturas** | Tela com arrastar e soltar, próximo passo com lembrete, notas, histórico. Nunca se candidata por você |
-| **LGPD** | Consentimento para dado sensível, exportar todos os dados da conta e excluir a conta (tela Minha conta) |
+| **LGPD** | Termos de uso e política de privacidade com aceite por versão, consentimento para dado sensível, exportar todos os dados da conta e excluir a conta (tela Minha conta) |
 
 ---
 
@@ -69,7 +69,7 @@ alerta; o resumo diário traz as 5 melhores vagas novas que ele ainda não abriu
 ### Outras variáveis
 
 `APP_BASE_URL`, `AUTH_REGISTRATION_ENABLED`, `AUTH_INVITE_CODE` (cadastro só com convite), `MAIL_HOST`/`MAIL_PORT`/`
-MAIL_USERNAME`/`MAIL_PASSWORD`/`MAIL_FROM` (e-mail transacional: redefinição de senha e resumo diário de quem não usa Telegram),
+MAIL_USERNAME`/`MAIL_PASSWORD`/`MAIL_FROM` (e-mail transacional: redefinição de senha e resumo diário de quem não usa Telegram), `APP_OPERATOR_NAME`/`APP_CONTACT_EMAIL` (operador e contato do titular nos termos),
 `AUTH_LOG_RESET_LINKS` (sem e-mail: link de redefinição no log, só em desenvolvimento), `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
 (login com Google). Veja [`.env.example`](.env.example).
 
@@ -106,7 +106,7 @@ Detalhes de cada módulo, regras e rotinas: [`HeadHunter AI.md`](HeadHunter%20AI
 
 | Recurso | Rotas |
 |---|---|
-| Autenticação | `POST /login` (form `username`/`password`), `POST /logout`, `GET /api/v1/auth/providers`, `/auth/csrf`, `POST /auth/register`, `/auth/password/forgot`, `/auth/password/reset`, `GET /api/v1/me`, `POST /me/password`, `GET /me/export`, `DELETE /me` |
+| Autenticação | `POST /login` (form `username`/`password`), `POST /logout`, `GET /api/v1/auth/providers`, `/auth/csrf`, `POST /auth/register`, `/auth/password/forgot`, `/auth/password/reset`, `GET /api/v1/me`, `POST /me/password`, `GET /me/export`, `DELETE /me`, `POST /me/terms` |
 | Radar e vagas | `GET /api/v1/jobs/radar?window=COLLECTED_TODAY\|PUBLISHED_TODAY\|WEEK&unseenOnly=`, `GET /jobs`, `/jobs/recent?days=7`, `/jobs/search?q=`, `/jobs/{id}`, `/jobs/{id}/detail`, `/evaluation`, `/matches`, `/versions`; `POST/DELETE /jobs/{id}/favorite`, `/discard`; `POST /jobs/{id}/seen`, `/apply-click`; filtro `visibility=VISIBLE\|ARCHIVED\|DISCARDED\|ALL` |
 | Feedback | `PUT/DELETE /api/v1/jobs/{id}/feedback`, `GET /api/v1/feedback`, `/feedback/labels?jobIds=`, `/feedback/reasons`, `/feedback/quality` |
 | Configurações | `GET/PUT /api/v1/settings` (regras, consentimento, Telegram, notificações, resumo diário), `POST /settings/preview`, `GET /settings/options` |
@@ -121,7 +121,7 @@ Referência completa com campos, validações e exemplos: [`HeadHunter AI.md`](H
 ## 🧪 Testes
 
 ```powershell
-cd backend;  ..\.tools\apache-maven-3.9.9\bin\mvn.cmd test    # 153 testes (JUnit, MockMvc, H2 em memória, sem rede)
+cd backend;  ..\.tools\apache-maven-3.9.9\bin\mvn.cmd test    # 154 testes (JUnit, MockMvc, H2 em memória, sem rede)
 cd frontend; npm.cmd run typecheck; npm.cmd test              # tipos + 19 testes Vitest
 ```
 
@@ -141,7 +141,8 @@ radar e resumo diário (`RadarAndDigestTest`), exportação/exclusão de conta (
 - ✅ Kanban no React; exportar e excluir conta (LGPD)
 - 🟡 Camada de IA (extração de requisitos, perfil assistido) — em construção
 - ✅ E-mail transacional por SMTP (redefinição de senha; resumo diário para quem não usa Telegram)
-- ⏳ Termos de uso e política de privacidade · cobrança · Docker/CI
+- ✅ Termos de uso e política de privacidade (modelo: revisar com assessoria jurídica antes de abrir ao público), aceite por versão
+- ⏳ Cobrança · Docker/CI
 
 Roadmap detalhado: [`HeadHunter AI.md`](HeadHunter%20AI.md#25-roadmap).
 

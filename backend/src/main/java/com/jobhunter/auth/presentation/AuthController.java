@@ -22,7 +22,14 @@ public class AuthController {
     private final AuthService auth;
     private final AuthProperties properties;
 
-    public AuthController(AuthService auth, AuthProperties properties) {
+    private final String operatorName;
+    private final String contactEmail;
+
+    public AuthController(AuthService auth, AuthProperties properties,
+                          @org.springframework.beans.factory.annotation.Value("${job-hunter.legal.operator-name:}") String operatorName,
+                          @org.springframework.beans.factory.annotation.Value("${job-hunter.legal.contact-email:}") String contactEmail) {
+        this.operatorName = operatorName;
+        this.contactEmail = contactEmail;
         this.auth = auth;
         this.properties = properties;
     }
@@ -30,7 +37,8 @@ public class AuthController {
     public record RegisterRequest(@NotBlank @Size(max = 200) String email,
                                   @NotBlank @Size(max = 128) String password,
                                   @Size(max = 150) String displayName,
-                                  @Size(max = 100) String inviteCode) {
+                                  @Size(max = 100) String inviteCode,
+                                  Boolean acceptTerms) {
     }
 
     public record ForgotRequest(@NotBlank @Size(max = 200) String email) {
@@ -46,7 +54,10 @@ public class AuthController {
                 "google", properties.googleEnabled(),
                 "registrationEnabled", properties.registrationEnabled(),
                 "inviteRequired", properties.inviteRequired(),
-                "minPasswordLength", properties.minPasswordLength());
+                "minPasswordLength", properties.minPasswordLength(),
+                "termsVersion", com.jobhunter.account.domain.AppUser.CURRENT_TERMS_VERSION,
+                "operatorName", operatorName,
+                "contactEmail", contactEmail);
     }
 
     /** Garante o cookie XSRF-TOKEN (o app chama antes do primeiro POST). */
@@ -58,7 +69,8 @@ public class AuthController {
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, String> register(@Valid @RequestBody RegisterRequest request) {
-        var user = auth.register(request.email(), request.password(), request.displayName(), request.inviteCode());
+        var user = auth.register(request.email(), request.password(), request.displayName(), request.inviteCode(),
+                Boolean.TRUE.equals(request.acceptTerms()));
         return Map.of("email", user.getEmail());
     }
 

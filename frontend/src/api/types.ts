@@ -120,6 +120,10 @@ export interface Me {
   hasPassword: boolean
   googleLinked: boolean
   lastLoginAt: string | null
+  /** Aceitou a versão vigente dos termos de uso e da política de privacidade. */
+  termsAccepted: boolean
+  termsVersion: string
+  termsAcceptedAt: string | null
 }
 
 // ── Vagas (/api/v1/jobs) ──

@@ -32,7 +32,8 @@ public class MeController {
     public Me me() {
         AppUser user = accounts.current();
         return new Me(user.getId(), user.getEmail(), user.getDisplayName(), user.getRole().name(),
-                user.getPasswordHash() != null, user.getGoogleSubject() != null, user.getLastLoginAt());
+                user.getPasswordHash() != null, user.getGoogleSubject() != null, user.getLastLoginAt(),
+                user.hasAcceptedCurrentTerms(), AppUser.CURRENT_TERMS_VERSION, user.getTermsAcceptedAt());
     }
 
     public record PasswordChange(@Size(max = 128) String currentPassword, @NotBlank @Size(max = 128) String newPassword) {
@@ -45,7 +46,18 @@ public class MeController {
     }
 
     public record Me(UUID id, String email, String displayName, String role, boolean hasPassword,
-                     boolean googleLinked, Instant lastLoginAt) {
+                     boolean googleLinked, Instant lastLoginAt, boolean termsAccepted, String termsVersion,
+                     Instant termsAcceptedAt) {
+    }
+
+    public record TermsAcceptance(@NotBlank @Size(max = 20) String version) {
+    }
+
+    /** Aceite dos termos de uso e da política de privacidade (contas antigas e criadas pelo Google). */
+    @PostMapping("/terms")
+    public Me acceptTerms(@Valid @RequestBody TermsAcceptance request) {
+        accounts.acceptTerms(accounts.current(), request.version());
+        return me();
     }
 
     /** Baixa todos os dados da conta (LGPD: acesso e portabilidade). */

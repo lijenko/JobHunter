@@ -85,7 +85,7 @@ class AccountDataTest {
                     request.setRemoteAddr("10.9.0." + Math.abs(email.hashCode() % 200));
                     return request;
                 }).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"%s\",\"password\":\"senha-forte-123\"}".formatted(email)))
+                .content("{\"email\":\"%s\",\"password\":\"senha-forte-123\",\"acceptTerms\":true}".formatted(email)))
                 .andExpect(status().isCreated());
     }
 
@@ -105,6 +105,35 @@ class AccountDataTest {
 
     private long count(String sql, UUID userId) {
         return jdbc.queryForObject(sql, Long.class, userId);
+    }
+
+    @Test
+    void cadastroExigeAceiteDosTermosEContasAntigasAceitamDepois() throws Exception {
+        mvc.perform(post("/api/v1/auth/register").with(request -> {
+                    request.setRemoteAddr("10.9.1.1");
+                    return request;
+                }).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"ivo@lgpd.test\",\"password\":\"senha-forte-123\"}"))
+                .andExpect(status().isBadRequest());
+
+        register("ivo@lgpd.test");
+        JsonNode me = call(get("/api/v1/me"), user("ivo@lgpd.test"), 200);
+        assertThat(me.path("termsAccepted").asBoolean()).isTrue();
+        assertThat(me.path("termsAcceptedAt").isNull()).isFalse();
+
+        // Conta sem aceite (ex.: criada pelo Google ou antes dos termos) aceita pela API, só a versão vigente
+        RequestPostProcessor jade = user("jade@lgpd.test");
+        JsonNode before = call(get("/api/v1/me"), jade, 200);
+        assertThat(before.path("termsAccepted").asBoolean()).isFalse();
+        call(post("/api/v1/me/terms").contentType(MediaType.APPLICATION_JSON).content("{\"version\":\"1999-01\"}"), jade, 400);
+        JsonNode after = call(post("/api/v1/me/terms").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":\"" + before.path("termsVersion").asText() + "\"}"), jade, 200);
+        assertThat(after.path("termsAccepted").asBoolean()).isTrue();
+
+        // O dono não precisa aceitar; a versão vigente aparece para a tela de login
+        assertThat(call(get("/api/v1/me"), user("dono@lgpd.test"), 200).path("termsAccepted").asBoolean()).isTrue();
+        assertThat(call(get("/api/v1/auth/providers"), user("x@lgpd.test"), 200).path("termsVersion").asText())
+                .isEqualTo(before.path("termsVersion").asText());
     }
 
     @Test

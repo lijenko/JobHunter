@@ -66,6 +66,10 @@ job-hunter:
     # Login com Google (vazio = desligado). Redirect URI: {APP_BASE_URL}/login/oauth2/code/google
     google-client-id: ${GOOGLE_CLIENT_ID:}
     google-client-secret: ${GOOGLE_CLIENT_SECRET:}
+  # Termos de uso / política de privacidade: quem opera o serviço e o canal do titular (LGPD art. 41)
+  legal:
+    operator-name: ${APP_OPERATOR_NAME:}
+    contact-email: ${APP_CONTACT_EMAIL:}
   # E-mail transacional (redefinição de senha e resumo diário de quem não usa Telegram). Vazio = desligado.
   mail:
     host: ${MAIL_HOST:}

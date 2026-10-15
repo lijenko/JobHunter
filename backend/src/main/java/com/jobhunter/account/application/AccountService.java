@@ -93,6 +93,16 @@ public class AccountService {
         return users.findById(id);
     }
 
+    /** Registra o aceite da versão vigente dos termos (só a vigente: aceitar versão antiga não vale). */
+    public void acceptTerms(AppUser user, String version) {
+        if (!AppUser.CURRENT_TERMS_VERSION.equals(version)) {
+            throw new IllegalArgumentException("Versão dos termos desatualizada: recarregue a página");
+        }
+        AppUser stored = users.findById(user.getId()).orElseThrow();
+        stored.acceptTerms(version);
+        users.save(stored);
+    }
+
     public Optional<AppUser> findByEmail(String email) {
         return users.findByEmail(AppUser.normalizeEmail(email));
     }

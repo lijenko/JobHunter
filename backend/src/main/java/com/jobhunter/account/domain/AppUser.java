@@ -53,6 +53,15 @@ public class AppUser {
 
     private Instant lastLoginAt;
 
+    /** Versão dos termos de uso/política de privacidade aceita e quando (prova do aceite). */
+    @Column(length = 20)
+    private String termsVersion;
+
+    private Instant termsAcceptedAt;
+
+    /** Versão vigente dos termos de uso e da política de privacidade (mude ao alterar os textos). */
+    public static final String CURRENT_TERMS_VERSION = "2026-10";
+
     protected AppUser() {
     }
 
@@ -84,4 +93,17 @@ public class AppUser {
     public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public void markLogin() { this.lastLoginAt = Instant.now(); }
+
+    public String getTermsVersion() { return termsVersion; }
+    public Instant getTermsAcceptedAt() { return termsAcceptedAt; }
+
+    public void acceptTerms(String version) {
+        this.termsVersion = version;
+        this.termsAcceptedAt = Instant.now();
+    }
+
+    /** Aceitou a versão vigente? O dono opera a instância e não precisa aceitar. */
+    public boolean hasAcceptedCurrentTerms() {
+        return role == Role.OWNER || CURRENT_TERMS_VERSION.equals(termsVersion);
+    }
 }
