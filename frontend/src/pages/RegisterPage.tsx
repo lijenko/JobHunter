@@ -4,7 +4,7 @@ import { api, ApiError, type AuthProviders } from '../api/client'
 import { Alert, AuthLayout, Field } from '../components/AuthLayout'
 import { Button } from '../components/Button'
 
-export function RegisterPage({ onLogin }: { onLogin: () => void }) {
+export function RegisterPage({ onLogin }: { onLogin: () => Promise<unknown> }) {
   const navigate = useNavigate()
   const [providers, setProviders] = useState<AuthProviders | null>(null)
   const [name, setName] = useState('')
@@ -31,7 +31,7 @@ export function RegisterPage({ onLogin }: { onLogin: () => void }) {
     try {
       await api.register(email, password, name, invite, accepted)
       await api.login(email, password)
-      onLogin()
+      await onLogin() // espera a sessão antes de navegar (senão a rota protegida devolve ao login)
       navigate('/profile')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Não foi possível criar a conta')

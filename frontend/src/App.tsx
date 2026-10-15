@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
 import { api } from './api/client'
 import type { Me } from './api/types'
-import { LoginPage } from './pages/LoginPage'
+import { LoginPage, afterLoginPath } from './pages/LoginPage'
 import { AccountPage } from './pages/AccountPage'
 import { ApplicationsPage } from './pages/ApplicationsPage'
 import { JobDetailPage } from './pages/JobDetailPage'
@@ -18,15 +18,29 @@ export function App() {
   // undefined = carregando; null = sem sessão
   const [me, setMe] = useState<Me | null | undefined>(undefined)
 
-  const loadMe = useCallback(() => {
-    api.me().then(setMe).catch(() => setMe(null))
-  }, [])
+  /** Recarrega a sessão; quem chama pode esperar (o login só navega depois de confirmar quem entrou). */
+  const loadMe = useCallback(
+    () =>
+      api
+        .me()
+        .then((m) => {
+          setMe(m)
+          return m
+        })
+        .catch(() => {
+          setMe(null)
+          return null
+        }),
+    [],
+  )
 
-  useEffect(loadMe, [loadMe])
+  useEffect(() => {
+    void loadMe()
+  }, [loadMe])
 
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage onLogin={loadMe} />} />
+      <Route path="/login" element={<LoginRoute me={me} onLogin={loadMe} />} />
       <Route path="/register" element={<RegisterPage onLogin={loadMe} />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -35,6 +49,13 @@ export function App() {
       <Route path="*" element={<Protected me={me} reload={loadMe} />} />
     </Routes>
   )
+}
+
+/** Já logado (inclusive logo após entrar): vai para onde a pessoa queria ir. */
+function LoginRoute({ me, onLogin }: { me: Me | null | undefined; onLogin: () => Promise<Me | null> }) {
+  const [params] = useSearchParams()
+  if (me) return <Navigate to={afterLoginPath(params.get('next'))} replace />
+  return <LoginPage onLogin={onLogin} />
 }
 
 function Protected({ me, reload }: { me: Me | null | undefined; reload: () => void }) {

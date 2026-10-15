@@ -4,13 +4,17 @@ import { api, ApiError, type AuthProviders } from '../api/client'
 import { Alert, AuthLayout, Field } from '../components/AuthLayout'
 import { Button } from '../components/Button'
 
-/** Destino depois do login: rota do app (?next=/settings) ou o painel de vagas. */
-export function afterLoginTarget(next: string | null): string {
-  if (next && next.startsWith('/') && !next.startsWith('//')) return `/app/#${next}`
-  return '/app/#/radar'
+/** Rota do app para depois do login (?next=/settings); só caminhos internos, nunca outro site nem o próprio login. */
+export function afterLoginPath(next: string | null): string {
+  if (next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/login')) return next
+  return '/radar'
 }
 
-export function LoginPage({ onLogin }: { onLogin: () => void }) {
+/**
+ * Entra e só termina depois que o app confirma a sessão ({@code onLogin} recarrega o usuário); quem leva
+ * para o destino é a rota de login, ao ver o usuário logado. Antes, navegar sem esperar devolvia ao login.
+ */
+export function LoginPage({ onLogin }: { onLogin: () => Promise<unknown> }) {
   const [params] = useSearchParams()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -28,8 +32,8 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
     setError(null)
     try {
       await api.login(email, password)
-      onLogin()
-      window.location.href = afterLoginTarget(params.get('next'))
+      const me = await onLogin()
+      if (!me) setError('Entrou, mas a sessão não foi confirmada. Verifique se o navegador aceita cookies e tente de novo.')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Não foi possível entrar')
     } finally {

@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { afterLoginTarget } from '../pages/LoginPage'
+import { afterLoginPath } from '../pages/LoginPage'
 
-describe('afterLoginTarget', () => {
+describe('afterLoginPath', () => {
   it('volta para a rota do app pedida', () => {
-    expect(afterLoginTarget('/settings')).toBe('/app/#/settings')
+    expect(afterLoginPath('/settings')).toBe('/settings')
+    expect(afterLoginPath('/jobs/123')).toBe('/jobs/123')
   })
   it('sem destino vai para o radar', () => {
-    expect(afterLoginTarget(null)).toBe('/app/#/radar')
+    expect(afterLoginPath(null)).toBe('/radar')
   })
-  it('não aceita redirecionamento para outro site', () => {
-    expect(afterLoginTarget('//evil.example')).toBe('/app/#/radar')
-    expect(afterLoginTarget('https://evil.example')).toBe('/app/#/radar')
+  it('não aceita outro site nem voltar ao login', () => {
+    expect(afterLoginPath('//evil.example')).toBe('/radar')
+    expect(afterLoginPath('https://evil.example')).toBe('/radar')
+    expect(afterLoginPath('/login?next=/x')).toBe('/radar')
   })
 })
