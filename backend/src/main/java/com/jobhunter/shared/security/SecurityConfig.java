@@ -44,7 +44,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/login", "/error", "/favicon.ico").permitAll()
                         .anyRequest().authenticated())
-                .formLogin(form -> form.defaultSuccessUrl("/", true))
+                // Após o login volta para a página pedida (ex.: /app); sem página pedida, o painel
+                .formLogin(form -> form.defaultSuccessUrl("/", false))
                 .logout(Customizer.withDefaults())
                 .httpBasic(Customizer.withDefaults());
         return http.build();

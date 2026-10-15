@@ -9,6 +9,10 @@ backend/target/
 *.class
 *.jar
 
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
 # Dados locais (H2)
 backend/data/
 data/

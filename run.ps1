@@ -20,6 +20,21 @@ if (Test-Path $envFile) {
 $mvn = Join-Path $root ".tools\apache-maven-3.9.9\bin\mvn.cmd"
 if (-not (Test-Path $mvn)) { $mvn = "mvn" }
 
+# Frontend React (servido em /app). Sem Node instalado, o painel clássico em / continua funcionando.
+$frontend = Join-Path $root "frontend"
+if (Get-Command npm.cmd -ErrorAction SilentlyContinue) {
+    Push-Location $frontend
+    try {
+        if (-not (Test-Path "node_modules")) { & npm.cmd install --no-fund --no-audit }
+        & npm.cmd run build
+        if ($LASTEXITCODE -ne 0) { Write-Warning "Build do frontend falhou; seguindo só com o painel clássico." }
+    } finally {
+        Pop-Location
+    }
+} else {
+    Write-Warning "Node/npm não encontrado: a tela de Configurações (/app) não será gerada."
+}
+
 Push-Location (Join-Path $root "backend")
 try {
     & $mvn spring-boot:run
