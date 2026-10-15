@@ -1,18 +1,60 @@
-import { useEffect, useState } from 'react'
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { api } from './api/client'
 import type { Me } from './api/types'
+import { LoginPage } from './pages/LoginPage'
+import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordPages'
+import { RegisterPage } from './pages/RegisterPage'
 import { SettingsPage } from './pages/SettingsPage'
 
 export function App() {
-  const [me, setMe] = useState<Me | null>(null)
+  // undefined = carregando; null = sem sessão
+  const [me, setMe] = useState<Me | null | undefined>(undefined)
 
-  useEffect(() => {
+  const loadMe = useCallback(() => {
     api.me().then(setMe).catch(() => setMe(null))
   }, [])
 
+  useEffect(loadMe, [loadMe])
+
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage onLogin={loadMe} />} />
+      <Route path="/register" element={<RegisterPage onLogin={loadMe} />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="*" element={<Protected me={me} />} />
+    </Routes>
+  )
+}
+
+function Protected({ me }: { me: Me | null | undefined }) {
+  const location = useLocation()
+  if (me === undefined) {
+    return <p className="p-6 text-slate-400">Carregando…</p>
+  }
+  if (me === null) {
+    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />
+  }
+  return (
+    <Shell me={me}>
+      <Routes>
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="*" element={<Navigate to="/settings" replace />} />
+      </Routes>
+    </Shell>
+  )
+}
+
+function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
   const link = ({ isActive }: { isActive: boolean }) =>
     `rounded-md px-3 py-1.5 text-sm ${isActive ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-white'}`
+
+  const logout = async () => {
+    await api.logout().catch(() => undefined)
+    window.location.hash = '#/login?logout'
+    window.location.reload()
+  }
 
   return (
     <div className="min-h-screen">
@@ -32,19 +74,14 @@ export function App() {
             </nav>
           </div>
           <div className="flex items-center gap-3 text-sm text-slate-400">
-            {me && <span title={me.role === 'OWNER' ? 'Administrador' : 'Usuário'}>{me.displayName ?? me.email}</span>}
-            <a href="/logout" className="hover:text-white">
+            <span title={me.role === 'OWNER' ? 'Administrador' : 'Usuário'}>{me.displayName ?? me.email}</span>
+            <button type="button" onClick={logout} className="hover:text-white">
               Sair
-            </a>
+            </button>
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        <Routes>
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<Navigate to="/settings" replace />} />
-        </Routes>
-      </main>
+      <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
     </div>
   )
 }

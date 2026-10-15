@@ -106,4 +106,7 @@ export interface Me {
   email: string
   displayName: string | null
   role: 'OWNER' | 'USER'
+  hasPassword: boolean
+  googleLinked: boolean
+  lastLoginAt: string | null
 }
