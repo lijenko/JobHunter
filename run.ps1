@@ -13,6 +13,10 @@ param(
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 
+# Acentos corretos no log (o Java escreve em UTF-8; o console do Windows usa outra página de código)
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$env:JAVA_TOOL_OPTIONS = (("$env:JAVA_TOOL_OPTIONS -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8").Trim())
+
 # Carrega variáveis do .env
 $envFile = Join-Path $root ".env"
 if (Test-Path $envFile) {
