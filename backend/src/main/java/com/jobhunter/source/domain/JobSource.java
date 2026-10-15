@@ -43,6 +43,10 @@ public class JobSource {
     @Column(nullable = false)
     private boolean active = true;
 
+    /** Fonte da busca prioritária: coletada antes de todas as outras no startup. */
+    @Column(columnDefinition = "boolean default false")
+    private Boolean priority = false;
+
     /** Circuit breaker simples: quando aberto, a fonte fica pausada até este horário. */
     private Instant circuitOpenUntil;
 
@@ -95,7 +99,9 @@ public class JobSource {
     public Instant getLastFailureAt() { return lastFailureAt; }
     public int getConsecutiveFailures() { return consecutiveFailures; }
     public boolean isActive() { return active; }
+    public boolean isPriority() { return Boolean.TRUE.equals(priority); }
 
+    public void setPriority(boolean priority) { this.priority = priority; }
     public void setActive(boolean active) { this.active = active; }
     public void setConfiguration(String configuration) { this.configuration = configuration; }
     public void setNextRunAt(Instant nextRunAt) { this.nextRunAt = nextRunAt; }

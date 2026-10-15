@@ -5,9 +5,11 @@ import com.jobhunter.job.domain.JobStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,5 +40,31 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
     List<Job> findByNotifiedFalseAndMatchScoreGreaterThanEqual(int minimumScore);
 
     long countByStatus(JobStatus status);
+
+    /**
+     * Vagas expiradas pela política de retenção: publicadas (ou vistas pela primeira vez,
+     * quando a fonte não informa a data de publicação) antes do corte, ou com score
+     * abaixo do mínimo (ou sem score).
+     */
+    @Query("""
+            SELECT COUNT(j) FROM Job j
+            WHERE (COALESCE(j.publishedAt, j.firstSeenAt) < :cutoff
+                   OR j.matchScore IS NULL OR j.matchScore < :minScore)
+              AND (:keepFavorites = false OR j.favorite = false)
+            """)
+    long countExpired(@Param("cutoff") Instant cutoff,
+                      @Param("minScore") int minScore,
+                      @Param("keepFavorites") boolean keepFavorites);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            DELETE FROM Job j
+            WHERE (COALESCE(j.publishedAt, j.firstSeenAt) < :cutoff
+                   OR j.matchScore IS NULL OR j.matchScore < :minScore)
+              AND (:keepFavorites = false OR j.favorite = false)
+            """)
+    int deleteExpired(@Param("cutoff") Instant cutoff,
+                      @Param("minScore") int minScore,
+                      @Param("keepFavorites") boolean keepFavorites);
 }
 

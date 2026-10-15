@@ -26,8 +26,15 @@ public class JobNormalizer {
         TITLE_RULES.put(Pattern.compile("data engineer", Pattern.CASE_INSENSITIVE), "Data Engineer");
         TITLE_RULES.put(Pattern.compile("cloud", Pattern.CASE_INSENSITIVE), "Cloud Engineer");
         TITLE_RULES.put(Pattern.compile("full ?stack", Pattern.CASE_INSENSITIVE), "Full Stack Developer");
-        TITLE_RULES.put(Pattern.compile("backend", Pattern.CASE_INSENSITIVE), "Backend Developer");
-        TITLE_RULES.put(Pattern.compile("(pessoa desenvolvedora|desenvolvedor(a)?|engenheir[oa] de software|software engineer)", Pattern.CASE_INSENSITIVE), "Software Engineer");
+        TITLE_RULES.put(Pattern.compile("back.?end", Pattern.CASE_INSENSITIVE), "Backend Developer");
+        // Aceita linguagem neutra usada em vagas BR: "Engenheiro(a) de Software",
+        // "Desenvolvedor(a)", "Pessoa Desenvolvedora" — e siglas como SDE / SWE.
+        TITLE_RULES.put(Pattern.compile(
+                "(pessoa desenvolvedora"
+                        + "|desenvolvedor(?:\\(a\\)|a|\\(as\\))?"
+                        + "|engenheir(?:o|a|o\\(a\\)|a\\(o\\))\\s*(?:\\(a\\))?\\s*de\\s*software"
+                        + "|software\\s+(?:development\\s+)?engineer"
+                        + "|\\bsde\\b|\\bswe\\b)", Pattern.CASE_INSENSITIVE), "Software Engineer");
     }
 
     private static final Pattern SENIOR_PATTERN =

@@ -15,8 +15,7 @@ public class Notification {
     @Column(nullable = false)
     private UUID jobId;
 
-    @Lob
-    @Column(nullable = false)
+    @Column(nullable = false, length = 10000)
     private String message;
 
     @Enumerated(EnumType.STRING)

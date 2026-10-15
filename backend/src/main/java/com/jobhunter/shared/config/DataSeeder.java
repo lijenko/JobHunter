@@ -21,6 +21,15 @@ public class DataSeeder {
 
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
 
+    /**
+     * oTrainee é um WordPress: as vagas ficam em posts com data no path
+     * (ex.: /2026/08/12/programa-de-trainee-ambev-2026/). O filtro por regex captura
+     * esses links, "details" busca a descrição na página do post e "location" garante
+     * a localização exigida pelas regras de notificação.
+     */
+    private static final String OTRAINEE_CONFIG =
+            "regex:otrainee\\.com\\.br/\\d{4}/\\d{2}/\\d{2}/|details|location=Brasil";
+
     @Bean
     CommandLineRunner seedData(CompanyRepository companyRepository, JobSourceRepository sourceRepository) {
         return args -> {
@@ -61,12 +70,12 @@ public class DataSeeder {
 
             Company linkedin = ensureCompany(companyRepository, "LinkedIn (busca)", "linkedin-busca", "AGGREGATOR", 2,
                     "https://www.linkedin.com/jobs/");
-            ensureSource(sourceRepository, linkedin, "LinkedIn: desenvolvedor junior BR (7 dias)", SourceType.LINKEDIN,
-                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=desenvolvedor%20junior&location=Brazil&f_TPR=r604800&start=0");
-            ensureSource(sourceRepository, linkedin, "LinkedIn: software engineer junior BR (7 dias)", SourceType.LINKEDIN,
-                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=software%20engineer%20junior&location=Brazil&f_TPR=r604800&start=0");
-            ensureSource(sourceRepository, linkedin, "LinkedIn: trainee tecnologia BR (7 dias)", SourceType.LINKEDIN,
-                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=trainee%20tecnologia&location=Brazil&f_TPR=r604800&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: desenvolvedor junior BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=desenvolvedor%20junior&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: software engineer junior BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=software%20engineer%20junior&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: trainee tecnologia BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=trainee%20tecnologia&location=Brazil&f_TPR=r1209600&start=0");
 
             Company vagas = ensureCompany(companyRepository, "Vagas.com (busca)", "vagas-com-busca", "AGGREGATOR", 2,
                     "https://www.vagas.com.br/");
@@ -83,18 +92,31 @@ public class DataSeeder {
             ensureSourceWithConfig(sourceRepository, santander, "Santander Workday: desenvolvedor", SourceType.WORKDAY,
                     "https://santander.wd3.myworkdayjobs.com/wday/cxs/santander/SantanderCareers/jobs", "desenvolvedor");
 
+            Company accenture = ensureCompany(companyRepository, "Accenture", "accenture", "TECH", 1,
+                    "https://www.accenture.com/br-pt/careers");
+            ensureSourceWithConfig(sourceRepository, accenture, "Accenture Workday: trainee brazil", SourceType.WORKDAY,
+                    "https://accenture.wd103.myworkdayjobs.com/wday/cxs/accenture/AccentureCareers/jobs", "trainee brazil");
+            ensureSourceWithConfig(sourceRepository, accenture, "Accenture Workday: developer brazil", SourceType.WORKDAY,
+                    "https://accenture.wd103.myworkdayjobs.com/wday/cxs/accenture/AccentureCareers/jobs", "developer brazil");
+
             // ── InfoJobs e oTrainee (HTML genérico) ──────────────────────────
             Company infojobs = ensureCompany(companyRepository, "InfoJobs (busca)", "infojobs-busca", "AGGREGATOR", 2,
                     "https://www.infojobs.com.br/");
             ensureSourceWithConfig(sourceRepository, infojobs, "InfoJobs: desenvolvedor junior", SourceType.HTML,
-                    "https://www.infojobs.com.br/empregos.aspx?palabra=desenvolvedor+junior", "/vaga-de-");
+                    "https://www.infojobs.com.br/empregos.aspx?palabra=desenvolvedor+junior", "/vaga-de-|details|location=Brasil");
             ensureSourceWithConfig(sourceRepository, infojobs, "InfoJobs: trainee tecnologia", SourceType.HTML,
-                    "https://www.infojobs.com.br/empregos.aspx?palabra=trainee+tecnologia", "/vaga-de-");
+                    "https://www.infojobs.com.br/empregos.aspx?palabra=trainee+tecnologia", "/vaga-de-|details|location=Brasil");
 
             Company otrainee = ensureCompany(companyRepository, "oTrainee (busca)", "otrainee-busca", "AGGREGATOR", 2,
                     "https://otrainee.com.br/");
+            // As URLs das vagas do oTrainee são posts WordPress (/2026/08/12/programa-de-trainee-ambev-2026/)
+            // e NÃO contêm a palavra "vaga" — por isso o filtro precisa ser por regex de data.
             ensureSourceWithConfig(sourceRepository, otrainee, "oTrainee: vagas de trainee", SourceType.HTML,
-                    "https://otrainee.com.br/vagas", "vaga");
+                    "https://otrainee.com.br/vagas", OTRAINEE_CONFIG);
+            ensureSourceWithConfig(sourceRepository, otrainee, "oTrainee: trainees abertos", SourceType.HTML,
+                    "https://otrainee.com.br/category/trainee-abertos/", OTRAINEE_CONFIG);
+            ensureSourceWithConfig(sourceRepository, otrainee, "oTrainee: home", SourceType.HTML,
+                    "https://otrainee.com.br/", OTRAINEE_CONFIG);
 
             // ── Buscas extras com foco em banco/fintech e tecnologia ─────────
             ensureSource(sourceRepository, gupy, "Gupy: analista de tecnologia junior", SourceType.GUPY,
@@ -103,16 +125,298 @@ public class DataSeeder {
                     "https://employability-portal.gupy.io/api/v1/jobs?jobName=java&limit=100&offset=0");
             ensureSource(sourceRepository, gupy, "Gupy: qa junior", SourceType.GUPY,
                     "https://employability-portal.gupy.io/api/v1/jobs?jobName=qa%20junior&limit=100&offset=0");
-            ensureSource(sourceRepository, linkedin, "LinkedIn: java junior BR (7 dias)", SourceType.LINKEDIN,
-                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=java%20junior&location=Brazil&f_TPR=r604800&start=0");
-            ensureSource(sourceRepository, linkedin, "LinkedIn: fintech desenvolvedor BR (7 dias)", SourceType.LINKEDIN,
-                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=fintech%20desenvolvedor&location=Brazil&f_TPR=r604800&start=0");
-            ensureSource(sourceRepository, linkedin, "LinkedIn: banco tecnologia junior BR (7 dias)", SourceType.LINKEDIN,
-                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=banco%20tecnologia%20junior&location=Brazil&f_TPR=r604800&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: java junior BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=java%20junior&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: fintech desenvolvedor BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=fintech%20desenvolvedor&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: banco tecnologia junior BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=banco%20tecnologia%20junior&location=Brazil&f_TPR=r1209600&start=0");
+
+            // ── Buscas por cargo sem o termo "junior" ────────────────────────
+            // Muitas vagas de entrada usam níveis numéricos ("Engenheiro(a) de Software I",
+            // "SDE-I") e nunca apareciam nas buscas que exigiam a palavra "junior".
+            ensureSource(sourceRepository, linkedin, "LinkedIn: engenheiro de software BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=engenheiro%20de%20software&location=Brazil&f_TPR=r1209600&start=0");
+            // Nível numérico explícito: valida o caso "Engenheiro(a) de Software I" (Alura),
+            // que só aparece nesta busca e a partir da 2ª página (start=10).
+            ensureSource(sourceRepository, linkedin, "LinkedIn: engenheiro de software I BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=engenheiro%20de%20software%20i&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: software engineer I BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=software%20engineer%20i&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: software engineer BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=software%20engineer&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: SDE BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=software%20development%20engineer&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: desenvolvedor backend BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=desenvolvedor%20backend&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: desenvolvedor java BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=desenvolvedor%20java&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: desenvolvedor full stack BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=desenvolvedor%20full%20stack&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: QA / SDET BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=analista%20de%20qualidade%20qa&location=Brazil&f_TPR=r1209600&start=0");
+            // Cargos de entrada com nome de "analista" (ex.: "Analista de Sistemas Jr - Gen AI") e
+            // vagas júnior de IA generativa — não apareciam nas buscas por desenvolvedor/engenheiro.
+            ensureSource(sourceRepository, linkedin, "LinkedIn: analista de sistemas junior BR (14 dias)", SourceType.LINKEDIN,
+                    linkedInSearch("(\"analista de sistemas\" OR \"analista desenvolvedor\" OR \"analista de desenvolvimento\") AND (junior OR jr)"));
+            ensureSource(sourceRepository, linkedin, "LinkedIn: IA generativa junior BR (14 dias)", SourceType.LINKEDIN,
+                    linkedInSearch("(\"gen ai\" OR genai OR \"ia generativa\" OR \"inteligência artificial\" OR \"AI engineer\" OR LLM) AND (junior OR jr OR trainee)"));
+
+            // ── Busca AMPLA por trainee (não-tech é filtrado pelo score) ─────
+            ensureSource(sourceRepository, gupy, "Gupy: trainee (ampla)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee&limit=100&offset=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: trainee BR (14 dias, ampla)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=trainee&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, vagas, "Vagas.com: trainee (ampla)", SourceType.VAGAS_COM,
+                    "https://www.vagas.com.br/vagas-de-trainee");
+            ensureSourceWithConfig(sourceRepository, infojobs, "InfoJobs: trainee (ampla)", SourceType.HTML,
+                    "https://www.infojobs.com.br/empregos.aspx?palabra=trainee", "/vaga-de-");
+
+            // ── Bancos alvo: empresas prioritárias com buscas dedicadas ──────
+            Company itau = ensureCompany(companyRepository, "Itaú Unibanco", "itau-unibanco", "BANK", 1,
+                    "https://carreiras.itau.com.br/");
+            // Itaú publica no itaupessoas.gupy.io — buscamos pelo nome da empresa via aggregator
+            ensureSource(sourceRepository, itau, "Gupy: Itaú Unibanco (empresa)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?term=Ita%C3%BA%20Unibanco&limit=100&offset=0");
+            ensureSource(sourceRepository, itau, "Gupy: Itaú (busca no título)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=itau&limit=100&offset=0");
+            ensureSource(sourceRepository, itau, "Gupy: Itaú Unibanco (busca no título)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=itau%20unibanco&limit=100&offset=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: Itaú trainee BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=itau%20trainee&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: Itaú tecnologia junior BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=itau%20tecnologia%20junior&location=Brazil&f_TPR=r1209600&start=0");
+
+            Company bradesco = ensureCompany(companyRepository, "Bradesco", "bradesco", "BANK", 1,
+                    "https://banco.bradesco/html/classic/sobre/trabalhe-conosco/");
+            ensureSource(sourceRepository, bradesco, "Gupy: Bradesco (empresa)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?term=Bradesco&limit=100&offset=0");
+            ensureSource(sourceRepository, bradesco, "Gupy: bradesco (busca no título)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=bradesco&limit=100&offset=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: Bradesco tecnologia junior BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=bradesco%20tecnologia%20junior&location=Brazil&f_TPR=r1209600&start=0");
+
+            Company btg = ensureCompany(companyRepository, "BTG Pactual", "btg-pactual", "BANK", 1,
+                    "https://carreiras.btgpactual.com/");
+            ensureSource(sourceRepository, btg, "Gupy: BTG Pactual (empresa)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?term=BTG%20Pactual&limit=100&offset=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: BTG tecnologia junior BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=btg%20pactual%20tecnologia&location=Brazil&f_TPR=r1209600&start=0");
+
+            Company c6 = ensureCompany(companyRepository, "C6 Bank", "c6-bank", "BANK", 1,
+                    "https://carreiras.c6bank.com.br/");
+            ensureSource(sourceRepository, c6, "Gupy: C6 Bank (empresa)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?term=C6%20Bank&limit=100&offset=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: C6 Bank junior BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=c6%20bank%20junior&location=Brazil&f_TPR=r1209600&start=0");
+
+            Company inter = ensureCompany(companyRepository, "Banco Inter", "banco-inter", "BANK", 1,
+                    "https://carreiras.bancointer.com.br/");
+            ensureSource(sourceRepository, inter, "Gupy: Banco Inter (empresa)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?term=Banco%20Inter&limit=100&offset=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: Banco Inter tecnologia junior BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=banco%20inter%20tecnologia&location=Brazil&f_TPR=r1209600&start=0");
+
+            // ── Buscas de trainee em bancos alvo ─────────────────────────────
+            ensureSource(sourceRepository, gupy, "Gupy: trainee banco", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee%20banco&limit=100&offset=0");
+            ensureSource(sourceRepository, gupy, "Gupy: trainee itau", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee%20itau&limit=100&offset=0");
+            ensureSource(sourceRepository, gupy, "Gupy: trainee bradesco", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee%20bradesco&limit=100&offset=0");
+            ensureSource(sourceRepository, gupy, "Gupy: trainee btg", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee%20btg&limit=100&offset=0");
+            ensureSource(sourceRepository, gupy, "Gupy: trainee santander", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee%20santander&limit=100&offset=0");
+
+            // ── Top 10 bancos do Brasil: cobertura completa ──────────────────
+            // (Itaú, Bradesco, BTG, C6 e Inter já estão acima; Santander tem Workday)
+
+            Company bancoDoBrasil = ensureCompany(companyRepository, "Banco do Brasil", "banco-do-brasil", "BANK", 1,
+                    "https://www.bb.com.br/site/carreiras/");
+            ensureSource(sourceRepository, bancoDoBrasil, "Gupy: Banco do Brasil (empresa)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?term=Banco%20do%20Brasil&limit=100&offset=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: Banco do Brasil tecnologia BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=banco%20do%20brasil%20tecnologia&location=Brazil&f_TPR=r1209600&start=0");
+
+            Company caixa = ensureCompany(companyRepository, "Caixa Econômica Federal", "caixa-economica-federal", "BANK", 1,
+                    "https://www.caixa.gov.br/sobre-a-caixa/trabalhe-na-caixa/");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: Caixa tecnologia BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=caixa%20economica%20tecnologia&location=Brazil&f_TPR=r1209600&start=0");
+
+            Company safra = ensureCompany(companyRepository, "Banco Safra", "banco-safra", "BANK", 1,
+                    "https://www.safra.com.br/sobre/carreiras.htm");
+            ensureSource(sourceRepository, safra, "Gupy: Banco Safra (empresa)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?term=Safra&limit=100&offset=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: Safra tecnologia junior BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=banco%20safra%20tecnologia&location=Brazil&f_TPR=r1209600&start=0");
+
+            Company sicredi = ensureCompany(companyRepository, "Sicredi", "sicredi", "BANK", 1,
+                    "https://vagas.sicredi.com.br/");
+            ensureSource(sourceRepository, sicredi, "Gupy: Sicredi (empresa)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?term=Sicredi&limit=100&offset=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: Sicredi tecnologia junior BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=sicredi%20tecnologia%20junior&location=Brazil&f_TPR=r1209600&start=0");
+
+            Company sicoob = ensureCompany(companyRepository, "Sicoob", "sicoob", "BANK", 1,
+                    "https://www.sicoob.com.br/web/trabalheconosco");
+            ensureSource(sourceRepository, sicoob, "Gupy: Sicoob (empresa)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?term=Sicoob&limit=100&offset=0");
+
+            Company citi = ensureCompany(companyRepository, "Citibank Brasil", "citibank-brasil", "BANK", 1,
+                    "https://jobs.citi.com/");
+            ensureSourceWithConfig(sourceRepository, citi, "Citi Workday: brazil technology", SourceType.WORKDAY,
+                    "https://citi.wd5.myworkdayjobs.com/wday/cxs/citi/2/jobs", "brazil technology");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: Citi tecnologia junior BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=citi%20technology%20analyst&location=Brazil&f_TPR=r1209600&start=0");
+
+            // Digitais/fintechs grandes que faltavam
+            Company xp = ensureCompany(companyRepository, "XP Inc.", "xp-inc", "FINTECH", 1,
+                    "https://www.xpinc.com/carreiras/");
+            ensureSource(sourceRepository, xp, "Gupy: XP Inc (empresa)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?term=XP%20Inc&limit=100&offset=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: XP tecnologia junior BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=xp%20inc%20tecnologia&location=Brazil&f_TPR=r1209600&start=0");
+
+            Company picpay = ensureCompany(companyRepository, "PicPay", "picpay", "FINTECH", 1,
+                    "https://picpay.com/carreiras");
+            ensureSource(sourceRepository, picpay, "Gupy: PicPay (empresa)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?term=PicPay&limit=100&offset=0");
+
+            Company pagbank = ensureCompany(companyRepository, "PagBank (PagSeguro)", "pagbank", "FINTECH", 1,
+                    "https://pagseguro.gupy.io/");
+            ensureSource(sourceRepository, pagbank, "Gupy: PagBank (empresa)", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?term=PagBank&limit=100&offset=0");
+
+            // Nubank já tem fonte Greenhouse; garante prioridade 1 e buscas trainee
+            ensureSource(sourceRepository, linkedin, "LinkedIn: Nubank BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=nubank&location=Brazil&f_TPR=r1209600&start=0");
+
+            // Buscas trainee para os bancões restantes
+            ensureSource(sourceRepository, gupy, "Gupy: trainee nubank", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee%20nubank&limit=100&offset=0");
+            ensureSource(sourceRepository, gupy, "Gupy: trainee xp", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee%20xp&limit=100&offset=0");
+            ensureSource(sourceRepository, gupy, "Gupy: trainee banco do brasil", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee%20banco%20do%20brasil&limit=100&offset=0");
+            ensureSource(sourceRepository, gupy, "Gupy: trainee safra", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee%20safra&limit=100&offset=0");
+            ensureSource(sourceRepository, gupy, "Gupy: trainee sicredi", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee%20sicredi&limit=100&offset=0");
+            ensureSource(sourceRepository, gupy, "Gupy: trainee c6", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee%20c6&limit=100&offset=0");
+            ensureSource(sourceRepository, gupy, "Gupy: trainee inter", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee%20inter&limit=100&offset=0");
+            ensureSource(sourceRepository, gupy, "Gupy: trainee picpay", SourceType.GUPY,
+                    "https://employability-portal.gupy.io/api/v1/jobs?jobName=trainee%20picpay&limit=100&offset=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: trainee banco BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=trainee%20banco&location=Brazil&f_TPR=r1209600&start=0");
+            ensureSource(sourceRepository, linkedin, "LinkedIn: programa trainee fintech BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=programa%20trainee%20fintech&location=Brazil&f_TPR=r1209600&start=0");
+
+            // Eleva prioridade de empresas-alvo já existentes
+            companyRepository.findBySlug("nubank").ifPresent(c -> {
+                if (c.getPriority() != 1) { c.setPriority(1); companyRepository.save(c); }
+            });
+
+            seedPrioritySearch(companyRepository, sourceRepository, santander, nubank, itau, btg);
 
             log.info("Seed concluído: {} empresas e {} fontes.",
                     companyRepository.count(), sourceRepository.count());
         };
+    }
+
+    /** Termos de cargos de entrada usados nas buscas prioritárias do LinkedIn. */
+    private static final String ENTRY_LEVEL_QUERY =
+            "(trainee OR graduate OR \"early career\" OR \"new grad\" OR junior OR \"engineer I\" OR SDE)";
+
+    /**
+     * Fontes já existentes que também entram na busca prioritária. As fontes Gupy ficam de fora
+     * enquanto a API pública da Gupy responder 404 (só atrasariam os alertas urgentes).
+     */
+    private static final java.util.Set<String> EXISTING_PRIORITY_SOURCES = java.util.Set.of(
+            "Nubank Greenhouse",
+            "Santander Workday: tecnologia",
+            "Santander Workday: desenvolvedor",
+            "LinkedIn: Itaú trainee BR (14 dias)",
+            "LinkedIn: Nubank BR (14 dias)",
+            "LinkedIn: software engineer I BR (14 dias)",
+            "LinkedIn: SDE BR (14 dias)");
+
+    /**
+     * Busca prioritária (URGÊNCIA): Santander/F1RST, Mercado Livre, Mastercard, Visa, Nubank,
+     * Itaú, BTG, Google, Microsoft e Amazon × Trainee, Graduate Program, Early Career, New Grad,
+     * SDE I, Software Engineer I e Analyst/Engineer Junior. Essas fontes são coletadas antes
+     * de todas as outras no startup (ver CollectionScheduler).
+     */
+    private void seedPrioritySearch(CompanyRepository companyRepository, JobSourceRepository sourceRepository,
+                                    Company santander, Company nubank, Company itau, Company btg) {
+        Company mercadoLivre = ensurePriorityCompany(companyRepository, "Mercado Livre", "mercado-livre", "TECH",
+                "https://careers-meli.mercadolibre.com/");
+        Company mastercard = ensurePriorityCompany(companyRepository, "Mastercard", "mastercard", "FINTECH",
+                "https://careers.mastercard.com/");
+        Company visa = ensurePriorityCompany(companyRepository, "Visa", "visa", "FINTECH",
+                "https://corporate.visa.com/en/jobs/");
+        Company google = ensurePriorityCompany(companyRepository, "Google", "google", "TECH",
+                "https://www.google.com/about/careers/applications/");
+        Company microsoft = ensurePriorityCompany(companyRepository, "Microsoft", "microsoft", "TECH",
+                "https://jobs.careers.microsoft.com/");
+        Company amazon = ensurePriorityCompany(companyRepository, "Amazon", "amazon", "TECH",
+                "https://www.amazon.jobs/");
+
+        ensurePriorityLinkedIn(sourceRepository, santander, "Santander/F1RST", "(Santander OR F1RST)");
+        ensurePriorityLinkedIn(sourceRepository, mercadoLivre, "Mercado Livre", "(\"Mercado Livre\" OR \"Mercado Pago\")");
+        ensurePriorityLinkedIn(sourceRepository, mastercard, "Mastercard", "Mastercard");
+        ensurePriorityLinkedIn(sourceRepository, visa, "Visa", "Visa");
+        ensurePriorityLinkedIn(sourceRepository, nubank, "Nubank", "Nubank");
+        ensurePriorityLinkedIn(sourceRepository, itau, "Itaú", "(Itaú OR Itau)");
+        ensurePriorityLinkedIn(sourceRepository, btg, "BTG Pactual", "BTG");
+        ensurePriorityLinkedIn(sourceRepository, google, "Google", "Google");
+        ensurePriorityLinkedIn(sourceRepository, microsoft, "Microsoft", "Microsoft");
+        ensurePriorityLinkedIn(sourceRepository, amazon, "Amazon/AWS", "(Amazon OR AWS)");
+
+        markPriority(sourceRepository, ensureSourceWithConfig(sourceRepository, mastercard,
+                "Prioritária Workday: Mastercard brazil", SourceType.WORKDAY,
+                "https://mastercard.wd1.myworkdayjobs.com/wday/cxs/mastercard/CorporateCareers/jobs", "brazil"));
+
+        sourceRepository.findAll().stream()
+                .filter(s -> EXISTING_PRIORITY_SOURCES.contains(s.getName()))
+                .forEach(s -> markPriority(sourceRepository, s));
+    }
+
+    private Company ensurePriorityCompany(CompanyRepository repository, String name, String slug,
+                                          String category, String careersUrl) {
+        Company company = ensureCompany(repository, name, slug, category, 1, careersUrl);
+        if (company.getPriority() != 1) {
+            company.setPriority(1);
+            repository.save(company);
+        }
+        return company;
+    }
+
+    /** URL de busca LinkedIn (guest, Brasil, últimos 14 dias) para as palavras-chave informadas. */
+    private static String linkedInSearch(String keywords) {
+        return "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords="
+                + java.net.URLEncoder.encode(keywords, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20")
+                + "&location=Brazil&f_TPR=r1209600&start=0";
+    }
+
+    /** Busca LinkedIn (Brasil, últimos 30 dias) por empresa-alvo AND cargos de entrada. */
+    private void ensurePriorityLinkedIn(JobSourceRepository repository, Company company,
+                                        String label, String companyQuery) {
+        String keywords = companyQuery + " AND " + ENTRY_LEVEL_QUERY;
+        String url = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords="
+                + java.net.URLEncoder.encode(keywords, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20")
+                + "&location=Brazil&f_TPR=r2592000&start=0";
+        markPriority(repository, ensureSourceWithConfig(repository, company,
+                "Prioritária LinkedIn: " + label + " (30 dias)", SourceType.LINKEDIN, url, "pages=5"));
+    }
+
+    private void markPriority(JobSourceRepository repository, JobSource source) {
+        if (!source.isPriority()) {
+            source.setPriority(true);
+            repository.save(source);
+        }
     }
 
     private Company ensureCompany(CompanyRepository repository, String name, String slug,
@@ -126,8 +430,8 @@ public class DataSeeder {
         ensureSourceWithConfig(repository, company, name, type, endpointUrl, null);
     }
 
-    private void ensureSourceWithConfig(JobSourceRepository repository, Company company, String name,
-                                        SourceType type, String endpointUrl, String configuration) {
+    private JobSource ensureSourceWithConfig(JobSourceRepository repository, Company company, String name,
+                                             SourceType type, String endpointUrl, String configuration) {
         var existing = repository.findByCompanyId(company.getId()).stream()
                 .filter(s -> s.getName().equals(name))
                 .findFirst();
@@ -136,14 +440,22 @@ public class DataSeeder {
             source.setConfiguration(configuration);
             repository.save(source);
             log.info("Fonte criada: {}", name);
-        } else if (!existing.get().getEndpointUrl().equals(endpointUrl)) {
-            JobSource source = existing.get();
+            return source;
+        }
+        // Atualiza fontes já existentes quando o endpoint OU a configuração mudam
+        // (ex.: nova janela f_TPR, novo filtro de links) e reagenda a execução.
+        JobSource source = existing.get();
+        boolean endpointChanged = !java.util.Objects.equals(source.getEndpointUrl(), endpointUrl);
+        boolean configChanged = !java.util.Objects.equals(source.getConfiguration(), configuration);
+        if (endpointChanged || configChanged) {
             source.setEndpointUrl(endpointUrl);
             source.setConfiguration(configuration);
             source.setNextRunAt(java.time.Instant.now());
             repository.save(source);
-            log.info("Fonte atualizada (novo endpoint): {}", name);
+            log.info("Fonte atualizada ({}): {}",
+                    endpointChanged ? "novo endpoint" : "nova configuração", name);
         }
+        return source;
     }
 }
 

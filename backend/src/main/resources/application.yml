@@ -8,15 +8,34 @@ spring:
     driver-class-name: org.h2.Driver
   jpa:
     hibernate:
-      ddl-auto: update
+      # Schema versionado pelo Flyway (db/migration). Hibernate não altera mais o banco.
+      ddl-auto: none
     open-in-view: false
+  flyway:
+    enabled: true
+    # Bancos criados antes do Flyway são marcados como V1 (baseline) e recebem só as migrações novas.
+    baseline-on-migrate: true
+    baseline-version: 1
   h2:
     console:
       enabled: true
       path: /h2-console
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+  web:
+    resources:
+      # Frontend React (frontend/dist) tem precedência; o painel legado em classpath:/static é o fallback.
+      static-locations: ${FRONTEND_DIST:file:../frontend/dist/},classpath:/static/
 
 server:
   port: 8080
+  servlet:
+    session:
+      cookie:
+        same-site: strict
+        http-only: true
 
 management:
   endpoints:
@@ -25,10 +44,80 @@ management:
         include: health,info,metrics
 
 job-hunter:
+  security:
+    username: ${ADMIN_USERNAME:lijenko@admin.com}
+    # Defina ADMIN_PASSWORD no ambiente. Sem isso, uma senha aleatória é gerada e logada no boot.
+    password: ${ADMIN_PASSWORD:}
   scheduler:
     dispatcher-delay-ms: 30000
   matching:
     minimum-notification-score: 60
+    # Pesos do score multicritério (somam 100; se não somarem, são normalizados).
+    weights:
+      technical: 30      # compatibilidade técnica
+      career: 25         # alinhamento de carreira (trilha DevSecOps)
+      seniority: 15
+      compensation: 15   # remuneração e benefícios
+      company: 10        # empresa e oportunidades de crescimento
+      location: 5        # modelo de trabalho e localização
+  closure:
+    # Fontes com feed completo (Greenhouse, Lever): vaga ausente numa coleta bem-sucedida = encerrada.
+    # Demais fontes (buscas): vaga não vista há N dias = provavelmente encerrada.
+    stale-after-days: 21
+  salary:
+    min-samples: 3
+    lookback-days: 180
+  ai:
+    # Camada de IA desacoplada (qualquer API compatível com OpenAI: OpenAI, Azure OpenAI, Ollama, LM Studio...).
+    enabled: ${AI_ENABLED:false}
+    base-url: ${AI_BASE_URL:https://api.openai.com/v1}
+    api-key: ${AI_API_KEY:}
+    model: ${AI_MODEL:gpt-4o-mini}
+    timeout-seconds: 90
+    max-input-chars: 12000
+    max-output-tokens: 1500
+    # Controle de custo: limite diário de tokens (entrada + saída) somando todas as análises.
+    daily-token-budget: ${AI_DAILY_TOKEN_BUDGET:200000}
+    # Análise automática das melhores vagas novas (desligada por padrão).
+    auto-analyze: ${AI_AUTO_ANALYZE:false}
+    auto-analyze-min-score: 75
+    auto-analyze-max-per-run: 5
+  retention:
+    # Remove vagas publicadas há mais de N dias (usa firstSeenAt quando a fonte não informa a data).
+    # Vagas com score abaixo de min-score são ARQUIVADAS (archive-low-score: true) para poderem ser
+    # reavaliadas quando o perfil mudar; com archive-low-score: false elas são removidas.
+    # Favoritas e vagas com candidatura nunca são removidas. Roda no startup e a cada worker-delay-ms.
+    enabled: true
+    max-age-days: 30
+    min-score: 60
+    keep-favorites: true
+    archive-low-score: true
+    worker-delay-ms: 86400000   # 24h
+  priority-search:
+    # Busca prioritária (URGÊNCIA): no startup, as fontes prioritárias são coletadas antes
+    # de todas as outras. Vagas de uma empresa-alvo com cargo de entrada (Trainee, Graduate
+    # Program, Early Career, New Grad, SDE I, Software Engineer I, Analyst/Engineer Junior),
+    # de tecnologia e com score ≥ min-score geram alerta "🚨 URGÊNCIA" no Telegram.
+    # Os padrões de título ficam em PrioritySearchProperties / PrioritySearchMatcher.
+    enabled: true
+    min-score: 60   # urgência também exige score ≥ 60 e vaga de tecnologia
+    max-age-days: 30
+    companies:
+      - Santander
+      - F1RST
+      - Mercado Livre
+      - Mercado Libre
+      - Mercado Pago
+      - Mastercard
+      - Visa
+      - Nubank
+      - Nu Pagamentos
+      - Itau
+      - BTG
+      - Google
+      - Microsoft
+      - Amazon
+      - AWS
   notifications:
     # Worker envia notificações pendentes a cada 15 minutos.
     # Vagas já notificadas nunca são reenviadas (flag notified + status DELIVERED).
@@ -38,20 +127,43 @@ job-hunter:
       bot-token: ${TELEGRAM_BOT_TOKEN:}
       chat-id: ${TELEGRAM_CHAT_ID:}
   profile:
+    # Valores iniciais do perfil. Após o primeiro start o perfil fica no banco e é editado pela tela "Perfil".
     desired-roles:
+      - DevSecOps
+      - DevOps
+      - SRE
+      - Site Reliability
+      - Platform
+      - Application Security
+      - AppSec
+      - Security Engineer
+      - Cloud
       - Software Engineer
       - Backend
       - Java
       - Full Stack
-      - DevOps
-      - SRE
-      - Site Reliability
-      - Cloud
-      - Platform
+      - Analista de Infraestrutura
+      - IT Engineer
+      - Cloud Operations
+      - Production Engineer
       - QA
       - SDET
       - Desenvolvedor
       - Engenheiro de Software
+      - Engenharia de Software
+      # Cargos de entrada com nome de "analista" (ex.: "Analista de Sistemas Jr")
+      - Analista de Sistemas
+      - Analista de Desenvolvimento
+      - Analista Desenvolvedor
+      - Analista de Programação
+      - Analista de Programacao
+      # IA generativa
+      - Gen AI
+      - GenAI
+      - IA Generativa
+      - AI Engineer
+      - AI Developer
+      - Engenheiro de IA
     desired-technologies:
       - Java
       - Spring
@@ -59,12 +171,20 @@ job-hunter:
       - TypeScript
       - Node.js
       - Node
-      - PostgreSQL
-      - AWS
-      - Docker
-      - Kubernetes
-      - GitHub Actions
+      - React
       - REST
+      - SQL
+      - PostgreSQL
+      - Linux
+      - Windows Server
+      - GitHub Actions
+      - CI/CD
+      - Docker
+      - GHCR
+      - VPN
+      - Networking
+      - AWS
+      - Kubernetes
       - Prometheus
       - Grafana
       - Selenium
@@ -92,6 +212,51 @@ job-hunter:
       - Estagiária
       - Intern
       - Internship
+    # Áreas não-tech: vagas (inclusive trainee) com esses termos no título são
+    # penalizadas, exceto se a descrição indicar tecnologia
+    non-tech-keywords:
+      - Gerente
+      - Gerência
+      - Operacional
+      - Farmacêutico
+      - Farmácia
+      - Instalador
+      - Administrativo
+      - Propaganda
+      - Líder
+      - Vendedor
+      - Vendedora
+      - Vendas
+      - Comercial
+      - Marketing
+      - Jurídico
+      - Advogado
+      - Contábil
+      - Contabilidade
+      - Fiscal
+      - Logística
+      - Suprimentos
+      - Compras
+      - Recursos Humanos
+      - Enfermagem
+      - Nutrição
+      - Produção
+      - Industrial
+      - Agronegócio
+      - Agro
+      - Varejo
+      - Loja
+      - Atendimento
+      - Cobrança
+      - Telemarketing
+      - Motorista
+      - Mecânico
+      - Eletricista
+      - Segurança do Trabalho
+      - Recepcionista
+      - Auxiliar de Limpeza
+      - Pedreiro
+      - Corretor
 
 logging:
   level:

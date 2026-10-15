@@ -13,8 +13,19 @@ import java.util.List;
 public class NotificationTemplates {
 
     public String newJobMessage(Job job, Company company, List<String> matchReasons) {
+        return buildMessage("🚀 Nova vaga encontrada!\n\n", job, company, matchReasons);
+    }
+
+    /** Alerta da busca prioritária (empresa-alvo + cargo de entrada). */
+    public String urgentJobMessage(Job job, Company company, List<String> matchReasons) {
+        return buildMessage("🚨🚨 URGÊNCIA 🚨🚨\n"
+                + "Vaga da busca prioritária (empresa-alvo + cargo de entrada) — candidate-se o quanto antes!\n\n",
+                job, company, matchReasons);
+    }
+
+    private String buildMessage(String header, Job job, Company company, List<String> matchReasons) {
         StringBuilder sb = new StringBuilder();
-        sb.append("🚀 Nova vaga encontrada!\n\n");
+        sb.append(header);
         sb.append("🏢 Empresa: ").append(company != null ? company.getName() : "—").append("\n");
         sb.append("💼 Cargo: ").append(job.getTitle()).append("\n");
         if (job.getMatchScore() != null) {

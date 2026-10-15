@@ -18,8 +18,24 @@ class JobNormalizerTest {
     }
 
     @Test
+    void shouldNormalizeGenderNeutralAndAbbreviatedTitles() {
+        // Vaga real que não era reconhecida: "Engenheiro(a) de Software I" (Alura)
+        assertEquals("Software Engineer", normalizer.normalizeTitle("Engenheiro(a) de Software I"));
+        assertEquals("Software Engineer", normalizer.normalizeTitle("Desenvolvedor(a) Java"));
+        assertEquals("Software Engineer", normalizer.normalizeTitle("SDE-I"));
+        assertEquals("Software Engineer", normalizer.normalizeTitle("Software Development Engineer"));
+    }
+
+    @Test
+    void shouldDetectJuniorFromNumericLevelInNeutralTitle() {
+        assertEquals(Seniority.JUNIOR, normalizer.detectSeniority("Engenheiro(a) de Software I", null));
+        assertEquals(Seniority.JUNIOR, normalizer.detectSeniority("SDE-I", null));
+    }
+
+    @Test
     void shouldNormalizeBackendTitle() {
         assertEquals("Backend Developer", normalizer.normalizeTitle("Pessoa Desenvolvedora Backend Jr"));
+        assertEquals("Backend Developer", normalizer.normalizeTitle("Desenvolvedor(a) Back-end"));
     }
 
     @Test

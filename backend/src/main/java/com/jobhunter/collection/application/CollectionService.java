@@ -47,6 +47,9 @@ public class CollectionService {
     private final com.jobhunter.job.application.JobInfoExtractor infoExtractor;
     private final MatchingService matchingService;
     private final NotificationTemplates templates;
+    private final com.jobhunter.job.application.JobRetentionProperties retention;
+    private final com.jobhunter.matching.application.PrioritySearchMatcher priorityMatcher;
+    private final com.jobhunter.matching.application.PrioritySearchProperties prioritySearch;
 
     @Value("${job-hunter.matching.minimum-notification-score:65}")
     private int minimumNotificationScore;
@@ -60,7 +63,10 @@ public class CollectionService {
                              JobNormalizer normalizer,
                              com.jobhunter.job.application.JobInfoExtractor infoExtractor,
                              MatchingService matchingService,
-                             NotificationTemplates templates) {
+                             NotificationTemplates templates,
+                             com.jobhunter.job.application.JobRetentionProperties retention,
+                             com.jobhunter.matching.application.PrioritySearchMatcher priorityMatcher,
+                             com.jobhunter.matching.application.PrioritySearchProperties prioritySearch) {
         this.collectorFactory = collectorFactory;
         this.sourceRepository = sourceRepository;
         this.companyRepository = companyRepository;
@@ -71,6 +77,9 @@ public class CollectionService {
         this.infoExtractor = infoExtractor;
         this.matchingService = matchingService;
         this.templates = templates;
+        this.retention = retention;
+        this.priorityMatcher = priorityMatcher;
+        this.prioritySearch = prioritySearch;
     }
 
     @Transactional
@@ -219,6 +228,26 @@ public class CollectionService {
                 if (job.getSalaryInfo() == null) job.setSalaryInfo(info.salary());
                 if (job.getContractInfo() == null) job.setContractInfo(info.contract());
                 if (job.getBenefits() == null) job.setBenefits(info.benefits());
+                if (job.getLocation() == null && externalJob.location() != null) {
+                    job.setLocation(externalJob.location());
+                }
+                // A descrição pode revelar senioridade, modelo de trabalho e sinais de tecnologia → recalcula
+                job.setSeniority(normalizer.detectSeniority(job.getTitle(), externalJob.description()));
+                job.setWorkMode(normalizer.detectWorkMode(job.getLocation(), externalJob.description()));
+                MatchingService.MatchResult rescored = matchingService.score(job, company);
+                job.setMatchScore(rescored.score());
+                job.setUrgent(priorityMatcher.matches(job, company, rescored.score()));
+                if (!job.isNotified() && shouldNotify(job, rescored.score())) {
+                    enqueueNotification(job, company, rescored.reasons());
+                }
+            }
+            job.setUrgent(priorityMatcher.matches(job, company, job.getMatchScore()));
+            // Vaga urgente já conhecida mas nunca notificada (ex.: coletada antes da busca prioritária)
+            if (job.isUrgent() && !job.isNotified()) {
+                MatchingService.MatchResult current = matchingService.score(job, company);
+                if (shouldNotify(job, current.score())) {
+                    enqueueNotification(job, company, current.reasons());
+                }
             }
             jobRepository.save(job);
             return new boolean[]{false, changed};
@@ -243,38 +272,59 @@ public class CollectionService {
 
         MatchingService.MatchResult match = matchingService.score(job, company);
         job.setMatchScore(match.score());
+        job.setUrgent(priorityMatcher.matches(job, company, match.score()));
+
+        // Retenção: não grava vagas que seriam removidas pela limpeza (score baixo ou antigas)
+        if (retention.enabled() && !retention.shouldKeep(match.score(), job.getPublishedAt())) {
+            return new boolean[]{false, false};
+        }
 
         if (shouldNotify(job, match.score())) {
-            String message = templates.newJobMessage(job, company, match.reasons());
-            notificationRepository.save(new Notification(job.getId(), message));
-            job.setNotified(true);
+            enqueueNotification(job, company, match.reasons());
         }
         jobRepository.save(job);
         return new boolean[]{true, false};
     }
 
+    /** Enfileira o alerta (URGÊNCIA para a busca prioritária) e marca a vaga como notificada. */
+    private void enqueueNotification(Job job, Company company, java.util.List<String> reasons) {
+        String message = job.isUrgent()
+                ? templates.urgentJobMessage(job, company, reasons)
+                : templates.newJobMessage(job, company, reasons);
+        if (job.isUrgent()) {
+            log.info("🚨 URGÊNCIA: {} — {}", company != null ? company.getName() : job.getCompanyId(), job.getTitle());
+        }
+        notificationRepository.save(new Notification(job.getId(), message));
+        job.setNotified(true);
+    }
+
     private static final java.util.regex.Pattern NOTIFY_LOCATION = java.util.regex.Pattern.compile(
             "(?i)brasil|brazil|s[ãa]o\\s?paulo|\\bsp\\b|remoto|remote|anywhere");
 
+    /** Janela de novidade alinhada ao filtro f_TPR das buscas (14 dias). */
+    private static final Duration NOTIFY_MAX_AGE = Duration.ofDays(14);
+
     /**
      * Regras de notificação:
-     * - score mínimo configurado;
+     * - score mínimo configurado (inclusive para vagas urgentes);
      * - nunca notificar estágio;
-     * - somente vagas publicadas nos últimos 7 dias (quando a data é conhecida);
+     * - somente vagas publicadas nos últimos 14 dias (30 para urgentes) quando a data é conhecida;
      * - localização: somente REMOTO ou Brasil/São Paulo (híbrido/presencial);
      * - dedup entre fontes: se a mesma vaga (empresa + título normalizado) já foi
      *   notificada via outra fonte (ex.: LinkedIn e Workday), não notifica de novo;
      * - a flag notified da vaga garante que nenhuma notificação é reenviada.
      */
     private boolean shouldNotify(Job job, int score) {
+        boolean urgent = job.isUrgent();
         if (score < minimumNotificationScore) {
             return false;
         }
         if (job.getSeniority() == Seniority.INTERN) {
             return false;
         }
+        Duration maxAge = urgent ? Duration.ofDays(prioritySearch.maxAgeDays()) : NOTIFY_MAX_AGE;
         Instant published = job.getPublishedAt();
-        if (published != null && published.isBefore(Instant.now().minus(Duration.ofDays(7)))) {
+        if (published != null && published.isBefore(Instant.now().minus(maxAge))) {
             return false;
         }
         // Localização: remoto sempre ok; senão precisa ser Brasil/São Paulo

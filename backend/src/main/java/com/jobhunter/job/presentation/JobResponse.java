@@ -17,6 +17,7 @@ public record JobResponse(
         String applyUrl,
         String status,
         boolean favorite,
+        boolean urgent,
         Instant firstSeenAt,
         Instant publishedAt
 ) {

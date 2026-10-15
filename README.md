@@ -179,10 +179,18 @@ Vagas com **score ≥ 65** (configurável) chegam no seu chat a cada ciclo de 15
 | Empresa | Plataforma |
 |---|---|
 | **Santander** | Workday (buscas: tecnologia, desenvolvedor) |
+| **Citibank Brasil** | Workday (brazil technology) |
 | Nubank | Greenhouse |
 | QuintoAndar | Greenhouse |
 | Wellhub (Gympass) | Greenhouse |
 | CloudWalk | Lever |
+
+### Top 10 bancos + fintechs monitorados (prioridade 1)
+Todos com buscas dedicadas no Gupy (por empresa) e LinkedIn (últimos 7 dias), além das buscas de trainee (`trainee itau`, `trainee bradesco`, `trainee banco`...):
+
+**Itaú Unibanco · Bradesco · Santander · Banco do Brasil · Caixa · BTG Pactual · Banco Safra · Sicredi · Sicoob · Citibank** — e os digitais **Nubank · C6 Bank · Banco Inter · XP Inc. · PicPay · PagBank**
+
+> Trainee em banco/fintech tem trilha tech presumida no score (+10) mesmo quando o snippet da vaga não menciona tecnologia — programas de bancão sempre incluem trilhas de tecnologia/dados/riscos/produtos digitais.
 
 ### Agregadores (mercado inteiro, por palavra-chave)
 | Fonte | Buscas |
@@ -208,18 +216,20 @@ Para adicionar novas buscas ou empresas, use a API admin (abaixo) — nenhum có
 | GET | `/api/v1/jobs/search?q=java` | Busca textual |
 | GET | `/api/v1/jobs/{id}` | Detalhe |
 | POST / DELETE | `/api/v1/jobs/{id}/favorite` | Favoritar / desfavoritar |
-| GET | `/api/v1/companies` | Empresas (inclui descobertas via agregadores) |
+| GET | `/api/v1/companies` | Empresas, paginado (inclui descobertas via agregadores) |
 | POST | `/api/v1/admin/companies` | Cadastrar empresa |
 | GET / POST | `/api/v1/admin/sources` | Listar / cadastrar fontes |
 | POST | `/api/v1/admin/sources/{id}/collect` | Coleta manual imediata |
 | GET | `/api/v1/admin/sources/{id}/runs` | Histórico de execuções |
+| GET | `/api/v1/admin/jobs/purge` | Prévia da limpeza por retenção (dry-run) |
+| POST | `/api/v1/admin/jobs/purge` | Executa a limpeza agora (vagas > 30 dias ou score < 60) |
 | GET | `/api/v1/stats` | Estatísticas |
 | GET | `/actuator/health` | Health check |
 
 ### Exemplo: adicionar uma nova busca na Gupy
 
 ```powershell
-$gupy = (Invoke-RestMethod http://localhost:8080/api/v1/companies) | Where-Object slug -eq "gupy-busca"
+$gupy = (Invoke-RestMethod "http://localhost:8080/api/v1/companies?size=500").content | Where-Object slug -eq "gupy-busca"
 Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/admin/sources -ContentType "application/json" -Body (@{
   companyId = $gupy.id
   name = "Gupy: qa junior"
@@ -240,6 +250,12 @@ job-hunter:
     minimum-notification-score: 65   # score mínimo para notificar
   notifications:
     worker-delay-ms: 900000          # ciclo de notificação (15 min)
+  retention:
+    enabled: true                    # limpeza automática de vagas
+    max-age-days: 30                 # remove vagas publicadas há mais de 30 dias
+    min-score: 60                    # remove (e nem grava) vagas com score < 60
+    keep-favorites: true             # favoritas nunca são removidas
+    worker-delay-ms: 86400000        # ciclo da limpeza (24 h)
   profile:
     desired-roles: [...]             # cargos desejados
     desired-technologies: [...]      # Java, Spring, AWS, Docker...
@@ -264,6 +280,58 @@ job-hunter:
 | **Estágio** | **−100** |
 
 > Score mínimo para notificar: **60** (configurável).
+
+### 🧹 Retenção de vagas
+
+A limpeza roda **no startup** (após o re-score) e depois a cada 24 h, mantendo apenas vagas relevantes:
+remove vagas **publicadas há mais de 30 dias** (`job-hunter.retention.max-age-days`) e vagas com
+**score abaixo de 60** (`job-hunter.retention.min-score`). Quando a fonte não informa a data de publicação,
+é usada a data em que a vaga foi vista pela primeira vez (`firstSeenAt`). Na coleta, vagas novas que não
+atendem a esses critérios nem são gravadas. Vagas **favoritadas são preservadas**
+(`keep-favorites: true`) e notificações órfãs são limpas junto.
+
+Para conferir e disparar manualmente:
+
+```powershell
+# Quantas vagas seriam removidas agora
+Invoke-RestMethod http://localhost:8080/api/v1/admin/jobs/purge
+
+# Executa a limpeza imediatamente
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/admin/jobs/purge
+```
+
+### 🚨 Busca prioritária (URGÊNCIA)
+
+Sempre que a aplicação inicia, **antes do fluxo normal**, as fontes prioritárias são coletadas
+primeiro e os alertas são enviados na hora ao Telegram. Só depois o agendamento normal começa.
+
+- **Empresas-alvo:** Santander/F1RST, Mercado Livre, Mastercard, Visa, Nubank, Itaú, BTG, Google,
+  Microsoft e Amazon (`job-hunter.priority-search.companies`).
+- **Cargos:** Trainee, Graduate Program, Early Career, New Grad, SDE I, Software Engineer I e
+  Analyst/Engineer Junior. Estágio, aprendiz, sênior/pleno e níveis II/III ficam de fora.
+- **Fontes:** uma busca LinkedIn (Brasil, 30 dias) por empresa + cargos de entrada, a Workday da
+  Mastercard e as fontes já existentes do Nubank e do Santander, a busca de trainee do Itaú no LinkedIn
+  e as buscas de SDE / Software Engineer I.
+
+Uma vaga só vira **🚨 URGÊNCIA** (alerta no Telegram e destaque no painel) quando, ao mesmo tempo:
+
+1. é de uma **empresa-alvo**;
+2. tem **cargo de entrada** (lista acima);
+3. é de **tecnologia**: sinal no título (software, sistemas, dados, TI, desenvolvedor, engenharia de
+   software...) ou, se o título for genérico, a descrição cita ao menos 2 tecnologias do perfil — ou,
+   para programas como "Programa de Trainee 2026", menciona trilha de tecnologia/dados;
+4. tem **score ≥ 60** (`job-hunter.priority-search.min-score`).
+
+Assim, "ANL OPER ATACADO JR" no Itaú ou "Analista Junior de Inventário" no Mercado Livre **não** geram
+urgência. A regra vale para qualquer fonte, a qualquer momento.
+
+### 🚫 Vagas afirmativas não elegíveis
+
+Vagas exclusivas para **PCD, mulheres** ou outros grupos (LGBTQIA+, pessoas trans, indígenas, 50+...)
+recebem score 0: não são gravadas, não geram alerta e são removidas na limpeza do startup.
+Vagas afirmativas para **pessoas negras (pretas e pardas)** continuam valendo. O título é avaliado
+inteiro; na descrição só contam frases de exclusividade ("vaga exclusiva/afirmativa/destinada a...") —
+frases genéricas de diversidade ("pessoas com deficiência são bem-vindas") não excluem a vaga.
 
 ---
 

@@ -58,6 +58,7 @@ public class WorkdayCollector implements JobCollector {
             JsonNode postings = root.path("jobPostings");
 
             String publicBase = derivePublicBase(source.getEndpointUrl());
+            String cxsBase = source.getEndpointUrl().replaceAll("/jobs$", "");
 
             List<ExternalJob> jobs = new ArrayList<>();
             for (JsonNode node : postings) {
@@ -73,13 +74,34 @@ public class WorkdayCollector implements JobCollector {
                     continue;
                 }
                 String applyUrl = publicBase + externalPath;
-                jobs.add(new ExternalJob(externalId, title, null, location, applyUrl, applyUrl, publishedAt, null));
+                String description = fetchDescription(cxsBase, externalPath);
+                jobs.add(new ExternalJob(externalId, title, description, location, applyUrl, applyUrl, publishedAt, null));
             }
             log.info("Workday: {} vagas coletadas de '{}'", jobs.size(), source.getName());
             return CollectionResult.success(source.getId(), startedAt, jobs);
         } catch (Exception e) {
             log.error("Falha na coleta Workday de {}: {}", source.getName(), e.getMessage());
             return CollectionResult.failure(source.getId(), startedAt, "WORKDAY_ERROR", e.getMessage());
+        }
+    }
+
+    /**
+     * Busca o detalhe da vaga (GET no cxs) para obter a descrição —
+     * essencial para o score identificar se é vaga de tecnologia.
+     * Falhas são toleradas (vaga fica sem descrição).
+     */
+    private String fetchDescription(String cxsBase, String externalPath) {
+        try {
+            String detailUrl = cxsBase + externalPath;
+            String body = httpClient.get(detailUrl, true);
+            JsonNode root = objectMapper.readTree(body);
+            String html = root.path("jobPostingInfo").path("jobDescription").asText(null);
+            if (html == null || html.isBlank()) return null;
+            String text = org.jsoup.Jsoup.parse(html).text();
+            return text.isBlank() ? null : text;
+        } catch (Exception e) {
+            log.debug("Sem descrição Workday para {}: {}", externalPath, e.getMessage());
+            return null;
         }
     }
 

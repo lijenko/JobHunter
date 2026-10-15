@@ -17,8 +17,9 @@ class MatchingServiceTest {
     private final MatchProfileProperties profile = new MatchProfileProperties(
             List.of("Java", "Spring Boot", "AWS", "Docker", "PostgreSQL"),
             List.of("Software Engineer", "Backend"),
-            List.of("São Paulo", "Remote"),
-            List.of("Senior", "Staff", "Principal", "Lead", "Manager")
+            List.of("São Paulo", "Brasil", "Remote"),
+            List.of("Senior", "Staff", "Principal", "Lead", "Manager"),
+            List.of("Gerente", "Vendedor", "Farmacêutico", "Operacional", "Administrativo", "Comercial")
     );
 
     private final MatchingService service = new MatchingService(profile);
@@ -41,6 +42,18 @@ class MatchingServiceTest {
         MatchingService.MatchResult result = service.score(job, company);
 
         assertTrue(result.score() >= 75, "Score deveria ser alto, foi " + result.score());
+    }
+
+    @Test
+    void vagaExclusivaPcdOuMulheresTemScoreZero() {
+        Company company = new Company("Nubank", "nubank", "FINTECH", 1, null);
+        Job pcd = job("Software Engineer I - Exclusiva para PCD", "Java, Spring Boot, AWS, Docker e PostgreSQL",
+                Seniority.JUNIOR, WorkMode.REMOTE);
+        Job negras = job("Software Engineer I - Vaga afirmativa para pessoas negras",
+                "Java, Spring Boot, AWS, Docker e PostgreSQL", Seniority.JUNIOR, WorkMode.REMOTE);
+
+        assertEquals(0, service.score(pcd, company).score());
+        assertTrue(service.score(negras, company).score() >= 75);
     }
 
     @Test
@@ -68,6 +81,55 @@ class MatchingServiceTest {
         MatchingService.MatchResult result = service.score(job, null);
 
         assertTrue(result.score() < 40, "Estágio deveria ter score baixo, foi " + result.score());
+    }
+
+    @Test
+    void nonTechTraineeShouldBePenalized() {
+        Job job = job("Trainee Comercial - Vendas", "Atuar com carteira de clientes e metas de vendas.",
+                Seniority.TRAINEE, WorkMode.ONSITE);
+
+        MatchingService.MatchResult result = service.score(job, null);
+
+        assertTrue(result.score() < 30, "Trainee não-tech deveria ter score baixo, foi " + result.score());
+    }
+
+    @Test
+    void techTraineeShouldScoreHighEvenWithGenericTitle() {
+        Job job = job("Trainee Accenture Masters",
+                "Programa de trainee com atuação em tecnologia, desenvolvimento de software, cloud e dados. Java, Python e SQL.",
+                Seniority.TRAINEE, WorkMode.HYBRID);
+        job.setLocation("São Paulo, SP");
+
+        MatchingService.MatchResult result = service.score(job, null);
+
+        assertTrue(result.score() >= 60, "Trainee tech deveria ter score alto, foi " + result.score());
+    }
+
+    @Test
+    void structuredTraineeProgramShouldReachNotificationThreshold() {
+        // Vaga real não notificada: "Trainee Ambev 2026" (oTrainee) — sem descrição
+        // técnica, mas é um programa de trainee estruturado com salário divulgado.
+        Job job = job("Remuneração de R$ 9.500 – Trainee Ambev 2026 abre inscrições!",
+                "Programa de trainee com duração de 24 meses. Modelo presencial.",
+                Seniority.TRAINEE, WorkMode.ONSITE);
+        job.setLocation("Brasil");
+        job.setSalaryInfo("R$ 9.500");
+
+        MatchingService.MatchResult result = service.score(job, null);
+
+        assertTrue(result.score() >= 60,
+                "Programa de trainee deveria atingir o mínimo de notificação, foi " + result.score());
+    }
+
+    @Test
+    void nonTechTraineeProgramShouldStillBePenalized() {
+        Job job = job("Programa de Trainee Comercial 2026", "Metas de vendas e carteira de clientes.",
+                Seniority.TRAINEE, WorkMode.ONSITE);
+        job.setLocation("Brasil");
+
+        MatchingService.MatchResult result = service.score(job, null);
+
+        assertTrue(result.score() < 30, "Trainee não-tech deveria seguir com score baixo, foi " + result.score());
     }
 
     @Test

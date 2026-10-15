@@ -1,5 +1,8 @@
 package com.jobhunter.shared.security;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -14,11 +17,24 @@ import org.springframework.security.web.SecurityFilterChain;
 
 /**
  * Segurança local: usuário único em memória.
- * Login: lijenko@admin.com — protege a visão web e a API.
+ * Credenciais externalizadas (job-hunter.security.username / .password,
+ * normalmente via variáveis de ambiente ADMIN_USERNAME / ADMIN_PASSWORD).
+ * Se nenhuma senha for informada, uma senha aleatória é gerada e exibida no log.
  */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
+
+    private final String username;
+    private final String password;
+
+    public SecurityConfig(@Value("${job-hunter.security.username:admin}") String username,
+                          @Value("${job-hunter.security.password:}") String password) {
+        this.username = username;
+        this.password = password;
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -41,8 +57,14 @@ public class SecurityConfig {
 
     @Bean
     public UserDetailsService userDetailsService(PasswordEncoder encoder) {
-        var user = User.withUsername("lijenko@admin.com")
-                .password(encoder.encode("admin45069142@"))
+        String effectivePassword = password;
+        if (effectivePassword == null || effectivePassword.isBlank()) {
+            effectivePassword = java.util.UUID.randomUUID().toString();
+            log.warn("Nenhuma senha configurada (job-hunter.security.password / ADMIN_PASSWORD). "
+                    + "Senha gerada para esta execução: {}", effectivePassword);
+        }
+        var user = User.withUsername(username)
+                .password(encoder.encode(effectivePassword))
                 .roles("ADMIN")
                 .build();
         return new InMemoryUserDetailsManager(user);

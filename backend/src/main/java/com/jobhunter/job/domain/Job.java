@@ -31,7 +31,7 @@ public class Job {
     @Column(length = 300)
     private String normalizedTitle;
 
-    @Lob
+    @Column(length = 20000)
     private String description;
 
     @Column(nullable = false, length = 2000)
@@ -94,6 +94,34 @@ public class Job {
     @Column(nullable = false)
     private boolean notified = false;
 
+    /** Vaga da busca prioritária (empresa-alvo + cargo de entrada) → alerta de URGÊNCIA. */
+    @Column(columnDefinition = "boolean default false")
+    private Boolean urgent = false;
+
+    /** Score abaixo do mínimo: fica oculta, mas é reavaliada quando o perfil ou as regras mudam. */
+    @Column(nullable = false)
+    private boolean archived = false;
+
+    /** Descartada manualmente pelo usuário. */
+    @Column(nullable = false)
+    private boolean discarded = false;
+
+    /** Alinhamento à trilha DevSecOps (0-100), calculado pelo matching. */
+    private Integer devsecopsScore;
+
+    @Column(length = 40)
+    private String careerTrack;
+
+    @Column(length = 20)
+    private String opportunityType;
+
+    /** Salário mensal divulgado (BRL), extraído de salaryInfo. */
+    private Integer salaryMin;
+    private Integer salaryMax;
+
+    @Column(length = 20)
+    private String contractType;
+
     protected Job() {
     }
 
@@ -140,6 +168,16 @@ public class Job {
     public String getBenefits() { return benefits; }
     public boolean isFavorite() { return favorite; }
     public boolean isNotified() { return notified; }
+    public boolean isUrgent() { return Boolean.TRUE.equals(urgent); }
+    public Instant getClosedAt() { return closedAt; }
+    public boolean isArchived() { return archived; }
+    public boolean isDiscarded() { return discarded; }
+    public Integer getDevsecopsScore() { return devsecopsScore; }
+    public String getCareerTrack() { return careerTrack; }
+    public String getOpportunityType() { return opportunityType; }
+    public Integer getSalaryMin() { return salaryMin; }
+    public Integer getSalaryMax() { return salaryMax; }
+    public String getContractType() { return contractType; }
 
     public void setNormalizedTitle(String normalizedTitle) { this.normalizedTitle = normalizedTitle; }
     public void setDescription(String description) { this.description = description; }
@@ -157,7 +195,36 @@ public class Job {
     public void setBenefits(String benefits) { this.benefits = benefits; }
     public void setFavorite(boolean favorite) { this.favorite = favorite; }
     public void setNotified(boolean notified) { this.notified = notified; }
+    public void setUrgent(boolean urgent) { this.urgent = urgent; }
     public void setClosedAt(Instant closedAt) { this.closedAt = closedAt; }
     public void setTitle(String title) { this.title = title; }
+    public void setArchived(boolean archived) { this.archived = archived; }
+    public void setDiscarded(boolean discarded) { this.discarded = discarded; }
+    public void setDevsecopsScore(Integer devsecopsScore) { this.devsecopsScore = devsecopsScore; }
+    public void setCareerTrack(String careerTrack) { this.careerTrack = careerTrack; }
+    public void setOpportunityType(String opportunityType) { this.opportunityType = opportunityType; }
+    public void setSalaryMin(Integer salaryMin) { this.salaryMin = salaryMin; }
+    public void setSalaryMax(Integer salaryMax) { this.salaryMax = salaryMax; }
+    public void setContractType(String contractType) { this.contractType = contractType; }
+
+    public boolean isOpen() {
+        return status == JobStatus.OPEN || status == JobStatus.REPUBLISHED;
+    }
+
+    /** Marca como encerrada (não encontrada na fonte). */
+    public void close(Instant when) {
+        if (isOpen()) {
+            this.status = JobStatus.CLOSED;
+            this.closedAt = when;
+        }
+    }
+
+    /** Vaga encerrada que voltou a aparecer na fonte. */
+    public void reopenIfClosed() {
+        if (status == JobStatus.CLOSED) {
+            this.status = JobStatus.REPUBLISHED;
+            this.closedAt = null;
+        }
+    }
 }
 

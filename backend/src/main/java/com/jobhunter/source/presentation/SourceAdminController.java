@@ -45,6 +45,7 @@ public class SourceAdminController {
                 : 900;
         JobSource source = new JobSource(request.companyId(), request.name(),
                 request.sourceType(), request.endpointUrl(), interval);
+        source.setConfiguration(request.configuration());
         return sourceRepository.save(source);
     }
 
@@ -66,7 +67,8 @@ public class SourceAdminController {
             @NotBlank String name,
             @NotNull SourceType sourceType,
             @NotBlank String endpointUrl,
-            Integer pollingIntervalSeconds
+            Integer pollingIntervalSeconds,
+            String configuration
     ) {
     }
 }

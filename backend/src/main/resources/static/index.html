@@ -30,6 +30,8 @@
   .job { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
          display: flex; flex-direction: column; gap: 8px; transition: border-color .15s; }
   .job:hover { border-color: var(--accent); }
+  .job.urgent { border-color: var(--red); box-shadow: 0 0 0 1px var(--red) inset; }
+  .tag.urgent { background: #3d1d1d; color: var(--red); font-weight: 700; }
   .job .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .job h3 { font-size: 15px; line-height: 1.35; }
   .job .company { color: var(--accent); font-size: 13px; font-weight: 600; }
@@ -226,7 +228,8 @@ function render() {
   f.country = document.getElementById('country').value;
   f.company = document.getElementById('company').value;
 
-  const filtered = allJobs.filter(j => matches(j, f, null));
+  const filtered = allJobs.filter(j => matches(j, f, null))
+    .sort((a, b) => (b.urgent === true) - (a.urgent === true));
 
   document.getElementById('count').textContent = `${filtered.length} vaga(s)`;
   const el = document.getElementById('jobs');
@@ -235,7 +238,7 @@ function render() {
   el.innerHTML = filtered.map(j => {
     const cls = (j.matchScore ?? 0) >= 75 ? 's-high' : (j.matchScore ?? 0) >= 55 ? 's-mid' : 's-low';
     const pub = j.publishedAt ? new Date(j.publishedAt).toLocaleDateString('pt-BR') : null;
-    return `<div class="job">
+    return `<div class="job ${j.urgent ? 'urgent' : ''}">
       <div class="top">
         <div>
           <div class="company">${esc(j.company ?? '—')}</div>
@@ -244,7 +247,7 @@ function render() {
         <div class="score ${cls}">${j.matchScore ?? '–'}</div>
       </div>
       <div class="tags">
-        ${j.seniority ? `<span class="tag sen-${j.seniority}">${j.seniority}</span>` : ''}
+        ${j.urgent ? '<span class="tag urgent">🚨 URGÊNCIA</span>' : ''}        ${j.seniority ? `<span class="tag sen-${j.seniority}">${j.seniority}</span>` : ''}
         ${j.workMode ? `<span class="tag mode-${j.workMode}">${j.workMode}</span>` : ''}
         ${j.location ? `<span class="tag">📍 ${esc(j.location.substring(0,45))}</span>` : ''}
         <span class="tag">🌎 ${countryOf(j)}</span>
