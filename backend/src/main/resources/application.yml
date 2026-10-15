@@ -11,6 +11,9 @@ spring:
       # Schema versionado pelo Flyway (db/migration). Hibernate não altera mais o banco.
       ddl-auto: none
     open-in-view: false
+    properties:
+      # PostgreSQL põe NULL primeiro em DESC (H2 põe por último): vagas sem data/nota iriam para o topo.
+      hibernate.order_by.default_null_ordering: last
   flyway:
     enabled: true
     # Bancos criados antes do Flyway são marcados como V1 (baseline) e recebem só as migrações novas.
@@ -63,6 +66,13 @@ job-hunter:
     # Login com Google (vazio = desligado). Redirect URI: {APP_BASE_URL}/login/oauth2/code/google
     google-client-id: ${GOOGLE_CLIENT_ID:}
     google-client-secret: ${GOOGLE_CLIENT_SECRET:}
+  # Importação única do H2 antigo para o PostgreSQL (veja run.ps1 -MigrateFromH2). Vazio = desligado.
+  migration:
+    h2-source: ${MIGRATE_FROM_H2:}
+    h2-username: ${MIGRATE_FROM_H2_USERNAME:sa}
+    h2-password: ${MIGRATE_FROM_H2_PASSWORD:}
+    # true = apaga os dados do destino antes de importar (sem isso, destino com dados é ignorado)
+    overwrite: ${MIGRATE_OVERWRITE:false}
   scheduler:
     dispatcher-delay-ms: 30000
   matching:
