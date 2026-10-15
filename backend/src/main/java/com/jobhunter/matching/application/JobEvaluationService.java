@@ -46,6 +46,7 @@ public class JobEvaluationService {
     private final PrioritySearchMatcher priorityMatcher;
     private final JobRetentionProperties retention;
     private final CandidateProfileService profileService;
+    private final com.jobhunter.tracking.infrastructure.JobApplicationRepository applications;
     private final ObjectMapper objectMapper;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean pending = new AtomicBoolean(false);
@@ -53,7 +54,9 @@ public class JobEvaluationService {
     public JobEvaluationService(JobRepository jobRepository, CompanyRepository companyRepository,
                                 JobMatchRepository matchRepository, MatchingService matchingService,
                                 PrioritySearchMatcher priorityMatcher, JobRetentionProperties retention,
-                                CandidateProfileService profileService, ObjectMapper objectMapper) {
+                                CandidateProfileService profileService,
+                                com.jobhunter.tracking.infrastructure.JobApplicationRepository applications,
+                                ObjectMapper objectMapper) {
         this.jobRepository = jobRepository;
         this.companyRepository = companyRepository;
         this.matchRepository = matchRepository;
@@ -61,6 +64,7 @@ public class JobEvaluationService {
         this.priorityMatcher = priorityMatcher;
         this.retention = retention;
         this.profileService = profileService;
+        this.applications = applications;
         this.objectMapper = objectMapper;
     }
 
@@ -69,6 +73,12 @@ public class JobEvaluationService {
      * grava um novo {@link JobMatch} quando o resultado mudou.
      */
     public MatchingService.MatchResult evaluate(Job job, Company company, MatchProfile profile, boolean persisted) {
+        boolean hasApplication = persisted && applications.findFirstByJobId(job.getId()).isPresent();
+        return evaluate(job, company, profile, persisted, hasApplication);
+    }
+
+    private MatchingService.MatchResult evaluate(Job job, Company company, MatchProfile profile, boolean persisted,
+                                                 boolean hasApplication) {
         applySalary(job);
         MatchingService.MatchResult result = matchingService.score(job, company, profile);
         job.setMatchScore(result.score());
@@ -76,7 +86,8 @@ public class JobEvaluationService {
         job.setCareerTrack(result.careerTrack());
         job.setOpportunityType(result.opportunityType());
         job.setUrgent(priorityMatcher.matches(job, company, result.score()));
-        job.setArchived(retention.archiveLowScore() && result.score() < retention.minScore() && !job.isFavorite());
+        job.setArchived(retention.archiveLowScore() && result.score() < retention.minScore()
+                && !job.isFavorite() && !hasApplication);
         if (persisted) {
             recordMatch(job, result, profile.version());
         }
@@ -144,6 +155,10 @@ public class JobEvaluationService {
         MatchProfile profile = profileService.current();
         Map<UUID, Company> companies = new HashMap<>();
         companyRepository.findAll().forEach(c -> companies.put(c.getId(), c));
+        java.util.Set<UUID> appliedJobs = new java.util.HashSet<>();
+        applications.findAll().forEach(a -> {
+            if (a.getJobId() != null) appliedJobs.add(a.getJobId());
+        });
 
         int changed = 0;
         int archived = 0;
@@ -155,7 +170,7 @@ public class JobEvaluationService {
             String trackBefore = job.getCareerTrack();
             Integer salaryBefore = job.getSalaryMin();
 
-            evaluate(job, companies.get(job.getCompanyId()), profile, true);
+            evaluate(job, companies.get(job.getCompanyId()), profile, true, appliedJobs.contains(job.getId()));
             if (job.isArchived()) archived++;
             if (!Objects.equals(before, job.getMatchScore()) || !Objects.equals(devBefore, job.getDevsecopsScore())
                     || urgentBefore != job.isUrgent() || archivedBefore != job.isArchived()

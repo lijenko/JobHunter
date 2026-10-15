@@ -43,28 +43,69 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
 
     /**
      * Vagas expiradas pela política de retenção: publicadas (ou vistas pela primeira vez,
-     * quando a fonte não informa a data de publicação) antes do corte, ou com score
-     * abaixo do mínimo (ou sem score).
+     * quando a fonte não informa a data de publicação) antes do corte; com {@code includeLowScore},
+     * também as com score abaixo do mínimo (ou sem score). Vagas com candidatura nunca expiram.
      */
     @Query("""
             SELECT COUNT(j) FROM Job j
             WHERE (COALESCE(j.publishedAt, j.firstSeenAt) < :cutoff
-                   OR j.matchScore IS NULL OR j.matchScore < :minScore)
+                   OR (:includeLowScore = true AND (j.matchScore IS NULL OR j.matchScore < :minScore)))
               AND (:keepFavorites = false OR j.favorite = false)
+              AND NOT EXISTS (SELECT 1 FROM JobApplication a WHERE a.jobId = j.id)
             """)
     long countExpired(@Param("cutoff") Instant cutoff,
                       @Param("minScore") int minScore,
+                      @Param("includeLowScore") boolean includeLowScore,
                       @Param("keepFavorites") boolean keepFavorites);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             DELETE FROM Job j
             WHERE (COALESCE(j.publishedAt, j.firstSeenAt) < :cutoff
-                   OR j.matchScore IS NULL OR j.matchScore < :minScore)
+                   OR (:includeLowScore = true AND (j.matchScore IS NULL OR j.matchScore < :minScore)))
               AND (:keepFavorites = false OR j.favorite = false)
+              AND NOT EXISTS (SELECT 1 FROM JobApplication a WHERE a.jobId = j.id)
             """)
     int deleteExpired(@Param("cutoff") Instant cutoff,
                       @Param("minScore") int minScore,
+                      @Param("includeLowScore") boolean includeLowScore,
                       @Param("keepFavorites") boolean keepFavorites);
+
+    // ── Visibilidade: arquivadas (score baixo) e descartadas ficam fora das listagens padrão ──
+
+    Page<Job> findByArchivedFalseAndDiscardedFalseAndFirstSeenAtAfter(Instant after, Pageable pageable);
+
+    Page<Job> findByArchivedTrueAndDiscardedFalseAndFirstSeenAtAfter(Instant after, Pageable pageable);
+
+    Page<Job> findByDiscardedTrueAndFirstSeenAtAfter(Instant after, Pageable pageable);
+
+    @Query("""
+            SELECT j FROM Job j
+            WHERE j.archived = false AND j.discarded = false
+              AND (LOWER(j.title) LIKE LOWER(CONCAT('%', :query, '%'))
+                   OR LOWER(j.normalizedTitle) LIKE LOWER(CONCAT('%', :query, '%'))
+                   OR LOWER(j.location) LIKE LOWER(CONCAT('%', :query, '%')))
+            """)
+    Page<Job> searchVisible(@Param("query") String query, Pageable pageable);
+
+    long countByArchivedFalseAndDiscardedFalse();
+
+    long countByArchivedFalseAndDiscardedFalseAndFirstSeenAtAfter(Instant after);
+
+    long countByArchivedFalseAndDiscardedFalseAndMatchScoreGreaterThanEqual(int score);
+
+    long countByArchivedTrue();
+
+    long countByDiscardedTrue();
+
+    // ── Encerramento ──
+
+    @Query("SELECT j FROM Job j WHERE j.sourceId = :sourceId AND j.status IN ("
+            + "com.jobhunter.job.domain.JobStatus.OPEN, com.jobhunter.job.domain.JobStatus.REPUBLISHED)")
+    List<Job> findOpenBySource(@Param("sourceId") UUID sourceId);
+
+    @Query("SELECT j FROM Job j WHERE j.lastSeenAt < :before AND j.status IN ("
+            + "com.jobhunter.job.domain.JobStatus.OPEN, com.jobhunter.job.domain.JobStatus.REPUBLISHED)")
+    List<Job> findOpenNotSeenSince(@Param("before") Instant before);
 }
 

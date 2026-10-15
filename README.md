@@ -222,7 +222,7 @@ Para adicionar novas buscas ou empresas, use a API admin (abaixo) — nenhum có
 | POST | `/api/v1/admin/sources/{id}/collect` | Coleta manual imediata |
 | GET | `/api/v1/admin/sources/{id}/runs` | Histórico de execuções |
 | GET | `/api/v1/admin/jobs/purge` | Prévia da limpeza por retenção (dry-run) |
-| POST | `/api/v1/admin/jobs/purge` | Executa a limpeza agora (vagas > 30 dias ou score < 60) |
+| POST | `/api/v1/admin/jobs/purge` | Executa a limpeza agora (vagas > 30 dias; score baixo é arquivado) |
 | GET | `/api/v1/stats` | Estatísticas |
 | GET | `/actuator/health` | Health check |
 
@@ -253,7 +253,8 @@ job-hunter:
   retention:
     enabled: true                    # limpeza automática de vagas
     max-age-days: 30                 # remove vagas publicadas há mais de 30 dias
-    min-score: 60                    # remove (e nem grava) vagas com score < 60
+    min-score: 60                    # abaixo disso a vaga é arquivada (ou removida, ver abaixo)
+    archive-low-score: true          # true = arquiva score baixo; false = remove
     keep-favorites: true             # favoritas nunca são removidas
     worker-delay-ms: 86400000        # ciclo da limpeza (24 h)
   profile:
@@ -283,12 +284,17 @@ job-hunter:
 
 ### 🧹 Retenção de vagas
 
-A limpeza roda **no startup** (após o re-score) e depois a cada 24 h, mantendo apenas vagas relevantes:
-remove vagas **publicadas há mais de 30 dias** (`job-hunter.retention.max-age-days`) e vagas com
-**score abaixo de 60** (`job-hunter.retention.min-score`). Quando a fonte não informa a data de publicação,
-é usada a data em que a vaga foi vista pela primeira vez (`firstSeenAt`). Na coleta, vagas novas que não
-atendem a esses critérios nem são gravadas. Vagas **favoritadas são preservadas**
-(`keep-favorites: true`) e notificações órfãs são limpas junto.
+A limpeza roda **no startup** (após o re-score) e depois a cada 24 h:
+
+- vagas **publicadas há mais de 30 dias** (`job-hunter.retention.max-age-days`) são **removidas**. Quando a
+  fonte não informa a data de publicação, vale a data em que a vaga foi vista pela primeira vez (`firstSeenAt`);
+- vagas com **score abaixo de 60** (`job-hunter.retention.min-score`) são **arquivadas**
+  (`archive-low-score: true`): somem do painel, das listagens e do contador, mas voltam sozinhas se uma
+  mudança no perfil elevar o score. Com `archive-low-score: false` elas são removidas;
+- na coleta, vagas **novas** abaixo do score mínimo ou com mais de 30 dias nem são gravadas (as buscas
+  as trazem de novo no ciclo seguinte, já avaliadas com o perfil atualizado);
+- **favoritas** (`keep-favorites: true`) e vagas **com candidatura** nunca são removidas nem arquivadas.
+  Histórico de avaliações, versões e notificações das vagas removidas são limpos junto.
 
 Para conferir e disparar manualmente:
 

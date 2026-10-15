@@ -23,6 +23,8 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
 
     long countByStatusIn(Collection<ApplicationStatus> statuses);
 
+    long countByAppliedAtIsNotNull();
+
     List<JobApplication> findByReminderSentFalseAndNextStepAtBefore(Instant before);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

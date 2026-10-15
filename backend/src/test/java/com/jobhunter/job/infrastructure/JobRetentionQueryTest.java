@@ -1,6 +1,8 @@
 package com.jobhunter.job.infrastructure;
 
 import com.jobhunter.job.domain.Job;
+import com.jobhunter.tracking.domain.JobApplication;
+import com.jobhunter.tracking.infrastructure.JobApplicationRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -16,6 +18,9 @@ class JobRetentionQueryTest {
 
     @Autowired
     private JobRepository jobRepository;
+
+    @Autowired
+    private JobApplicationRepository applicationRepository;
 
     private static final int MIN = 60;
 
@@ -40,9 +45,9 @@ class JobRetentionQueryTest {
         Job antiga = newJob("Vaga antiga", Instant.now().minus(Duration.ofDays(45)), false);
         Job recente = newJob("Vaga recente", Instant.now().minus(Duration.ofDays(5)), false);
 
-        assertThat(jobRepository.countExpired(cutoff, MIN, true)).isEqualTo(1);
+        assertThat(jobRepository.countExpired(cutoff, MIN, true, true)).isEqualTo(1);
 
-        int removed = jobRepository.deleteExpired(cutoff, MIN, true);
+        int removed = jobRepository.deleteExpired(cutoff, MIN, true, true);
 
         assertThat(removed).isEqualTo(1);
         assertThat(jobRepository.findById(antiga.getId())).isEmpty();
@@ -54,11 +59,11 @@ class JobRetentionQueryTest {
         Instant cutoff = Instant.now().minus(Duration.ofDays(30));
         Job favorita = newJob("Vaga favorita antiga", Instant.now().minus(Duration.ofDays(60)), true);
 
-        assertThat(jobRepository.countExpired(cutoff, MIN, true)).isZero();
-        assertThat(jobRepository.deleteExpired(cutoff, MIN, true)).isZero();
+        assertThat(jobRepository.countExpired(cutoff, MIN, true, true)).isZero();
+        assertThat(jobRepository.deleteExpired(cutoff, MIN, true, true)).isZero();
         assertThat(jobRepository.findById(favorita.getId())).isPresent();
 
-        assertThat(jobRepository.deleteExpired(cutoff, MIN, false)).isEqualTo(1);
+        assertThat(jobRepository.deleteExpired(cutoff, MIN, true, false)).isEqualTo(1);
         assertThat(jobRepository.findById(favorita.getId())).isEmpty();
     }
 
@@ -68,11 +73,11 @@ class JobRetentionQueryTest {
         Job semData = newJob("Vaga sem data", null, false);
 
         Instant cutoff = Instant.now().minus(Duration.ofDays(30));
-        assertThat(jobRepository.countExpired(cutoff, MIN, true)).isZero();
+        assertThat(jobRepository.countExpired(cutoff, MIN, true, true)).isZero();
 
         // com corte no futuro, o fallback de firstSeenAt entra em ação
-        assertThat(jobRepository.countExpired(Instant.now().plus(Duration.ofDays(1)), MIN, true)).isEqualTo(1);
-        assertThat(jobRepository.deleteExpired(Instant.now().plus(Duration.ofDays(1)), MIN, true)).isEqualTo(1);
+        assertThat(jobRepository.countExpired(Instant.now().plus(Duration.ofDays(1)), MIN, true, true)).isEqualTo(1);
+        assertThat(jobRepository.deleteExpired(Instant.now().plus(Duration.ofDays(1)), MIN, true, true)).isEqualTo(1);
         assertThat(jobRepository.findById(semData.getId())).isEmpty();
     }
 
@@ -84,8 +89,8 @@ class JobRetentionQueryTest {
         Job limite = newJob("Score no limite", Instant.now().minus(Duration.ofDays(2)), false, 60);
         Job favoritaBaixa = newJob("Favorita score baixo", Instant.now().minus(Duration.ofDays(2)), true, 10);
 
-        assertThat(jobRepository.countExpired(cutoff, MIN, true)).isEqualTo(2);
-        assertThat(jobRepository.deleteExpired(cutoff, MIN, true)).isEqualTo(2);
+        assertThat(jobRepository.countExpired(cutoff, MIN, true, true)).isEqualTo(2);
+        assertThat(jobRepository.deleteExpired(cutoff, MIN, true, true)).isEqualTo(2);
 
         assertThat(jobRepository.findById(baixa.getId())).isEmpty();
         assertThat(jobRepository.findById(semScore.getId())).isEmpty();
@@ -100,7 +105,30 @@ class JobRetentionQueryTest {
         urgenteScoreBaixo.setUrgent(true);
         jobRepository.saveAndFlush(urgenteScoreBaixo);
 
-        assertThat(jobRepository.deleteExpired(cutoff, MIN, true)).isEqualTo(1);
+        assertThat(jobRepository.deleteExpired(cutoff, MIN, true, true)).isEqualTo(1);
         assertThat(jobRepository.findById(urgenteScoreBaixo.getId())).isEmpty();
+    }
+
+    @Test
+    void comArquivamentoScoreBaixoNaoERemovidoSoAIdade() {
+        Instant cutoff = Instant.now().minus(Duration.ofDays(30));
+        Job baixaRecente = newJob("Score baixo recente", Instant.now().minus(Duration.ofDays(2)), false, 20);
+        Job baixaAntiga = newJob("Score baixo antiga", Instant.now().minus(Duration.ofDays(45)), false, 20);
+
+        assertThat(jobRepository.countExpired(cutoff, MIN, false, true)).isEqualTo(1);
+        assertThat(jobRepository.deleteExpired(cutoff, MIN, false, true)).isEqualTo(1);
+
+        assertThat(jobRepository.findById(baixaRecente.getId())).isPresent();
+        assertThat(jobRepository.findById(baixaAntiga.getId())).isEmpty();
+    }
+
+    @Test
+    void vagaComCandidaturaNuncaERemovida() {
+        Instant cutoff = Instant.now().minus(Duration.ofDays(30));
+        Job antigaComCandidatura = newJob("Vaga antiga com candidatura", Instant.now().minus(Duration.ofDays(90)), false, 10);
+        applicationRepository.saveAndFlush(new JobApplication(antigaComCandidatura.getId(), "Empresa", "Vaga", null));
+
+        assertThat(jobRepository.deleteExpired(cutoff, MIN, true, false)).isZero();
+        assertThat(jobRepository.findById(antigaComCandidatura.getId())).isPresent();
     }
 }

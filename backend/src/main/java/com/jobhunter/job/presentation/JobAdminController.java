@@ -25,6 +25,7 @@ public class JobAdminController {
         return Map.of(
                 "maxAgeDays", retentionService.maxAgeDays(),
                 "minScore", retentionService.minScore(),
+                "lowScoreDeleted", retentionService.deletesLowScore(),
                 "expiredJobs", retentionService.countExpired()
         );
     }
@@ -36,6 +37,7 @@ public class JobAdminController {
         return Map.of(
                 "maxAgeDays", retentionService.maxAgeDays(),
                 "minScore", retentionService.minScore(),
+                "lowScoreDeleted", retentionService.deletesLowScore(),
                 "removed", removed
         );
     }
