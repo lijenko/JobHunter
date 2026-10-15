@@ -6,6 +6,7 @@ import com.jobhunter.account.domain.AppUser;
 import com.jobhunter.account.infrastructure.AppUserRepository;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
+import com.jobhunter.feedback.application.FeedbackLearning;
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.infrastructure.JobRepository;
 import com.jobhunter.matching.application.MatchProfile;
@@ -80,12 +81,15 @@ public class PersonalizationService {
     private final JobRepository jobs;
     private final CompanyRepository companies;
     private final ObjectMapper objectMapper;
+    private final FeedbackLearning learning;
 
     public PersonalizationService(AppUserRepository users, MatchProfileProvider profiles, UserSettingsService settings,
                                   MatchingService matching, PrioritySearchMatcher priority,
                                   UserJobMatchRepository matches, UserJobStateRepository states,
                                   JobApplicationRepository applications, JobMatchRepository history,
-                                  JobRepository jobs, CompanyRepository companies, ObjectMapper objectMapper) {
+                                  JobRepository jobs, CompanyRepository companies, ObjectMapper objectMapper,
+                                  FeedbackLearning learning) {
+        this.learning = learning;
         this.users = users;
         this.profiles = profiles;
         this.settings = settings;
@@ -228,6 +232,9 @@ public class PersonalizationService {
         }
 
         MatchingService.MatchResult result = matching.score(job, company, ctx.profile());
+        // O que o usuário ensinou com 👍/👎 (padrões repetidos, ajuste limitado e explicado)
+        FeedbackLearning.Adjustment learnedAdjustment = learning.adjustmentFor(userId, job);
+        result = MatchingService.adjusted(result, learnedAdjustment.points(), learnedAdjustment.notes());
         JobPreferenceFilter.Result full = JobPreferenceFilter.evaluate(job, companyName, result.score(), ctx.preferences());
         boolean visible = full.passes() || pinned;
         boolean urgent = visible && priority.matches(job, company, result.score());

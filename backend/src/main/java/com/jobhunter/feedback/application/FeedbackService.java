@@ -45,9 +45,14 @@ public class FeedbackService {
     private final MatchingService matching;
     private final AuditService audit;
     private final UserJobScores scores;
+    private final FeedbackLearning learning;
+    private final FeedbackRecompute recompute;
 
     public FeedbackService(UserFeedbackRepository feedback, JobRepository jobs, CompanyRepository companies,
-                           AccountService accounts, MatchingService matching, AuditService audit, UserJobScores scores) {
+                           AccountService accounts, MatchingService matching, AuditService audit, UserJobScores scores,
+                           FeedbackLearning learning, FeedbackRecompute recompute) {
+        this.learning = learning;
+        this.recompute = recompute;
         this.feedback = feedback;
         this.jobs = jobs;
         this.companies = companies;
@@ -68,6 +73,7 @@ public class FeedbackService {
                 snapshot.score(), snapshot.devsecops(), snapshot.visible(), MatchingService.SCORING_VERSION,
                 matching.currentProfile().version());
         feedback.save(item);
+        learned(user.getId());
         audit.record("FEEDBACK_" + request.label(), "Job", jobId,
                 request.reason() == null ? job.getTitle() : request.reason() + " — " + job.getTitle());
         return view(item, job, snapshot);
@@ -77,6 +83,19 @@ public class FeedbackService {
     public void remove(UUID jobId) {
         AppUser user = accounts.current();
         feedback.findByUserIdAndJobId(user.getId(), jobId).ifPresent(feedback::delete);
+        learned(user.getId());
+    }
+
+    /** O ranking aprende com os rótulos: invalida o que foi aprendido e agenda a reavaliação do usuário. */
+    private void learned(UUID userId) {
+        learning.invalidate(userId);
+        recompute.markChanged(userId);
+    }
+
+    /** Características que o sistema aprendeu com os 👍/👎 do usuário (e quantos pontos valem). */
+    @Transactional(readOnly = true)
+    public List<FeedbackLearning.LearnedFeature> learnedFeatures() {
+        return learning.learnedFeatures(accounts.current().getId());
     }
 
     @Transactional(readOnly = true)

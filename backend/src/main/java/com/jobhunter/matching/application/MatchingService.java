@@ -163,7 +163,7 @@ public class MatchingService {
         }
 
         // 1. Compatibilidade técnica
-        TechnicalEval tech = technical(combined, description, seniority, track, profile, uncertainties);
+        TechnicalEval tech = technical(combined, description, seniority, track, profile, uncertainties, ai);
 
         // 2. Alinhamento de carreira (trilha DevSecOps)
         double boost = track.isTech() && track.alignment() >= 0.35 ? cls.devsecopsBoost() : 0;
@@ -379,7 +379,7 @@ public class MatchingService {
     }
 
     private TechnicalEval technical(String combined, String description, Seniority seniority, CareerTrack track,
-                                    MatchProfile profile, List<String> uncertainties) {
+                                    MatchProfile profile, List<String> uncertainties, com.jobhunter.ai.domain.JobInsight ai) {
         Map<String, MatchProfile.ProfileSkill> byCanonical = new LinkedHashMap<>();
         List<MatchProfile.ProfileSkill> custom = new ArrayList<>();
         for (MatchProfile.ProfileSkill skill : profile.skills()) {
@@ -449,7 +449,62 @@ public class MatchingService {
         if (seniority == Seniority.TRAINEE && track != CareerTrack.NON_TECH) {
             value = Math.max(value, 0.6);
         }
+        if (ai != null && !ai.requiredSkills().isEmpty()) {
+            // Requisitos lidos pela IA: obrigatórios pesam mais que diferenciais; combina com o catálogo
+            RequirementFit required = requirementFit(ai.requiredSkills(), byCanonical, custom, transferable);
+            RequirementFit nice = requirementFit(ai.niceToHaveSkills(), byCanonical, custom, transferable);
+            double aiValue = nice.total() == 0 ? required.ratio() : 0.75 * required.ratio() + 0.25 * nice.ratio();
+            value = 0.6 * aiValue + 0.4 * value;
+            for (String gap : required.missing()) {
+                String label = gap + " (obrigatório)";
+                if (missing.stream().noneMatch(m -> m.equalsIgnoreCase(gap))) {
+                    missing.add(label);
+                }
+            }
+            for (String hit : required.matched()) {
+                if (matched.stream().noneMatch(m -> m.toLowerCase(Locale.ROOT).startsWith(hit.toLowerCase(Locale.ROOT)))) {
+                    matched.add(hit);
+                }
+            }
+            detail = "Requisitos obrigatórios (leitura da IA): atende " + required.matched().size() + " de "
+                    + required.total()
+                    + (required.missing().isEmpty() ? "" : "; faltam " + String.join(", ", required.missing().stream().limit(6).toList()))
+                    + (nice.total() == 0 ? "" : "; diferenciais: " + nice.matched().size() + " de " + nice.total())
+                    + ". " + detail;
+        }
         return new TechnicalEval(clamp(value), detail, evidence, matched, missing, transferable, detected);
+    }
+
+    private record RequirementFit(int total, double ratio, List<String> matched, List<String> missing) {
+    }
+
+    /** Quanto do conjunto de requisitos o perfil cobre (pelo nível de domínio de cada skill). */
+    private static RequirementFit requirementFit(List<String> requirements, Map<String, MatchProfile.ProfileSkill> byCanonical,
+                                                 List<MatchProfile.ProfileSkill> custom, List<String> transferable) {
+        List<String> matched = new ArrayList<>();
+        List<String> missing = new ArrayList<>();
+        double weight = 0;
+        for (String requirement : requirements) {
+            String canonical = TechCatalog.canonicalize(requirement).orElse(null);
+            MatchProfile.ProfileSkill skill = canonical != null ? byCanonical.get(canonical) : null;
+            if (skill == null) {
+                skill = custom.stream().filter(s -> s.name().equalsIgnoreCase(requirement.trim())).findFirst().orElse(null);
+            }
+            if (skill != null) {
+                weight += skill.weight();
+                matched.add(canonical != null ? canonical : requirement);
+            } else {
+                missing.add(canonical != null ? canonical : requirement);
+                if (canonical != null) {
+                    List<String> from = TechCatalog.transferableFrom(canonical).stream().filter(byCanonical::containsKey).toList();
+                    if (!from.isEmpty() && transferable.stream().noneMatch(t -> t.startsWith(canonical + " "))) {
+                        transferable.add(canonical + " (experiência parcialmente transferível de " + String.join(", ", from) + ")");
+                    }
+                }
+            }
+        }
+        int total = requirements.size();
+        return new RequirementFit(total, total == 0 ? 0 : Math.min(1.0, weight / total), matched, missing);
     }
 
     private LocationEval location(Job job, MatchProfile profile, List<String> uncertainties) {
@@ -531,6 +586,26 @@ public class MatchingService {
             sb.append(positives.get(0)).append(".");
         }
         return sb.toString().trim();
+    }
+
+    /**
+     * Mesma avaliação com um ajuste do usuário (ex.: aprendido com o feedback dele): nota limitada a 0–100 e o
+     * motivo registrado (positivo nos pontos positivos, negativo nas penalidades).
+     */
+    public static MatchResult adjusted(MatchResult r, int delta, List<String> notes) {
+        if (delta == 0) {
+            return r;
+        }
+        int score = Math.max(0, Math.min(100, r.score() + delta));
+        List<String> reasons = new ArrayList<>(r.reasons());
+        reasons.addAll(notes);
+        List<String> positives = new ArrayList<>(r.positives());
+        List<String> penalties = new ArrayList<>(r.penalties());
+        (delta > 0 ? positives : penalties).addAll(notes);
+        return new MatchResult(score, reasons, classification(score), r.summary(), r.criteria(), r.matchedSkills(),
+                r.missingSkills(), r.transferableSkills(), r.detectedTechnologies(), positives, r.risks(),
+                r.uncertainties(), penalties, r.careerTrack(), r.careerTrackLabel(), r.opportunityType(),
+                r.devsecopsScore());
     }
 
     public static String classification(int score) {

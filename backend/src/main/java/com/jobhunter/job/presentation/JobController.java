@@ -61,6 +61,7 @@ public class JobController {
     private final com.jobhunter.feedback.application.FeedbackService feedback;
     private final com.jobhunter.ai.application.JobAiService jobAi;
     private final com.jobhunter.preferences.application.UserSettingsService settings;
+    private final com.jobhunter.feedback.application.FeedbackLearning learning;
 
     public JobController(JobRepository jobRepository, CompanyRepository companyRepository, AuditService audit,
                          MatchingService matchingService, JobMatchRepository historyRepository,
@@ -69,7 +70,9 @@ public class JobController {
                          PersonalizationService personalization,
                          com.jobhunter.feedback.application.FeedbackService feedback,
                          com.jobhunter.ai.application.JobAiService jobAi,
-                         com.jobhunter.preferences.application.UserSettingsService settings) {
+                         com.jobhunter.preferences.application.UserSettingsService settings,
+                         com.jobhunter.feedback.application.FeedbackLearning learning) {
+        this.learning = learning;
         this.feedback = feedback;
         this.jobAi = jobAi;
         this.settings = settings;
@@ -124,7 +127,8 @@ public class JobController {
     public MatchingService.MatchResult evaluation(@PathVariable UUID id) {
         Job job = findJob(id);
         Company company = job.getCompanyId() == null ? null : companyRepository.findById(job.getCompanyId()).orElse(null);
-        return matchingService.score(job, company);
+        var adjustment = learning.adjustmentFor(user().getId(), job);
+        return MatchingService.adjusted(matchingService.score(job, company), adjustment.points(), adjustment.notes());
     }
 
     /** Histórico das avaliações desta vaga para o usuário (muda com o perfil, as regras ou o conteúdo da vaga). */

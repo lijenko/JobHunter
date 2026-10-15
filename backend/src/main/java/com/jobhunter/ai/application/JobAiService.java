@@ -35,10 +35,12 @@ public class JobAiService {
     private final PersonalizationService personalization;
     private final AiGateway gateway;
     private final TransactionTemplate tx;
+    private final AiAlertGate alertGate;
 
     public JobAiService(JobRepository jobs, CompanyRepository companies, JobInsightReader reader,
                         JobEvaluationService evaluation, PersonalizationService personalization, AiGateway gateway,
-                        PlatformTransactionManager transactionManager) {
+                        PlatformTransactionManager transactionManager, AiAlertGate alertGate) {
+        this.alertGate = alertGate;
         this.jobs = jobs;
         this.companies = companies;
         this.reader = reader;
@@ -76,7 +78,8 @@ public class JobAiService {
             fresh.applyAiInsight(insightJson);
             evaluation.analyze(fresh, company);
             jobs.save(fresh);
-            personalization.evaluateForAllUsers(fresh, company);
+            // Vaga nova cujo alerta esperava a leitura: avisa agora, com a nota já corrigida pela IA
+            alertGate.afterInsight(fresh, company, personalization.evaluateForAllUsers(fresh, company));
         });
         return insight;
     }

@@ -54,9 +54,13 @@ import static org.assertj.core.api.Assertions.assertThat;
         com.jobhunter.notification.application.NotificationChannels.class,
         com.jobhunter.notification.infrastructure.telegram.TelegramClient.class,
         com.jobhunter.shared.mail.MailService.class,
+        com.jobhunter.feedback.application.FeedbackLearning.class,
         CollectionServiceIngestTest.TestBeans.class})
 @org.springframework.boot.context.properties.EnableConfigurationProperties(com.jobhunter.shared.mail.MailProperties.class)
 class CollectionServiceIngestTest {
+
+    @org.springframework.boot.test.mock.mockito.MockBean
+    com.jobhunter.ai.application.AiAlertGate aiAlertGate;
 
     private static final String JAVA_DESCRIPTION = "Vaga para pessoa desenvolvedora júnior. Atuará no desenvolvimento "
             + "de APIs REST com Java, Spring Boot, PostgreSQL, Docker e AWS, com pipelines CI/CD no GitHub Actions. "

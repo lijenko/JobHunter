@@ -174,4 +174,14 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
 
     @Query("SELECT COUNT(j) FROM Job j WHERE j.aiContentHash IS NOT NULL AND j.aiContentHash = j.contentHash")
     long countAiAnalyzed();
+
+    /** Vagas recentes ainda sem leitura da IA cujo prazo de espera do alerta acabou (ou que a IA não consegue ler). */
+    @Query("""
+            SELECT j FROM Job j
+            WHERE j.status IN (com.jobhunter.job.domain.JobStatus.OPEN, com.jobhunter.job.domain.JobStatus.REPUBLISHED)
+              AND j.firstSeenAt > :since
+              AND (j.aiContentHash IS NULL OR j.aiContentHash <> j.contentHash)
+              AND (j.firstSeenAt < :graceLimit OR j.aiFailures >= 3)
+            """)
+    List<Job> findAwaitingAiAlert(@Param("since") Instant since, @Param("graceLimit") Instant graceLimit);
 }

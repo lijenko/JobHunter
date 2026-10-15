@@ -11,6 +11,7 @@ import type {
   FeedbackReason,
   Job,
   JobDetail,
+  LearnedFeature,
   Me,
   Page,
   Profile,
@@ -223,6 +224,7 @@ export const api = {
   deleteApplication: (id: string) => request<void>(`/api/v1/applications/${id}`, { method: 'DELETE' }),
 
   // IA
+  learned: () => request<LearnedFeature[]>('/api/v1/feedback/learned'),
   aiStatus: () => request<AiStatus>('/api/v1/ai/status'),
   analyzeJobWithAi: (id: string) => request<JobDetail>(`/api/v1/jobs/${id}/ai-analyze`, { method: 'POST' }),
   resumeSuggestions: (resumeId: string) =>

@@ -444,3 +444,11 @@ export interface ResumeSuggestions {
   model: string | null
   cached: boolean
 }
+/** Característica que o ranking aprendeu com os 👍/👎 (só vale com 2+ sinais na mesma direção). */
+export interface LearnedFeature {
+  key: string
+  label: string
+  relevant: number
+  irrelevant: number
+  points: number
+}

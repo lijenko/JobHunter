@@ -62,4 +62,10 @@ public class FeedbackController {
     public RankingQuality quality() {
         return service.quality();
     }
+
+    /** O que o ranking aprendeu com os 👍/👎 (padrões repetidos) e quantos pontos cada um vale. */
+    @GetMapping("/feedback/learned")
+    public List<com.jobhunter.feedback.application.FeedbackLearning.LearnedFeature> learned() {
+        return service.learnedFeatures();
+    }
 }

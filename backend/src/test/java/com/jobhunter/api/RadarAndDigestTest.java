@@ -74,6 +74,7 @@ class RadarAndDigestTest {
     @Autowired PersonalizationService personalization;
     @Autowired DigestService digest;
     @Autowired NotificationRepository notifications;
+    @Autowired com.jobhunter.feedback.application.FeedbackRecompute recompute;
     MockMvc mvc;
 
     @BeforeEach
@@ -163,6 +164,45 @@ class RadarAndDigestTest {
                 .content("{\"label\":\"RELEVANT\"}"), carla, 200);
         assertThat(call(get("/api/v1/jobs/" + vaga.getId() + "/detail"), carla, 200).path("feedbackLabel").asText())
                 .isEqualTo("RELEVANT");
+    }
+
+    @Test
+    void rankingAprendeComFeedbackRepetido() throws Exception {
+        RequestPostProcessor gil = user("gil-radar@test");
+        call(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(settings(false, 8)), gil, 200);
+        Job a = job("Desenvolvedor Java Júnior A", Instant.now());
+        Job b = job("Desenvolvedor Java Júnior B", Instant.now());
+        Job c = job("Desenvolvedor Java Júnior C", Instant.now());
+        int before = call(get("/api/v1/jobs/" + c.getId()), gil, 200).path("matchScore").asInt();
+
+        // Um 👎 só não muda nada
+        call(put("/api/v1/jobs/" + a.getId() + "/feedback").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"label\":\"IRRELEVANT\",\"reason\":\"CAREER\"}"), gil, 200);
+        recompute.run();
+        assertThat(call(get("/api/v1/jobs/" + c.getId()), gil, 200).path("matchScore").asInt()).isEqualTo(before);
+
+        // Dois 👎 pelo mesmo motivo de carreira: a área e o tipo de trabalho passam a pesar contra
+        call(put("/api/v1/jobs/" + b.getId() + "/feedback").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"label\":\"IRRELEVANT\",\"reason\":\"CAREER\"}"), gil, 200);
+        recompute.run();
+        JsonNode after = call(get("/api/v1/jobs/" + c.getId()), gil, 200);
+        assertThat(after.path("matchScore").asInt()).isLessThan(before);
+        JsonNode detail = call(get("/api/v1/jobs/" + c.getId() + "/detail"), gil, 200);
+        assertThat(detail.path("evaluation").path("score").asInt()).isEqualTo(after.path("matchScore").asInt());
+        assertThat(detail.path("evaluation").path("penalties").toString()).contains("pelo seu feedback");
+
+        // A vaga rotulada não é ajustada pelo próprio rótulo (sobra um sinal só)
+        assertThat(call(get("/api/v1/jobs/" + a.getId() + "/detail"), gil, 200).path("evaluation").path("penalties")
+                .toString()).doesNotContain("pelo seu feedback");
+
+        JsonNode learned = call(get("/api/v1/feedback/learned"), gil, 200);
+        assertThat(learned.findValuesAsText("points")).anyMatch(p -> Integer.parseInt(p) < 0);
+
+        // Outro usuário não é afetado
+        RequestPostProcessor hana = user("hana-radar@test");
+        call(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(settings(false, 8)), hana, 200);
+        personalization.recomputeAll();
+        assertThat(call(get("/api/v1/jobs/" + c.getId()), hana, 200).path("matchScore").asInt()).isEqualTo(before);
     }
 
     @Test

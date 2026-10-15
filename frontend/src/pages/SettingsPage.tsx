@@ -4,6 +4,7 @@ import type { Option, Settings, SettingsOptions, SettingsPreview } from '../api/
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 import { CheckboxCard } from '../components/CheckboxCard'
+import { LearnedCard } from '../components/LearnedCard'
 import { TagInput } from '../components/TagInput'
 import { Toggle } from '../components/Toggle'
 import { RULE_LABELS, TRACK_GROUPS, channelFields, fromView, sameSettings, toSettings, toggle, validate } from '../lib/settings'
@@ -332,6 +333,8 @@ export function SettingsPage() {
           </label>
         </div>
       </Card>
+
+      <LearnedCard />
 
       <footer className="fixed inset-x-0 bottom-0 border-t border-slate-800 bg-slate-950/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3">

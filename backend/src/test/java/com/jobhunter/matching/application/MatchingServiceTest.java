@@ -183,6 +183,38 @@ class MatchingServiceTest {
     }
 
     @Test
+    void requisitosLidosPelaIaPesamNaCompatibilidadeTecnica() {
+        Job cobre = job("Desenvolvedor Júnior", "Vaga de desenvolvimento.", Seniority.JUNIOR, WorkMode.REMOTE);
+        cobre.applyAiInsight("""
+                {"techRole":true,"roleArea":"BACKEND","seniority":"JUNIOR","workType":"ENGINEERING",
+                 "requiredSkills":["Java","Spring Boot"],"niceToHaveSkills":["AWS"]}""");
+        Job falta = job("Desenvolvedor Júnior", "Vaga de desenvolvimento.", Seniority.JUNIOR, WorkMode.REMOTE);
+        falta.applyAiInsight("""
+                {"techRole":true,"roleArea":"BACKEND","seniority":"JUNIOR","workType":"ENGINEERING",
+                 "requiredSkills":["Java","Kubernetes","Terraform"],"niceToHaveSkills":[]}""");
+
+        MatchingService.MatchResult bom = service.score(cobre, null);
+        MatchingService.MatchResult ruim = service.score(falta, null);
+
+        MatchingService.Criterion techBom = bom.criteria().get(0);
+        MatchingService.Criterion techRuim = ruim.criteria().get(0);
+        assertTrue(techBom.value() > techRuim.value(), techBom.value() + " <= " + techRuim.value());
+        assertTrue(techRuim.detail().startsWith("Requisitos obrigatórios (leitura da IA): atende 1 de 3"), techRuim.detail());
+        assertTrue(ruim.missingSkills().stream().anyMatch(s -> s.contains("Kubernetes")), ruim.missingSkills().toString());
+        assertTrue(bom.score() > ruim.score());
+    }
+
+    @Test
+    void ajusteDoUsuarioFicaExplicado() {
+        Job job = job("Software Engineer I", "Java, Spring Boot, AWS", Seniority.JUNIOR, WorkMode.REMOTE);
+        MatchingService.MatchResult base = service.score(job, null);
+        MatchingService.MatchResult menos = MatchingService.adjusted(base, -9, List.of("-9 pelo seu feedback: teste"));
+        assertEquals(Math.max(0, base.score() - 9), menos.score());
+        assertTrue(menos.penalties().contains("-9 pelo seu feedback: teste"));
+        assertEquals(base, MatchingService.adjusted(base, 0, List.of()));
+    }
+
+    @Test
     void scoreShouldNeverExceedBounds() {
         Company company = new Company("Nubank", "nubank", "FINTECH", 1, null);
         Job job = job("Software Engineer Backend Júnior",
