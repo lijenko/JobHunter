@@ -30,11 +30,70 @@ public class JobController {
     private final JobRepository jobRepository;
     private final CompanyRepository companyRepository;
     private final AuditService audit;
+    private final com.jobhunter.matching.application.MatchingService matchingService;
+    private final com.jobhunter.matching.infrastructure.JobMatchRepository matchRepository;
+    private final com.jobhunter.job.infrastructure.JobPostingVersionRepository versionRepository;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
-    public JobController(JobRepository jobRepository, CompanyRepository companyRepository, AuditService audit) {
+    public JobController(JobRepository jobRepository, CompanyRepository companyRepository, AuditService audit,
+                         com.jobhunter.matching.application.MatchingService matchingService,
+                         com.jobhunter.matching.infrastructure.JobMatchRepository matchRepository,
+                         com.jobhunter.job.infrastructure.JobPostingVersionRepository versionRepository,
+                         com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
         this.jobRepository = jobRepository;
         this.companyRepository = companyRepository;
         this.audit = audit;
+        this.matchingService = matchingService;
+        this.matchRepository = matchRepository;
+        this.versionRepository = versionRepository;
+        this.objectMapper = objectMapper;
+    }
+
+    /**
+     * Avaliação atual da vaga com o perfil vigente ("Por que esta vaga é recomendada?"): critérios com
+     * pesos e evidências, competências atendidas/ausentes, pontos positivos, riscos e incertezas.
+     */
+    @GetMapping("/{id}/evaluation")
+    public com.jobhunter.matching.application.MatchingService.MatchResult evaluation(@PathVariable UUID id) {
+        Job job = findJob(id);
+        Company company = job.getCompanyId() == null ? null : companyRepository.findById(job.getCompanyId()).orElse(null);
+        return matchingService.score(job, company);
+    }
+
+    /** Histórico de avaliações: um registro por mudança de resultado (perfil, regras ou conteúdo da vaga). */
+    @GetMapping("/{id}/matches")
+    public java.util.List<MatchHistoryEntry> matches(@PathVariable UUID id) {
+        findJob(id);
+        return matchRepository.findByJobIdOrderByCreatedAtDesc(id).stream()
+                .map(m -> new MatchHistoryEntry(m.getId(), m.getCreatedAt(), m.getProfileVersion(), m.getScoringVersion(),
+                        m.getTotalScore(), m.getDevsecopsScore(), m.getCareerTrack(), m.getOpportunityType(),
+                        parse(m.getBreakdown())))
+                .toList();
+    }
+
+    /** Versões anteriores do anúncio, gravadas quando a própria fonte alterou título, descrição ou local. */
+    @GetMapping("/{id}/versions")
+    public java.util.List<VersionEntry> versions(@PathVariable UUID id) {
+        findJob(id);
+        return versionRepository.findByJobIdOrderByCapturedAtDesc(id).stream()
+                .map(v -> new VersionEntry(v.getId(), v.getCapturedAt(), v.getTitle(), v.getLocation(), v.getDescription()))
+                .toList();
+    }
+
+    public record MatchHistoryEntry(UUID id, Instant createdAt, int profileVersion, String scoringVersion,
+                                    int totalScore, Integer devsecopsScore, String careerTrack,
+                                    String opportunityType, com.fasterxml.jackson.databind.JsonNode breakdown) {
+    }
+
+    public record VersionEntry(UUID id, Instant capturedAt, String title, String location, String description) {
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode parse(String json) {
+        try {
+            return objectMapper.readTree(json);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     @GetMapping

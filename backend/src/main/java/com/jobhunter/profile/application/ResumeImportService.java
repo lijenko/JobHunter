@@ -81,6 +81,23 @@ public class ResumeImportService {
         return new ResumeImportResult(resume.getId(), fileName, text.length(), preview, detected);
     }
 
+    /** Texto extraído de um currículo do perfil. */
+    @Transactional(readOnly = true)
+    public Resume get(java.util.UUID id) {
+        CandidateProfile profile = profileService.getOrCreate();
+        return resumes.findById(id).filter(r -> r.getProfileId().equals(profile.getId()))
+                .orElseThrow(() -> new com.jobhunter.shared.exception.ResourceNotFoundException(
+                        "Currículo não encontrado: " + id));
+    }
+
+    /** Exclui o currículo e o texto extraído (LGPD). As skills já confirmadas permanecem no perfil. */
+    @Transactional
+    public void delete(java.util.UUID id) {
+        Resume resume = get(id);
+        resumes.delete(resume);
+        audit.record("RESUME_DELETED", "Resume", id, resume.getFileName());
+    }
+
     String extractText(String fileName, byte[] bytes) throws IOException {
         String lower = fileName.toLowerCase(Locale.ROOT);
         String raw;
