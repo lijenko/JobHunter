@@ -52,6 +52,16 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.PAYLOAD_TOO_LARGE, "Arquivo muito grande", "O limite é 10 MB");
     }
 
+    @ExceptionHandler(com.jobhunter.auth.application.AttemptLimiter.TooManyAttemptsException.class)
+    public ProblemDetail handleTooMany(RuntimeException ex) {
+        return problem(HttpStatus.TOO_MANY_REQUESTS, "Muitas tentativas", ex.getMessage());
+    }
+
+    @ExceptionHandler(com.jobhunter.auth.application.AuthService.EmailInUseException.class)
+    public ProblemDetail handleEmailInUse(RuntimeException ex) {
+        return problem(HttpStatus.CONFLICT, "Conta já existe", ex.getMessage());
+    }
+
     private static ProblemDetail problem(HttpStatus status, String title, String detail) {
         ProblemDetail problem = ProblemDetail.forStatus(status);
         problem.setTitle(title);

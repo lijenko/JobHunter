@@ -45,9 +45,24 @@ management:
 
 job-hunter:
   security:
+    # Usuário dono da instância (OWNER). A senha dele vem de ADMIN_PASSWORD (trocar a variável troca a senha);
+    # sem ela, uma senha aleatória é gerada e mostrada uma vez no log.
     username: ${ADMIN_USERNAME:lijenko@admin.com}
-    # Defina ADMIN_PASSWORD no ambiente. Sem isso, uma senha aleatória é gerada e logada no boot.
     password: ${ADMIN_PASSWORD:}
+  auth:
+    registration-enabled: ${AUTH_REGISTRATION_ENABLED:true}
+    # Piloto fechado: com código, só cria conta quem tiver o convite
+    invite-code: ${AUTH_INVITE_CODE:}
+    min-password-length: 10
+    reset-token-minutes: 30
+    # Sem e-mail transacional ainda: em DESENVOLVIMENTO o link de redefinição vai para o log
+    log-reset-links: ${AUTH_LOG_RESET_LINKS:false}
+    app-base-url: ${APP_BASE_URL:http://localhost:8080}
+    max-attempts: 10
+    attempt-window-minutes: 15
+    # Login com Google (vazio = desligado). Redirect URI: {APP_BASE_URL}/login/oauth2/code/google
+    google-client-id: ${GOOGLE_CLIENT_ID:}
+    google-client-secret: ${GOOGLE_CLIENT_SECRET:}
   scheduler:
     dispatcher-delay-ms: 30000
   matching:

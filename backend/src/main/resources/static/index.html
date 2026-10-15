@@ -72,7 +72,7 @@
     <a href="/app/#/settings">⚙ Configurações</a>
     <a href="/h2-console" target="_blank">Banco</a>
     <a href="/api/v1/stats" target="_blank">Stats</a>
-    <a href="/logout">Sair</a>
+    <a href="#" onclick="logout(); return false;">Sair</a>
   </div>
 </header>
 
@@ -121,6 +121,26 @@
 <div class="jobs" id="jobs"><div class="empty">Carregando vagas...</div></div>
 
 <script>
+// Sessão + CSRF: o servidor entrega o token no cookie XSRF-TOKEN; toda escrita o devolve no cabeçalho.
+// Sessão expirada (401) leva para a tela de login.
+const nativeFetch = window.fetch.bind(window);
+function xsrfToken() {
+  const m = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+window.fetch = (url, opts = {}) => {
+  const method = (opts.method || 'GET').toUpperCase();
+  const headers = Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, opts.headers);
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) headers['X-XSRF-TOKEN'] = xsrfToken();
+  return nativeFetch(url, Object.assign({}, opts, { headers, credentials: 'same-origin' })).then(r => {
+    if (r.status === 401) location.href = '/app/#/login';
+    return r;
+  });
+};
+async function logout() {
+  await fetch('/logout', { method: 'POST' });
+  location.href = '/app/#/login?logout';
+}
 let allJobs = [];
 
 /** Deriva o país da vaga a partir do texto de localização. */

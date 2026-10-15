@@ -60,7 +60,18 @@ class MultiUserIsolationTest {
 
     @MockBean CollectionScheduler collectionScheduler;
 
-    @Autowired MockMvc mvc;
+    @Autowired org.springframework.web.context.WebApplicationContext context;
+    MockMvc mvc;
+
+    /** MockMvc com Spring Security e token CSRF em toda requisição (como o app faz). */
+    @org.junit.jupiter.api.BeforeEach
+    void setUpMvc() {
+        mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context)
+                .apply(org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity())
+                .defaultRequest(get("/").with(org.springframework.security.test.web.servlet.request
+                        .SecurityMockMvcRequestPostProcessors.csrf()))
+                .build();
+    }
     @Autowired ObjectMapper json;
     @Autowired JobRepository jobs;
     @Autowired CompanyRepository companies;
