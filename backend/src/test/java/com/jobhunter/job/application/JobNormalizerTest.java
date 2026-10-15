@@ -57,6 +57,19 @@ class JobNormalizerTest {
     }
 
     @Test
+    void jovemAprendizETratadoComoEstagio() {
+        assertEquals(Seniority.INTERN, normalizer.detectSeniority("Jovem Aprendiz - Segurança Da Informação",
+                "Programa para jovens. Trilha trainee de tecnologia."));
+        assertEquals(Seniority.INTERN, normalizer.detectSeniority("Programa Aprendiz - Vagas para todo o Brasil", null));
+        assertEquals(Seniority.INTERN, normalizer.detectSeniority("Assistente de TI", "Vaga de Jovem Aprendiz."));
+        // "aprendizagem" na descrição não é contrato de aprendiz
+        assertEquals(Seniority.JUNIOR, normalizer.detectSeniority("Desenvolvedor Júnior",
+                "Cultura de aprendizagem contínua."));
+        assertEquals(Seniority.UNKNOWN, normalizer.detectSeniority("Desenvolvedor",
+                "Ambiente de aprendizagem e crescimento."));
+    }
+
+    @Test
     void shouldDetectSeniorFromYearsOfExperience() {
         assertEquals(Seniority.SENIOR,
                 normalizer.detectSeniority("Software Engineer", "Requisitos: 7+ years of experience"));

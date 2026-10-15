@@ -47,6 +47,7 @@ public class JobEvaluationService {
     private final JobRetentionProperties retention;
     private final CandidateProfileService profileService;
     private final com.jobhunter.tracking.infrastructure.JobApplicationRepository applications;
+    private final com.jobhunter.job.application.JobNormalizer normalizer;
     private final ObjectMapper objectMapper;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean pending = new AtomicBoolean(false);
@@ -56,6 +57,7 @@ public class JobEvaluationService {
                                 PrioritySearchMatcher priorityMatcher, JobRetentionProperties retention,
                                 CandidateProfileService profileService,
                                 com.jobhunter.tracking.infrastructure.JobApplicationRepository applications,
+                                com.jobhunter.job.application.JobNormalizer normalizer,
                                 ObjectMapper objectMapper) {
         this.jobRepository = jobRepository;
         this.companyRepository = companyRepository;
@@ -65,6 +67,7 @@ public class JobEvaluationService {
         this.retention = retention;
         this.profileService = profileService;
         this.applications = applications;
+        this.normalizer = normalizer;
         this.objectMapper = objectMapper;
     }
 
@@ -169,13 +172,17 @@ public class JobEvaluationService {
             boolean archivedBefore = job.isArchived();
             String trackBefore = job.getCareerTrack();
             Integer salaryBefore = job.getSalaryMin();
+            var seniorityBefore = job.getSeniority();
+            // Regras de senioridade evoluem (ex.: Jovem Aprendiz = estágio): reaplica às vagas existentes
+            job.setSeniority(normalizer.detectSeniority(job.getTitle(), job.getDescription()));
 
             evaluate(job, companies.get(job.getCompanyId()), profile, true, appliedJobs.contains(job.getId()));
             if (job.isArchived()) archived++;
             if (!Objects.equals(before, job.getMatchScore()) || !Objects.equals(devBefore, job.getDevsecopsScore())
                     || urgentBefore != job.isUrgent() || archivedBefore != job.isArchived()
                     || !Objects.equals(trackBefore, job.getCareerTrack())
-                    || !Objects.equals(salaryBefore, job.getSalaryMin())) {
+                    || !Objects.equals(salaryBefore, job.getSalaryMin())
+                    || seniorityBefore != job.getSeniority()) {
                 jobRepository.save(job);
                 changed++;
             }

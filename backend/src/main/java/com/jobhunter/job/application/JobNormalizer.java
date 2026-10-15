@@ -45,6 +45,12 @@ public class JobNormalizer {
             Pattern.compile("\\btrainee\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern INTERN_PATTERN =
             Pattern.compile("\\b(est[áa]gio|estagi[áa]ri[oa]|intern(ship)?)\\b", Pattern.CASE_INSENSITIVE);
+    /** Jovem Aprendiz é contrato de aprendizagem (como estágio). No título basta "aprendiz". */
+    private static final Pattern APPRENTICE_TITLE =
+            Pattern.compile("\\b(aprendiz|apprentice(ship)?)\\b", Pattern.CASE_INSENSITIVE);
+    /** Na descrição só a forma explícita, para não confundir com "cultura de aprendizagem". */
+    private static final Pattern APPRENTICE_DESCRIPTION =
+            Pattern.compile("\\b(jovem aprendiz|programa (de )?jovem aprendiz|apprenticeship)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern MID_PATTERN =
             Pattern.compile("\\b(pleno|mid.?level|pl\\b)\\b", Pattern.CASE_INSENSITIVE);
 
@@ -79,8 +85,10 @@ public class JobNormalizer {
      * Detecção de senioridade por prioridade: título primeiro, depois descrição.
      */
     public Seniority detectSeniority(String title, String description) {
+        if (title != null && APPRENTICE_TITLE.matcher(title).find()) return Seniority.INTERN;
         Seniority fromTitle = detect(title);
         if (fromTitle != Seniority.UNKNOWN) return fromTitle;
+        if (description != null && APPRENTICE_DESCRIPTION.matcher(description).find()) return Seniority.INTERN;
 
         // Anos de experiência exigidos na descrição
         if (description != null) {

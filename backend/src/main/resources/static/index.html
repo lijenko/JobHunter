@@ -32,6 +32,7 @@
   .job:hover { border-color: var(--accent); }
   .job.urgent { border-color: var(--red); box-shadow: 0 0 0 1px var(--red) inset; }
   .tag.urgent { background: #3d1d1d; color: var(--red); font-weight: 700; }
+  .tag.closed { background: #2d2d2d; color: var(--muted); text-decoration: line-through; }
   .job .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .job h3 { font-size: 15px; line-height: 1.35; }
   .job .company { color: var(--accent); font-size: 13px; font-weight: 600; }
@@ -141,9 +142,11 @@ async function loadStats() {
   const s = await (await fetch('/api/v1/stats')).json();
   document.getElementById('stats').innerHTML = `
     <div class="stat"><div class="n">${s.totalJobs}</div><div class="l">vagas monitoradas</div></div>
-    <div class="stat"><div class="n">${s.openJobs}</div><div class="l">abertas</div></div>
-    <div class="stat"><div class="n">${s.notificationsDelivered}</div><div class="l">notificações enviadas</div></div>
-    <div class="stat"><div class="n">${s.notificationsPending}</div><div class="l">pendentes</div></div>`;
+    <div class="stat"><div class="n">${s.newLast24h}</div><div class="l">novas em 24 h</div></div>
+    <div class="stat"><div class="n">${s.highCompatibility}</div><div class="l">score ≥ 80</div></div>
+    <div class="stat"><div class="n">${s.applicationsActive}</div><div class="l">candidaturas ativas</div></div>
+    <div class="stat"><div class="n">${s.interviewsInProgress}</div><div class="l">em entrevista</div></div>
+    <div class="stat"><div class="n">${s.notificationsDelivered}</div><div class="l">notificações enviadas</div></div>`;
 }
 
 async function loadJobs() {
@@ -247,7 +250,10 @@ function render() {
         <div class="score ${cls}">${j.matchScore ?? '–'}</div>
       </div>
       <div class="tags">
-        ${j.urgent ? '<span class="tag urgent">🚨 URGÊNCIA</span>' : ''}        ${j.seniority ? `<span class="tag sen-${j.seniority}">${j.seniority}</span>` : ''}
+        ${j.urgent ? '<span class="tag urgent">🚨 URGÊNCIA</span>' : ''}
+        ${j.status === 'CLOSED' ? '<span class="tag closed">⛔ Encerrada</span>' : ''}
+        ${j.devsecopsScore != null ? `<span class="tag">🛡 DevSecOps ${j.devsecopsScore}</span>` : ''}
+        ${j.seniority ? `<span class="tag sen-${j.seniority}">${j.seniority}</span>` : ''}
         ${j.workMode ? `<span class="tag mode-${j.workMode}">${j.workMode}</span>` : ''}
         ${j.location ? `<span class="tag">📍 ${esc(j.location.substring(0,45))}</span>` : ''}
         <span class="tag">🌎 ${countryOf(j)}</span>
@@ -260,10 +266,29 @@ function render() {
       </div>
       <div class="foot">
         <a class="apply" href="${j.applyUrl}" target="_blank" rel="noopener">Candidatar-se →</a>
-        <button class="fav ${j.favorite ? 'on' : ''}" onclick="toggleFav('${j.id}', ${j.favorite})">⭐</button>
+        <span>
+          <button class="fav" title="Registrar no Kanban de candidaturas" onclick="track('${j.id}', this)">📋</button>
+          <button class="fav" title="Descartar vaga" onclick="discard('${j.id}')">🗑</button>
+          <button class="fav ${j.favorite ? 'on' : ''}" onclick="toggleFav('${j.id}', ${j.favorite})">⭐</button>
+        </span>
       </div>
     </div>`;
   }).join('');
+}
+
+async function discard(id) {
+  if (!confirm('Descartar esta vaga? Ela some do painel (pode ser restaurada pela API).')) return;
+  await fetch(`/api/v1/jobs/${id}/discard`, { method: 'POST' });
+  allJobs = allJobs.filter(j => j.id !== id);
+  render();
+  loadStats();
+}
+
+async function track(id, button) {
+  const r = await fetch(`/api/v1/applications/from-job/${id}`, { method: 'POST' });
+  button.textContent = r.ok ? '✅' : '⚠️';
+  button.title = r.ok ? 'Registrada no Kanban (status: Vaga salva)' : 'Falha ao registrar';
+  loadStats();
 }
 
 async function toggleFav(id, isFav) {

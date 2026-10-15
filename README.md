@@ -213,9 +213,27 @@ Para adicionar novas buscas ou empresas, use a API admin (abaixo) — nenhum có
 |---|---|---|
 | GET | `/api/v1/jobs/recent?days=7` | **Vagas dos últimos 7 dias** (visão inicial) |
 | GET | `/api/v1/jobs` | Todas as vagas (paginado, mais recentes primeiro) |
-| GET | `/api/v1/jobs/search?q=java` | Busca textual |
-| GET | `/api/v1/jobs/{id}` | Detalhe |
+| | `?visibility=VISIBLE\|ARCHIVED\|DISCARDED\|ALL` | Filtro das duas listagens acima (padrão: só visíveis) |
+| GET | `/api/v1/jobs/search?q=java` | Busca textual (só vagas visíveis) |
+| GET | `/api/v1/jobs/{id}` | Detalhe (score, DevSecOps, trilha, faixa salarial, status/encerramento) |
+| GET | `/api/v1/jobs/{id}/evaluation` | **Por que esta vaga?** Critérios, evidências, skills atendidas/ausentes, riscos e incertezas |
+| GET | `/api/v1/jobs/{id}/matches` | Histórico de avaliações (muda com perfil, regras ou conteúdo da vaga) |
+| GET | `/api/v1/jobs/{id}/versions` | Versões anteriores do anúncio (quando a fonte o alterou) |
 | POST / DELETE | `/api/v1/jobs/{id}/favorite` | Favoritar / desfavoritar |
+| POST / DELETE | `/api/v1/jobs/{id}/discard` | Descartar / restaurar |
+| GET / PUT | `/api/v1/profile` | Perfil do candidato (alterações reavaliam todas as vagas) |
+| POST | `/api/v1/profile/skills` · `/skills/bulk` | Adicionar skill(s) (`EXPERIENCED`, `FAMILIAR`, `LEARNING`) |
+| PUT / DELETE | `/api/v1/profile/skills/{id}` | Editar / remover skill |
+| POST / PUT / DELETE | `/api/v1/profile/experiences[/{id}]` | Experiências profissionais |
+| POST | `/api/v1/profile/resumes` (multipart `file`) | Importa currículo PDF/DOCX/TXT e sugere skills (não altera o perfil) |
+| GET / DELETE | `/api/v1/profile/resumes/{id}` | Texto extraído / excluir currículo (LGPD) |
+| POST | `/api/v1/profile/reevaluate` | Reavalia todas as vagas agora |
+| GET | `/api/v1/applications` · `/board` · `/statuses` | Candidaturas, quadro Kanban por etapa, etapas disponíveis |
+| POST | `/api/v1/applications/from-job/{jobId}` | Registra candidatura de uma vaga coletada (idempotente) |
+| POST | `/api/v1/applications` | Registra candidatura manual (vaga não coletada) |
+| GET / PUT / DELETE | `/api/v1/applications/{id}` | Detalhe / editar (recrutador, próxima etapa, salário, feedback) / excluir |
+| POST | `/api/v1/applications/{id}/status` | Move no Kanban (`{"status":"APPLIED","note":"..."}`) |
+| POST / GET | `/api/v1/applications/{id}/notes` · `/events` | Notas / linha do tempo |
 | GET | `/api/v1/companies` | Empresas, paginado (inclui descobertas via agregadores) |
 | POST | `/api/v1/admin/companies` | Cadastrar empresa |
 | GET / POST | `/api/v1/admin/sources` | Listar / cadastrar fontes |
@@ -223,8 +241,21 @@ Para adicionar novas buscas ou empresas, use a API admin (abaixo) — nenhum có
 | GET | `/api/v1/admin/sources/{id}/runs` | Histórico de execuções |
 | GET | `/api/v1/admin/jobs/purge` | Prévia da limpeza por retenção (dry-run) |
 | POST | `/api/v1/admin/jobs/purge` | Executa a limpeza agora (vagas > 30 dias; score baixo é arquivado) |
-| GET | `/api/v1/stats` | Estatísticas |
+| GET | `/api/v1/stats` | Contadores do painel (visíveis, novas 24 h, score ≥ 80, candidaturas, entrevistas...) |
 | GET | `/actuator/health` | Health check |
+
+> A aplicação **nunca envia candidaturas**: o Kanban apenas registra o que você fez. Quando uma candidatura
+> tem próxima etapa agendada, um lembrete vai para o Telegram com menos de 24 h de antecedência.
+
+### Encerramento e histórico das vagas
+
+- **Greenhouse/Lever** devolvem o quadro completo da empresa: vaga ausente numa coleta bem-sucedida é
+  marcada como **encerrada** (um feed vazio é ignorado, por segurança).
+- **Buscas** (LinkedIn, Gupy, Workday, Vagas.com...) não trazem tudo: vaga não vista há
+  `job-hunter.closure.stale-after-days` (21) dias é marcada como **encerrada**.
+- Vaga encerrada que reaparece volta como `REPUBLISHED`.
+- Quando a **própria fonte** altera título, descrição ou local, a versão anterior é guardada
+  (`/versions`) e a vaga é reavaliada. Outra fonte com a mesma vaga não sobrescreve o conteúdo.
 
 ### Exemplo: adicionar uma nova busca na Gupy
 
@@ -268,23 +299,26 @@ job-hunter:
     negative-keywords: [...]         # Senior, Staff, Estágio...
 ```
 
-### Regras do score
+### Regras do score (v2, multicritério)
 
-| Critério | Pontos |
+Cada vaga recebe um score de 0 a 100 somando seis critérios (pesos em `job-hunter.matching.weights`):
+
+| Critério | Peso |
 |---|---:|
-| Senioridade júnior/trainee | +25 |
-| Cargo compatível | +20 |
-| Tecnologias (5 por match) | até +25 |
-| Remoto/híbrido ou localização | +10 |
-| **Banco/Fintech** | **+10** |
-| Empresa prioritária | +5 |
-| Publicada em até 48h | +5 |
-| Salário divulgado | +5 |
-| **Senior no título (inclui III/IV)** | **−80** |
-| **Staff/Principal** | **−100** |
-| **Estágio** | **−100** |
+| Compatibilidade técnica (skills do perfil × tecnologias da vaga, com nível de domínio) | 30 |
+| Alinhamento de carreira (trilha DevOps/SRE/Platform/AppSec/DevSecOps, sinais de CI/CD, IaC, cloud, segurança) | 25 |
+| Senioridade (júnior, trainee, early career; pleno só se os requisitos forem compatíveis) | 15 |
+| Remuneração e benefícios (faixa divulgada × pretensão do perfil) | 15 |
+| Empresa e crescimento | 10 |
+| Modelo de trabalho e localização | 5 |
 
-> Score mínimo para notificar: **60** (configurável).
+Vagas predominantemente **operacionais** (suporte N1/N2, chamados, plantão) têm o alinhamento de carreira
+reduzido pela metade. Depois entram as penalidades (sênior/staff, estágio, termos negativos, área não-tech,
+vaga exclusiva para grupo não elegível). Informação ausente vira **incerteza explícita** (valor neutro),
+nunca suposição. A explicação completa de cada vaga está em `GET /api/v1/jobs/{id}/evaluation`; o score
+DevSecOps (0–100) mede só o alinhamento à trilha desejada.
+
+> Score mínimo para notificar e para manter a vaga visível: **60** (configurável).
 
 ### 🧹 Retenção de vagas
 
