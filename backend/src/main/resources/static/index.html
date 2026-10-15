@@ -33,6 +33,8 @@
   .job.urgent { border-color: var(--red); box-shadow: 0 0 0 1px var(--red) inset; }
   .tag.urgent { background: #3d1d1d; color: var(--red); font-weight: 700; }
   .tag.closed { background: #2d2d2d; color: var(--muted); text-decoration: line-through; }
+  .why select { margin-top: 6px; width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+                border-radius: 6px; padding: 6px; font-size: 13px; }
   .job .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .job h3 { font-size: 15px; line-height: 1.35; }
   .job .company { color: var(--accent); font-size: 13px; font-weight: 600; }
@@ -66,6 +68,7 @@
 <header>
   <h1>🎯 Job<span>Hunter</span></h1>
   <div class="actions">
+    <a href="/api/v1/feedback/quality" target="_blank" title="Qualidade do ranking sobre as vagas que você rotulou">📊 Qualidade</a>
     <a href="/app/#/settings">⚙ Configurações</a>
     <a href="/h2-console" target="_blank">Banco</a>
     <a href="/api/v1/stats" target="_blank">Stats</a>
@@ -160,7 +163,48 @@ async function loadJobs() {
     totalPages = r.totalPages; page++;
   }
   allJobs = pages;
+  await loadLabels(allJobs.map(j => j.id));
   render();
+}
+
+/** Rótulos 👍/👎 do usuário (conjunto para medir a qualidade do ranking). */
+let labels = {};
+let reasons = [];
+async function loadLabels(ids) {
+  labels = {};
+  for (let i = 0; i < ids.length; i += 150) {
+    const chunk = ids.slice(i, i + 150);
+    if (!chunk.length) continue;
+    const r = await fetch(`/api/v1/feedback/labels?jobIds=${chunk.join(',')}`);
+    if (r.ok) Object.assign(labels, await r.json());
+  }
+  if (!reasons.length) {
+    const r = await fetch('/api/v1/feedback/reasons');
+    if (r.ok) reasons = (await r.json()).filter(x => x.value !== 'GOOD_MATCH');
+  }
+}
+
+async function rate(id, label, reason) {
+  const same = labels[id] === label && !reason;
+  const r = same
+    ? await fetch(`/api/v1/jobs/${id}/feedback`, { method: 'DELETE' })
+    : await fetch(`/api/v1/jobs/${id}/feedback`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label, reason: reason || (label === 'RELEVANT' ? 'GOOD_MATCH' : null) })
+      });
+  if (r.ok) {
+    if (same) delete labels[id]; else labels[id] = label;
+  }
+  render();
+}
+
+function askReason(id) {
+  const box = document.getElementById(`why-${id}`);
+  box.innerHTML = `<select onchange="if (this.value) rate('${id}', 'IRRELEVANT', this.value)">
+      <option value="">Por que não serve?</option>
+      ${reasons.map(r => `<option value="${r.value}">${esc(r.label)}</option>`).join('')}
+    </select>`;
+  box.querySelector('select').focus();
 }
 
 /** Filtros atuais lidos da tela. */
@@ -268,11 +312,14 @@ function render() {
       <div class="foot">
         <a class="apply" href="${j.applyUrl}" target="_blank" rel="noopener">Candidatar-se →</a>
         <span>
+          <button class="fav ${labels[j.id] === 'RELEVANT' ? 'on' : ''}" title="Boa vaga para mim" onclick="rate('${j.id}', 'RELEVANT')">👍</button>
+          <button class="fav ${labels[j.id] === 'IRRELEVANT' ? 'on' : ''}" title="Não serve (escolha o motivo)" onclick="${labels[j.id] === 'IRRELEVANT' ? `rate('${j.id}', 'IRRELEVANT')` : `askReason('${j.id}')`}">👎</button>
           <button class="fav" title="Registrar no Kanban de candidaturas" onclick="track('${j.id}', this)">📋</button>
           <button class="fav" title="Descartar vaga" onclick="discard('${j.id}')">🗑</button>
           <button class="fav ${j.favorite ? 'on' : ''}" onclick="toggleFav('${j.id}', ${j.favorite})">⭐</button>
         </span>
       </div>
+      <div class="why" id="why-${j.id}"></div>
     </div>`;
   }).join('');
 }

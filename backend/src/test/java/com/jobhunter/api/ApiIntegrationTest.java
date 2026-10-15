@@ -311,6 +311,49 @@ class ApiIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    // ── Feedback (conjunto rotulado) ──
+
+    @Test
+    void feedbackFormaConjuntoRotuladoEMedeQualidade() throws Exception {
+        Job boa = newJob("Engenheiro DevOps Júnior");
+        Job ruim = newJob("Analista de Suporte Júnior");
+        ruim.setMatchScore(30);
+        jobs.save(ruim);
+        boa.setMatchScore(85);
+        jobs.save(boa);
+
+        mvc.perform(put("/api/v1/jobs/" + boa.getId() + "/feedback").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"label\":\"RELEVANT\",\"reason\":\"GOOD_MATCH\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.label").value("RELEVANT"))
+                .andExpect(jsonPath("$.scoreAtLabel").value(85));
+        mvc.perform(put("/api/v1/jobs/" + ruim.getId() + "/feedback").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"label\":\"IRRELEVANT\",\"reason\":\"OPERATIONAL\",\"freeText\":\"só chamados\"}"))
+                .andExpect(status().isOk());
+        // Rotular de novo substitui (um rótulo por vaga)
+        mvc.perform(put("/api/v1/jobs/" + ruim.getId() + "/feedback").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"label\":\"IRRELEVANT\",\"reason\":\"CAREER\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reason").value("CAREER"));
+
+        JsonNode labels = body(mvc.perform(get("/api/v1/feedback/labels?jobIds=" + boa.getId() + "," + ruim.getId()))
+                .andExpect(status().isOk()));
+        assertThat(labels.path(boa.getId().toString()).asText()).isEqualTo("RELEVANT");
+
+        JsonNode quality = body(mvc.perform(get("/api/v1/feedback/quality")).andExpect(status().isOk()));
+        assertThat(quality.path("relevant").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(quality.path("rejectionsByReason").path("CAREER").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(quality.path("pairwiseAccuracy").isNumber()).isTrue();
+
+        mvc.perform(put("/api/v1/jobs/" + boa.getId() + "/feedback").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"label\":\"TALVEZ\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(delete("/api/v1/jobs/" + ruim.getId() + "/feedback")).andExpect(status().isNoContent());
+        mvc.perform(put("/api/v1/jobs/" + UUID.randomUUID() + "/feedback").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"label\":\"RELEVANT\"}"))
+                .andExpect(status().isNotFound());
+    }
+
     @Test
     @WithAnonymousUser
     void apiExigeAutenticacao() throws Exception {
