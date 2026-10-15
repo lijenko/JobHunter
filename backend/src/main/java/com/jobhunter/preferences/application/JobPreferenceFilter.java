@@ -89,7 +89,12 @@ public final class JobPreferenceFilter {
 
         locationRule(job, p, rejections);
 
-        Set<AffirmativeGroup> groups = AffirmativeActionFilter.detect(job.getTitle(), job.getDescription());
+        Set<AffirmativeGroup> groups = java.util.EnumSet.noneOf(AffirmativeGroup.class);
+        groups.addAll(AffirmativeActionFilter.detect(job.getTitle(), job.getDescription()));
+        com.jobhunter.ai.domain.JobInsight ai = job.insight();
+        if (ai != null) {
+            groups.addAll(ai.affirmativeTarget());
+        }
         if (!AffirmativeActionFilter.isEligible(groups, p.eligibleGroups())) {
             rejections.add(new Rejection(Rule.AFFIRMATIVE, "Vaga afirmativa para " + groups.stream()
                     .map(AffirmativeGroup::label).collect(Collectors.joining(" / "))));

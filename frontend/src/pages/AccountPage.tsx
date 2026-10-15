@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../api/client'
-import type { Me } from '../api/types'
+import type { AiStatus, Me } from '../api/types'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 
@@ -20,6 +20,7 @@ export function AccountPage({ me }: { me: Me }) {
         </p>
       </header>
       <PasswordCard hasPassword={me.hasPassword} email={me.email} />
+      {me.role === 'OWNER' && <AiUsageCard />}
       <Card
         title="Meus dados"
         description="Baixe tudo o que a conta guarda: perfil, currículos (texto), configurações, candidaturas, rótulos, vagas favoritas/descartadas e notificações."
@@ -33,6 +34,54 @@ export function AccountPage({ me }: { me: Me }) {
         </a>
       </Card>
       <DeleteCard me={me} />
+    </div>
+  )
+}
+
+function AiUsageCard() {
+  const [status, setStatus] = useState<AiStatus | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    api.aiStatus().then(setStatus).catch((e: Error) => setError(e.message))
+  }, [])
+
+  const u = status?.usage
+  return (
+    <Card
+      title="Inteligência artificial"
+      description={
+        status?.enabled
+          ? `Ligada (${status.model}). Lê cada vaga uma vez e corrige área, nível, tipo de trabalho e vagas afirmativas na nota.`
+          : 'Desligada. Para ligar: AI_ENABLED=true e AI_API_KEY=sk-... no .env, depois reinicie o app.'
+      }
+    >
+      {error && <p className="text-sm text-red-300">{error}</p>}
+      {status && (
+        <dl className="grid gap-2 sm:grid-cols-3">
+          <Stat label="Vagas lidas" value={status.analyzedJobs.toLocaleString('pt-BR')} />
+          <Stat label="Na fila" value={status.pendingJobs.toLocaleString('pt-BR')} />
+          {u && (
+            <>
+              <Stat
+                label="Tokens hoje"
+                value={`${u.tokensToday.toLocaleString('pt-BR')} / ${u.dailyTokenBudget.toLocaleString('pt-BR')}`}
+              />
+              <Stat label="Custo estimado hoje" value={`US$ ${u.estimatedCostTodayUsd.toFixed(4)}`} />
+              <Stat label="Leituras hoje" value={String(u.successesToday)} />
+              <Stat label="Falhas hoje" value={String(u.failuresToday)} warn={u.failuresToday > 0} />
+            </>
+          )}
+        </dl>
+      )}
+    </Card>
+  )
+}
+
+function Stat({ label, value, warn = false }: { label: string; value: string; warn?: boolean }) {
+  return (
+    <div className="rounded-lg bg-slate-950/40 px-3 py-2">
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd className={`text-sm ${warn ? 'text-amber-300' : 'text-slate-200'}`}>{value}</dd>
     </div>
   )
 }

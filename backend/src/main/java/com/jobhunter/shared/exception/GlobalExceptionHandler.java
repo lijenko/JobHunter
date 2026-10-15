@@ -62,6 +62,15 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.CONFLICT, "Conta já existe", ex.getMessage());
     }
 
+    @ExceptionHandler(com.jobhunter.ai.application.AiException.class)
+    public ProblemDetail handleAi(com.jobhunter.ai.application.AiException ex) {
+        return switch (ex.kind()) {
+            case UNAVAILABLE -> problem(HttpStatus.SERVICE_UNAVAILABLE, "IA desligada", ex.getMessage());
+            case BUDGET_EXCEEDED -> problem(HttpStatus.TOO_MANY_REQUESTS, "Orçamento de IA atingido", ex.getMessage());
+            case PROVIDER_ERROR, INVALID_OUTPUT -> problem(HttpStatus.BAD_GATEWAY, "Falha na IA", ex.getMessage());
+        };
+    }
+
     private static ProblemDetail problem(HttpStatus status, String title, String detail) {
         ProblemDetail problem = ProblemDetail.forStatus(status);
         problem.setTitle(title);

@@ -208,6 +208,9 @@ export interface JobDetail {
   description: string | null
   evaluation: Evaluation
   feedbackLabel: FeedbackLabel | null
+  /** Leitura da IA para o conteúdo atual da vaga (nula se ainda não lida). */
+  ai: JobInsight | null
+  aiEnabled: boolean
 }
 
 export interface FeedbackReason {
@@ -370,4 +373,74 @@ export interface ApplicationEvent {
   toStatus: ApplicationStatus | null
   description: string | null
   occurredAt: string
+}
+// ── IA (/api/v1/ai, leitura de vagas e currículos) ──
+
+export interface JobInsight {
+  techRole: boolean
+  roleArea: string
+  seniority: string
+  minYearsExperience: number | null
+  workType: 'ENGINEERING' | 'OPERATIONAL' | 'MIXED' | 'UNKNOWN'
+  programType: 'NONE' | 'TRAINEE' | 'INTERNSHIP' | 'APPRENTICE' | 'RESEARCH_GRANT'
+  affirmativeKind: 'NONE' | 'EXCLUSIVE' | 'PREFERENTIAL'
+  affirmativeGroups: string[]
+  requiredSkills: string[]
+  niceToHaveSkills: string[]
+  summary: string
+  evidence: string[]
+  model: string | null
+  promptVersion: string | null
+}
+
+export interface AiUsage {
+  enabled: boolean
+  model: string
+  dailyTokenBudget: number
+  tokensToday: number
+  inputTokensToday: number
+  outputTokensToday: number
+  estimatedCostTodayUsd: number
+  successesToday: number
+  failuresToday: number
+}
+
+export interface AiStatus {
+  enabled: boolean
+  model: string
+  analyzedJobs: number
+  pendingJobs: number
+  /** Só para o dono da instância. */
+  usage: AiUsage | null
+}
+
+export interface SkillSuggestion {
+  name: string
+  level: SkillProficiency
+  years: number | null
+  evidence: string
+  alreadyInProfile: boolean
+}
+
+export interface ExperienceSuggestion {
+  company: string
+  title: string
+  startDate: string | null
+  endDate: string | null
+  currentJob: boolean
+  description: string | null
+  evidence: string
+}
+
+export interface ResumeSuggestions {
+  resumeId: string
+  fileName: string
+  headline: string | null
+  targetRoles: string[]
+  languages: string | null
+  skills: SkillSuggestion[]
+  experiences: ExperienceSuggestion[]
+  discardedWithoutEvidence: number
+  model: string | null
+  cached: boolean
 }

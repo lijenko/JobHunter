@@ -103,6 +103,18 @@ public class Job {
     @Column(length = 20)
     private String contractType;
 
+    /** Leitura estruturada da IA (JSON de {@link com.jobhunter.ai.domain.JobInsight}); vale só para o conteúdo lido. */
+    @Column(length = 8000)
+    private String aiInsight;
+
+    @Column(length = 64)
+    private String aiContentHash;
+
+    private Instant aiAnalyzedAt;
+
+    @Column(nullable = false)
+    private int aiFailures;
+
     protected Job() {
     }
 
@@ -173,6 +185,29 @@ public class Job {
     public void setSalaryMin(Integer salaryMin) { this.salaryMin = salaryMin; }
     public void setSalaryMax(Integer salaryMax) { this.salaryMax = salaryMax; }
     public void setContractType(String contractType) { this.contractType = contractType; }
+
+    public String getAiInsight() { return aiInsight; }
+    public Instant getAiAnalyzedAt() { return aiAnalyzedAt; }
+    public int getAiFailures() { return aiFailures; }
+
+    /** Leitura da IA para o conteúdo ATUAL da vaga (nula se não houver ou se o anúncio mudou depois). */
+    public com.jobhunter.ai.domain.JobInsight insight() {
+        if (aiInsight == null || contentHash == null || !contentHash.equals(aiContentHash)) {
+            return null;
+        }
+        return com.jobhunter.ai.domain.JobInsight.parse(aiInsight);
+    }
+
+    public void applyAiInsight(String json) {
+        this.aiInsight = json;
+        this.aiContentHash = contentHash;
+        this.aiAnalyzedAt = Instant.now();
+        this.aiFailures = 0;
+    }
+
+    public void markAiFailure() {
+        this.aiFailures++;
+    }
 
     public boolean isOpen() {
         return status == JobStatus.OPEN || status == JobStatus.REPUBLISHED;

@@ -152,4 +152,26 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
     @Query("SELECT j FROM Job j WHERE j.lastSeenAt < :before AND j.status IN ("
             + "com.jobhunter.job.domain.JobStatus.OPEN, com.jobhunter.job.domain.JobStatus.REPUBLISHED)")
     List<Job> findOpenNotSeenSince(@Param("before") Instant before);
+
+    // ── Camada de IA ──
+
+    String AI_PENDING_FROM = """
+            FROM jobs j
+            LEFT JOIN (SELECT job_id, MAX(score) AS best FROM user_job_matches GROUP BY job_id) m ON m.job_id = j.id
+            WHERE j.status IN ('OPEN', 'REPUBLISHED')
+              AND (j.ai_content_hash IS NULL OR j.ai_content_hash <> j.content_hash)
+              AND j.ai_failures < 3
+              AND COALESCE(m.best, -1) >= :minScore
+            """;
+
+    /** Vagas abertas ainda sem leitura da IA para o conteúdo atual — as de maior nota (de algum usuário) primeiro. */
+    @Query(value = "SELECT j.id " + AI_PENDING_FROM + " ORDER BY COALESCE(m.best, -1) DESC, j.first_seen_at DESC LIMIT :limit",
+            nativeQuery = true)
+    List<UUID> findAiCandidates(@Param("minScore") int minScore, @Param("limit") int limit);
+
+    @Query(value = "SELECT COUNT(*) " + AI_PENDING_FROM, nativeQuery = true)
+    long countAiPending(@Param("minScore") int minScore);
+
+    @Query("SELECT COUNT(j) FROM Job j WHERE j.aiContentHash IS NOT NULL AND j.aiContentHash = j.contentHash")
+    long countAiAnalyzed();
 }

@@ -1,9 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../api/client'
-import type { Experience, ExperienceInput, Profile, ProfileUpdate, ResumeImport, SkillProficiency } from '../api/types'
+import type {
+  Experience,
+  ExperienceInput,
+  Profile,
+  ProfileUpdate,
+  ResumeImport,
+  ResumeSuggestions,
+  SkillProficiency,
+} from '../api/types'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 import { TagInput } from '../components/TagInput'
+import { toExperienceInput } from '../lib/ai'
 
 const PROFICIENCY: { value: SkillProficiency; label: string; hint: string }[] = [
   { value: 'EXPERIENCED', label: 'Experiência comprovada', hint: 'Usou profissionalmente' },
@@ -157,6 +166,26 @@ function ResumeSection({ profile, run }: { profile: Profile; run: Run }) {
   const [proficiency, setProficiency] = useState<SkillProficiency>('FAMILIAR')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [aiEnabled, setAiEnabled] = useState(false)
+  const [aiBusy, setAiBusy] = useState<string | null>(null)
+  const [aiError, setAiError] = useState<string | null>(null)
+  const [suggestions, setSuggestions] = useState<ResumeSuggestions | null>(null)
+
+  useEffect(() => {
+    api.aiStatus().then((s) => setAiEnabled(s.enabled)).catch(() => setAiEnabled(false))
+  }, [])
+
+  const readWithAi = async (resumeId: string) => {
+    setAiBusy(resumeId)
+    setAiError(null)
+    try {
+      setSuggestions(await api.resumeSuggestions(resumeId))
+    } catch (e) {
+      setAiError((e as Error).message)
+    } finally {
+      setAiBusy(null)
+    }
+  }
 
   const upload = async (file: File | undefined) => {
     if (!file) return
@@ -254,18 +283,207 @@ function ResumeSection({ profile, run }: { profile: Profile; run: Run }) {
               <span>
                 {r.fileName} · {new Date(r.uploadedAt).toLocaleDateString('pt-BR')}
               </span>
-              <button
-                type="button"
-                className="text-xs text-slate-500 hover:text-red-300"
-                onClick={() => run(() => api.deleteResume(r.id), 'Currículo removido.')}
-              >
-                Remover
-              </button>
+              <span className="flex items-center gap-3">
+                {aiEnabled && (
+                  <button
+                    type="button"
+                    disabled={aiBusy === r.id}
+                    className="text-xs text-sky-300 hover:text-sky-200 disabled:opacity-50"
+                    onClick={() => readWithAi(r.id)}
+                  >
+                    {aiBusy === r.id ? 'Lendo com IA…' : 'Ler com IA'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="text-xs text-slate-500 hover:text-red-300"
+                  onClick={() => run(() => api.deleteResume(r.id), 'Currículo removido.')}
+                >
+                  Remover
+                </button>
+              </span>
             </li>
           ))}
         </ul>
       )}
+      {aiError && <p className="mt-2 text-sm text-red-300">{aiError}</p>}
+      {suggestions && (
+        <AiSuggestionsPanel profile={profile} suggestions={suggestions} run={run} onClose={() => setSuggestions(null)} />
+      )}
     </Card>
+  )
+}
+
+/** Sugestões da IA a partir do currículo: cada item mostra o trecho de onde veio e só entra se você marcar. */
+function AiSuggestionsPanel({ profile, suggestions: s, run, onClose }: {
+  profile: Profile
+  suggestions: ResumeSuggestions
+  run: Run
+  onClose: () => void
+}) {
+  const existingExperience = (company: string, title: string) =>
+    profile.experiences.some(
+      (e) => e.company.trim().toLowerCase() === company.trim().toLowerCase() && e.title.trim().toLowerCase() === title.trim().toLowerCase(),
+    )
+  const [skills, setSkills] = useState(() =>
+    s.skills.map((k) => ({ ...k, picked: !k.alreadyInProfile, level: k.level as SkillProficiency })),
+  )
+  const [experiences, setExperiences] = useState(() =>
+    s.experiences.map((e) => ({ ...e, picked: !existingExperience(e.company, e.title) })),
+  )
+  const [useHeadline, setUseHeadline] = useState(!profile.headline && !!s.headline)
+  const [useLanguages, setUseLanguages] = useState(!profile.languages && !!s.languages)
+  const [useRoles, setUseRoles] = useState(s.targetRoles.length > 0 && profile.targetRoles.length === 0)
+
+  const count =
+    skills.filter((k) => k.picked).length +
+    experiences.filter((e) => e.picked).length +
+    (useHeadline ? 1 : 0) +
+    (useLanguages ? 1 : 0) +
+    (useRoles ? 1 : 0)
+
+  const apply = () =>
+    run(async () => {
+      for (const k of skills.filter((x) => x.picked)) {
+        await api.addSkill({ name: k.name, proficiency: k.level, yearsExperience: k.years, evidence: k.evidence })
+      }
+      for (const e of experiences.filter((x) => x.picked)) {
+        await api.saveExperience(null, toExperienceInput(e))
+      }
+      if (useHeadline || useLanguages || useRoles) {
+        await api.saveProfile({
+          ...toUpdate(profile),
+          headline: useHeadline ? s.headline : profile.headline,
+          languages: useLanguages ? s.languages : profile.languages,
+          targetRoles: useRoles ? [...new Set([...profile.targetRoles, ...s.targetRoles])] : profile.targetRoles,
+        })
+      }
+    }, `${count} item(ns) da leitura da IA adicionados ao perfil.`).then(onClose)
+
+  return (
+    <div className="mt-4 rounded-lg border border-sky-900 bg-sky-950/20 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="font-medium text-slate-100">Leitura da IA — {s.fileName}</p>
+          <p className="text-xs text-slate-400">
+            Só aparece o que tem trecho no currículo (mostrado entre aspas).
+            {s.discardedWithoutEvidence > 0 &&
+              ` ${s.discardedWithoutEvidence} sugestão(ões) sem evidência foram descartadas.`}
+            {s.cached && ' Leitura reaproveitada (sem custo).'}
+          </p>
+        </div>
+        <Button variant="ghost" onClick={onClose}>
+          Fechar
+        </Button>
+      </div>
+
+      {(s.headline || s.languages || s.targetRoles.length > 0) && (
+        <div className="mt-3 space-y-1 text-sm">
+          {s.headline && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={useHeadline} onChange={(e) => setUseHeadline(e.target.checked)} />
+              Título profissional: <span className="text-slate-100">{s.headline}</span>
+            </label>
+          )}
+          {s.languages && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={useLanguages} onChange={(e) => setUseLanguages(e.target.checked)} />
+              Idiomas: <span className="text-slate-100">{s.languages}</span>
+            </label>
+          )}
+          {s.targetRoles.length > 0 && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={useRoles} onChange={(e) => setUseRoles(e.target.checked)} />
+              Cargos desejados: <span className="text-slate-100">{s.targetRoles.join(', ')}</span>
+            </label>
+          )}
+        </div>
+      )}
+
+      {skills.length > 0 && (
+        <>
+          <p className="mt-4 text-sm font-medium text-slate-200">Competências ({skills.length})</p>
+          <ul className="mt-2 grid gap-2 md:grid-cols-2">
+            {skills.map((k, i) => (
+              <li key={k.name} className="rounded-md bg-slate-950/40 p-2 text-sm">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    disabled={k.alreadyInProfile}
+                    checked={k.picked}
+                    aria-label={`Adicionar ${k.name}`}
+                    onChange={(e) => setSkills((list) => list.map((x, j) => (j === i ? { ...x, picked: e.target.checked } : x)))}
+                  />
+                  <span className="flex-1 text-slate-100">
+                    {k.name}
+                    {k.alreadyInProfile && <span className="ml-1 text-xs text-slate-500">(já no perfil)</span>}
+                  </span>
+                  <select
+                    value={k.level}
+                    disabled={k.alreadyInProfile}
+                    aria-label={`Nível em ${k.name}`}
+                    onChange={(e) =>
+                      setSkills((list) => list.map((x, j) => (j === i ? { ...x, level: e.target.value as SkillProficiency } : x)))
+                    }
+                    className="rounded border border-slate-800 bg-slate-950 px-1 py-0.5 text-xs"
+                  >
+                    {PROFICIENCY.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <p className="mt-1 truncate text-xs text-slate-500" title={k.evidence}>
+                  “{k.evidence}”
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {experiences.length > 0 && (
+        <>
+          <p className="mt-4 text-sm font-medium text-slate-200">Experiências ({experiences.length})</p>
+          <ul className="mt-2 space-y-2">
+            {experiences.map((e, i) => (
+              <li key={`${e.company}-${e.title}`} className="rounded-md bg-slate-950/40 p-2 text-sm">
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={e.picked}
+                    onChange={(ev) => setExperiences((list) => list.map((x, j) => (j === i ? { ...x, picked: ev.target.checked } : x)))}
+                  />
+                  <span>
+                    <span className="text-slate-100">
+                      {e.title} · {e.company}
+                    </span>
+                    <span className="ml-2 text-xs text-slate-500">
+                      {e.startDate ?? '?'} – {e.currentJob ? 'atual' : (e.endDate ?? '?')}
+                    </span>
+                    {e.description && <span className="block text-xs text-slate-400">{e.description}</span>}
+                    <span className="block truncate text-xs text-slate-500" title={e.evidence}>
+                      “{e.evidence}”
+                    </span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <div className="mt-4 flex gap-2">
+        <Button disabled={count === 0} onClick={() => void apply()}>
+          Adicionar {count} ao perfil
+        </Button>
+        <Button variant="ghost" onClick={onClose}>
+          Cancelar
+        </Button>
+      </div>
+    </div>
   )
 }
 

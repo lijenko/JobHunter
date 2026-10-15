@@ -43,6 +43,11 @@ public final class AffirmativeActionFilter {
             "\\b(exclusiv\\w*|afirmativ\\w*|affirmative|destinad\\w*|reservad\\w*)\\b");
     private static final Pattern NOT_EXCLUSIVE = Pattern.compile(
             "\\b(tambem|also|inclusive|preferencial\\w*|preferably|preference)\\b");
+    /**
+     * No título, "Preferencialmente para mulheres/PcD" direciona a vaga ao grupo (o processo prioriza essas
+     * pessoas): conta como afirmativa. Só "também/inclusive" deixa claro que é aberta a todos.
+     */
+    private static final Pattern TITLE_OPEN_TO_ALL = Pattern.compile("\\b(tambem|also|inclusive)\\b");
     private static final Pattern NEGATION = Pattern.compile("\\b(nao|not|or not|ou nao)\\b");
     /** Referência à vaga em si (singular) — "vagas/oportunidades" no plural são declarações gerais. */
     private static final Pattern VACANCY_CONTEXT = Pattern.compile(
@@ -56,7 +61,7 @@ public final class AffirmativeActionFilter {
     public static Set<AffirmativeGroup> detect(String title, String description) {
         Set<AffirmativeGroup> groups = EnumSet.noneOf(AffirmativeGroup.class);
         String normalizedTitle = normalize(title);
-        if (!NOT_EXCLUSIVE.matcher(normalizedTitle).find()) {
+        if (!TITLE_OPEN_TO_ALL.matcher(normalizedTitle).find()) {
             groups.addAll(groupsIn(normalizedTitle));
         }
         String text = normalize(description);

@@ -309,8 +309,9 @@ class ApiIntegrationTest {
         assertThat(jobs.findById(job.getId())).isPresent();
         assertThat(body(mvc.perform(get("/api/v1/jobs/recent?size=500"))).path("content").findValuesAsText("id"))
                 .doesNotContain(job.getId().toString());
+        // Sem avaliação gravada (reprovada no pré-filtro), o motivo vem das regras do usuário na hora
         assertThat(body(mvc.perform(get("/api/v1/jobs/" + job.getId()))).path("hiddenReason").asText())
-                .isEqualTo("Fora das suas configurações");
+                .isEqualTo("Nível Júnior não selecionado");
 
         // Voltar às regras anteriores devolve a vaga (o motivo de nível some)
         mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(DEFAULT_SETTINGS))

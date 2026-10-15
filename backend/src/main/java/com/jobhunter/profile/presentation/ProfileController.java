@@ -36,14 +36,17 @@ public class ProfileController {
     private final ResumeImportService resumeService;
     private final com.jobhunter.personalization.application.PersonalizationService personalization;
     private final com.jobhunter.account.application.AccountService accounts;
+    private final com.jobhunter.ai.application.ResumeInsightReader resumeAi;
 
     public ProfileController(CandidateProfileService profileService, ResumeImportService resumeService,
                              com.jobhunter.personalization.application.PersonalizationService personalization,
-                             com.jobhunter.account.application.AccountService accounts) {
+                             com.jobhunter.account.application.AccountService accounts,
+                             com.jobhunter.ai.application.ResumeInsightReader resumeAi) {
         this.profileService = profileService;
         this.resumeService = resumeService;
         this.personalization = personalization;
         this.accounts = accounts;
+        this.resumeAi = resumeAi;
     }
 
     @GetMapping
@@ -120,6 +123,15 @@ public class ProfileController {
     public ResumeText getResume(@PathVariable UUID id) {
         Resume resume = resumeService.get(id);
         return new ResumeText(resume.getId(), resume.getFileName(), resume.getUploadedAt(), resume.getExtractedText());
+    }
+
+    /**
+     * Lê o currículo com a IA e devolve sugestões com evidência (competências, experiências, título, idiomas).
+     * Nada é gravado: o usuário escolhe o que entra no perfil.
+     */
+    @PostMapping("/resumes/{id}/ai-suggestions")
+    public com.jobhunter.ai.application.ResumeInsightReader.Suggestions resumeSuggestions(@PathVariable UUID id) {
+        return resumeAi.suggest(id);
     }
 
     @DeleteMapping("/resumes/{id}")

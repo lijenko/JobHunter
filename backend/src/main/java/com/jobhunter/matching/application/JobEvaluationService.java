@@ -61,9 +61,14 @@ public class JobEvaluationService {
         this.personalization = personalization;
     }
 
-    /** Atributos globais da vaga (não salva): salário, trilha e engenharia × operacional. */
+    /** Atributos globais da vaga (não salva): salário, nível, trilha e engenharia × operacional. */
     public void analyze(Job job, Company company) {
         applySalary(job);
+        com.jobhunter.ai.domain.JobInsight ai = job.insight();
+        if (ai != null) {
+            // Os filtros de cada usuário usam o nível da vaga: aplica o nível lido pela IA (ex.: "Specialist I" = pleno)
+            job.setSeniority(ai.effectiveSeniority(job.getSeniority()));
+        }
         MatchingService.MatchResult result = matchingService.score(job, company, neutralProfile);
         job.setCareerTrack(result.careerTrack());
         job.setOpportunityType(result.opportunityType());

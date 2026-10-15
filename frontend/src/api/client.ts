@@ -1,4 +1,5 @@
 import type {
+  AiStatus,
   Application,
   ApplicationEvent,
   ApplicationStatus,
@@ -16,6 +17,7 @@ import type {
   ProfileUpdate,
   RadarWindow,
   ResumeImport,
+  ResumeSuggestions,
   Settings,
   SettingsOptions,
   SettingsPreview,
@@ -219,6 +221,12 @@ export const api = {
     request<ApplicationEvent>(`/api/v1/applications/${id}/notes`, { method: 'POST', body: JSON.stringify({ text }) }),
   applicationEvents: (id: string) => request<ApplicationEvent[]>(`/api/v1/applications/${id}/events`),
   deleteApplication: (id: string) => request<void>(`/api/v1/applications/${id}`, { method: 'DELETE' }),
+
+  // IA
+  aiStatus: () => request<AiStatus>('/api/v1/ai/status'),
+  analyzeJobWithAi: (id: string) => request<JobDetail>(`/api/v1/jobs/${id}/ai-analyze`, { method: 'POST' }),
+  resumeSuggestions: (resumeId: string) =>
+    request<ResumeSuggestions>(`/api/v1/profile/resumes/${resumeId}/ai-suggestions`, { method: 'POST' }),
 
   // Conta (LGPD)
   acceptTerms: (version: string) =>

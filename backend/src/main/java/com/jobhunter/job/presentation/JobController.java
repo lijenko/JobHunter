@@ -59,14 +59,20 @@ public class JobController {
     private final UserJobStateRepository states;
     private final PersonalizationService personalization;
     private final com.jobhunter.feedback.application.FeedbackService feedback;
+    private final com.jobhunter.ai.application.JobAiService jobAi;
+    private final com.jobhunter.preferences.application.UserSettingsService settings;
 
     public JobController(JobRepository jobRepository, CompanyRepository companyRepository, AuditService audit,
                          MatchingService matchingService, JobMatchRepository historyRepository,
                          JobPostingVersionRepository versionRepository, ObjectMapper objectMapper,
                          AccountService accounts, UserJobMatchRepository matches, UserJobStateRepository states,
                          PersonalizationService personalization,
-                         com.jobhunter.feedback.application.FeedbackService feedback) {
+                         com.jobhunter.feedback.application.FeedbackService feedback,
+                         com.jobhunter.ai.application.JobAiService jobAi,
+                         com.jobhunter.preferences.application.UserSettingsService settings) {
         this.feedback = feedback;
+        this.jobAi = jobAi;
+        this.settings = settings;
         this.jobRepository = jobRepository;
         this.companyRepository = companyRepository;
         this.audit = audit;
@@ -171,15 +177,24 @@ public class JobController {
     }
 
     public record JobDetail(JobResponse job, String description, MatchingService.MatchResult evaluation,
-                            String feedbackLabel) {
+                            String feedbackLabel, com.jobhunter.ai.domain.JobInsight ai, boolean aiEnabled) {
     }
 
-    /** Tudo o que a tela de detalhe precisa: a vaga, a descrição original, a avaliação e o rótulo do usuário. */
+    /** Tudo o que a tela de detalhe precisa: a vaga, a descrição original, a avaliação, a leitura da IA e o rótulo. */
     @GetMapping("/{id}/detail")
     public JobDetail detail(@PathVariable UUID id) {
         Job job = findJob(id);
         var label = feedback.labelsFor(List.of(id)).get(id);
-        return new JobDetail(get(id), job.getDescription(), evaluation(id), label != null ? label.name() : null);
+        return new JobDetail(get(id), job.getDescription(), evaluation(id), label != null ? label.name() : null,
+                job.insight(), jobAi.status().enabled());
+    }
+
+    /** Lê a vaga com a IA agora (ou reaproveita a leitura já feita) e devolve o detalhe reavaliado. */
+    @PostMapping("/{id}/ai-analyze")
+    public JobDetail analyzeWithAi(@PathVariable UUID id) {
+        findJob(id);
+        jobAi.analyze(id);
+        return detail(id);
     }
 
     /** O usuário abriu a vaga (o radar pode esconder as já vistas). */
@@ -302,8 +317,17 @@ public class JobController {
         Map<UUID, UserJobState> userStates = jobIds.isEmpty() ? Map.of()
                 : states.findByUserIdAndJobIdIn(userId, jobIds).stream()
                 .collect(Collectors.toMap(UserJobState::getJobId, Function.identity()));
-        return page.map(job -> JobResponse.of(job, names.get(job.getCompanyId()),
-                userMatches.get(job.getId()), userStates.get(job.getId())));
+        // Vagas que o usuário não chegou a avaliar (reprovadas no pré-filtro): mostra o motivo real das regras dele
+        boolean anyUnmatched = page.getContent().stream().anyMatch(j -> !userMatches.containsKey(j.getId()));
+        var prefs = anyUnmatched ? settings.preferencesFor(userId) : null;
+        return page.map(job -> {
+            UserJobMatch match = userMatches.get(job.getId());
+            String reason = match == null && prefs != null
+                    ? com.jobhunter.preferences.application.JobPreferenceFilter
+                            .hardRules(job, names.get(job.getCompanyId()), prefs).reason()
+                    : null;
+            return JobResponse.of(job, names.get(job.getCompanyId()), match, userStates.get(job.getId()), reason);
+        });
     }
 
     private JsonNode parse(String json) {

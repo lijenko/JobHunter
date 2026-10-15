@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { Criterion, JobDetail } from '../api/types'
 import { Card } from '../components/Card'
 import { ApplyLink, FeedbackControl, ScoreBadge } from '../components/JobCard'
+import { insightFacts } from '../lib/ai'
 import { TIER_LABEL, jobDates, salaryLabel, scoreTier, seniorityLabel, workModeLabel } from '../lib/jobs'
 import { useFeedbackReasons } from '../lib/useJobs'
 
@@ -96,6 +97,8 @@ export function JobDetailPage() {
         </div>
       </header>
 
+      <AiCard detail={detail} onUpdated={setDetail} />
+
       <Card title="Por que esta vaga é recomendada?" description={ev.summary}>
         <div className="space-y-4">
           {ev.criteria.map((c) => (
@@ -131,6 +134,90 @@ export function JobDetailPage() {
         </div>
       </Card>
     </div>
+  )
+}
+
+function AiCard({ detail, onUpdated }: { detail: JobDetail; onUpdated: (d: JobDetail) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const ai = detail.ai
+
+  const read = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      onUpdated(await api.analyzeJobWithAi(detail.job.id))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!ai) {
+    return (
+      <Card
+        title="Leitura da IA"
+        description={
+          detail.aiEnabled
+            ? 'Esta vaga ainda não foi lida pela IA. A leitura automática começa pelas vagas de maior nota.'
+            : 'IA desligada. Para ligar, defina AI_ENABLED=true e AI_API_KEY no .env e reinicie.'
+        }
+        actions={
+          detail.aiEnabled && (
+            <button
+              type="button"
+              onClick={read}
+              disabled={busy}
+              className="rounded-lg px-3 py-1.5 text-sm ring-1 ring-sky-600 text-sky-200 hover:bg-sky-600/10 disabled:opacity-50"
+            >
+              {busy ? 'Lendo…' : 'Ler com IA agora'}
+            </button>
+          )
+        }
+      >
+        {error && <p className="text-sm text-red-300">{error}</p>}
+      </Card>
+    )
+  }
+
+  return (
+    <Card title="Leitura da IA" description={ai.summary || undefined}>
+      <dl className="grid gap-2 sm:grid-cols-2">
+        {insightFacts(ai).map((f) => (
+          <div key={f.label} className="rounded-lg bg-slate-950/40 px-3 py-2">
+            <dt className="text-xs text-slate-500">{f.label}</dt>
+            <dd className={`text-sm ${f.warn ? 'text-amber-300' : 'text-slate-200'}`}>{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {(ai.requiredSkills.length > 0 || ai.niceToHaveSkills.length > 0) && (
+        <div className="mt-3 space-y-2 text-sm">
+          {ai.requiredSkills.length > 0 && (
+            <p>
+              <span className="text-slate-400">Obrigatório: </span>
+              {ai.requiredSkills.join(', ')}
+            </p>
+          )}
+          {ai.niceToHaveSkills.length > 0 && (
+            <p>
+              <span className="text-slate-400">Diferenciais: </span>
+              {ai.niceToHaveSkills.join(', ')}
+            </p>
+          )}
+        </div>
+      )}
+      {ai.evidence.length > 0 && (
+        <ul className="mt-3 space-y-1 text-xs text-slate-500">
+          {ai.evidence.map((e) => (
+            <li key={e}>“{e}”</li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-3 text-xs text-slate-600">
+        {ai.model ?? 'IA'} · a leitura corrige área, nível e tipo de trabalho na nota; trechos acima foram conferidos no anúncio.
+      </p>
+    </Card>
   )
 }
 

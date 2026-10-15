@@ -88,8 +88,13 @@ class AffirmativeActionFilterTest {
                         + "com deficiência e mulheres.")).isFalse();
         assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("AI Developer - Junior",
                 "Todas as vagas da empresa são destinadas também para pessoas com deficiência.")).isFalse();
+        // Preferência declarada no título direciona a vaga ao grupo (feedback do usuário: 👎 "afirmativa")
         assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup(
-                "Engenharia de Software JR - (Preferencialmente para Pessoas com Deficiência)", null)).isFalse();
+                "Engenharia de Software JR - (Preferencialmente para Pessoas com Deficiência)", null)).isTrue();
+        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup(
+                "CAS | Engenharia de Software JR – Foco em Financiamentos PF (Preferencialmente para Mulheres)", null)).isTrue();
+        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup(
+                "Desenvolvedor Júnior (vaga também para PcD)", null)).isFalse();
         assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("Desenvolvedor Júnior",
                 "Esta vaga é exclusiva para pessoas com deficiência. Não é necessário inglês.")).isTrue();
         assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("Engenharia de Software Júnior",

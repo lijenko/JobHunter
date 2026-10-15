@@ -46,6 +46,12 @@ public record JobResponse(
 ) {
 
     public static JobResponse of(Job job, String companyName, UserJobMatch match, UserJobState state) {
+        return of(job, companyName, match, state, null);
+    }
+
+    /** @param unmatchedReason motivo das regras do usuário para uma vaga que ele não chegou a avaliar */
+    public static JobResponse of(Job job, String companyName, UserJobMatch match, UserJobState state,
+                                 String unmatchedReason) {
         boolean evaluated = match != null;
         return new JobResponse(
                 job.getId(),
@@ -71,7 +77,8 @@ public record JobResponse(
                 evaluated && match.isUrgent(),
                 !evaluated || !match.isVisible(),
                 state != null && state.isDiscarded(),
-                evaluated ? match.getHiddenReason() : "Fora das suas configurações",
+                evaluated ? match.getHiddenReason()
+                        : (unmatchedReason != null && !unmatchedReason.isBlank() ? unmatchedReason : "Fora das suas configurações"),
                 job.getFirstSeenAt(),
                 job.getLastSeenAt(),
                 job.getPublishedAt(),

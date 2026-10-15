@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
 @Service
 public class MatchingService {
 
-    public static final String SCORING_VERSION = "2.1";
+    public static final String SCORING_VERSION = "2.2";
 
     /** Sinais de tecnologia (texto normalizado, sem acentos). */
     private static final Pattern TECH_SIGNALS = Pattern.compile(
@@ -131,6 +131,37 @@ public class MatchingService {
             track = CareerTrack.NON_TECH;
         }
 
+        // Leitura da IA (se houver, para o conteúdo atual da vaga): corrige área, nível e engenharia × suporte
+        com.jobhunter.ai.domain.JobInsight ai = job.insight();
+        OpportunityType opportunityType = cls.opportunityType();
+        if (ai != null) {
+            List<String> aiNotes = new ArrayList<>();
+            CareerTrack aiTrack = ai.track();
+            boolean ruleTrackIsGeneric = !isStrongTechTrack(track) || cls.inferredFromDescription();
+            if (aiTrack == CareerTrack.NON_TECH && track != CareerTrack.NON_TECH) {
+                track = CareerTrack.NON_TECH;
+                aiNotes.add("fora de tecnologia");
+            } else if (aiTrack != CareerTrack.NON_TECH && aiTrack != track
+                    && (ruleTrackIsGeneric || "IT_SUPPORT".equals(ai.roleArea()))) {
+                track = aiTrack;
+                aiNotes.add("trilha " + aiTrack.label());
+            }
+            OpportunityType aiType = ai.opportunityType();
+            if (aiType != null && aiType != opportunityType) {
+                opportunityType = aiType;
+                aiNotes.add(aiType == OpportunityType.OPERATIONAL ? "trabalho operacional/suporte"
+                        : aiType == OpportunityType.ENGINEERING ? "trabalho de engenharia" : "trabalho misto");
+            }
+            Seniority aiSeniority = ai.effectiveSeniority(seniority);
+            if (aiSeniority != seniority) {
+                aiNotes.add("nível " + aiSeniority);
+                seniority = aiSeniority;
+            }
+            if (!aiNotes.isEmpty()) {
+                uncertainties.add("Classificação ajustada pela leitura da IA: " + String.join(", ", aiNotes));
+            }
+        }
+
         // 1. Compatibilidade técnica
         TechnicalEval tech = technical(combined, description, seniority, track, profile, uncertainties);
 
@@ -146,10 +177,11 @@ public class MatchingService {
                 uncertainties.add("Programa de trainee sem área de atuação informada");
             }
         }
-        boolean operational = cls.opportunityType() == OpportunityType.OPERATIONAL;
+        boolean operational = opportunityType == OpportunityType.OPERATIONAL;
         if (operational) {
             careerValue *= 0.5;
-            risks.add("Vaga predominantemente operacional (" + labels(cls.operationalSignals())
+            risks.add("Vaga predominantemente operacional (" + (cls.operationalSignals().isEmpty()
+                    ? "leitura da IA" : labels(cls.operationalSignals()))
                     + "): risco de desvio da trajetória de engenharia");
         }
         if (cls.inferredFromDescription() && track != CareerTrack.TECH_PROGRAM) {
@@ -165,8 +197,9 @@ public class MatchingService {
         } else if (track.alignment() >= 0.65 && !cls.devsecopsSignals().isEmpty()) {
             positives.add("Trilha " + track.label() + " com contato com " + labels(cls.devsecopsSignals()));
         }
-        if (cls.opportunityType() == OpportunityType.ENGINEERING) {
-            positives.add("Oportunidade de engenharia (" + labels(cls.engineeringSignals()) + ")");
+        if (opportunityType == OpportunityType.ENGINEERING) {
+            positives.add("Oportunidade de engenharia (" + (cls.engineeringSignals().isEmpty()
+                    ? "leitura da IA" : labels(cls.engineeringSignals())) + ")");
         }
 
         // 3. Senioridade
@@ -193,6 +226,10 @@ public class MatchingService {
             }
         }
         Integer yearsRequired = yearsRequired(description);
+        if (ai != null && ai.minYearsExperience() != null
+                && (yearsRequired == null || ai.minYearsExperience() > yearsRequired)) {
+            yearsRequired = ai.minYearsExperience();
+        }
         if (yearsRequired != null && yearsRequired >= 3 && seniorityValue > 0) {
             seniorityValue *= 0.6;
             risks.add("Exige " + yearsRequired + "+ anos de experiência");
@@ -296,10 +333,22 @@ public class MatchingService {
             total -= 100;
             penalties.add("-100 Vaga de estágio (não desejada)");
         }
+        if (ai != null && ai.programType() == com.jobhunter.ai.domain.JobInsight.ProgramType.RESEARCH_GRANT) {
+            total -= 40;
+            penalties.add("-40 Bolsa de pesquisa acadêmica (leitura da IA): exige vínculo de mestrado/doutorado");
+        }
+        if (ai != null && track == CareerTrack.NON_TECH && nonTechTerm == null) {
+            total -= 60;
+            penalties.add("-60 Fora de tecnologia (leitura da IA)");
+        }
         // Vaga afirmativa: o score continua medindo compatibilidade; quem decide se o usuário é elegível
         // (e se a vaga aparece) são as configurações dele, no filtro de preferências.
-        java.util.Set<com.jobhunter.matching.domain.AffirmativeGroup> affirmative =
-                AffirmativeActionFilter.detect(title, description);
+        java.util.Set<com.jobhunter.matching.domain.AffirmativeGroup> affirmative = java.util.EnumSet.noneOf(
+                com.jobhunter.matching.domain.AffirmativeGroup.class);
+        affirmative.addAll(AffirmativeActionFilter.detect(title, description));
+        if (ai != null) {
+            affirmative.addAll(ai.affirmativeTarget());
+        }
         if (!affirmative.isEmpty()) {
             risks.add("Vaga afirmativa/exclusiva para: " + affirmative.stream()
                     .map(com.jobhunter.matching.domain.AffirmativeGroup::label)
@@ -322,7 +371,7 @@ public class MatchingService {
         return new MatchResult(finalScore, reasons, classification, summary, criteria,
                 tech.matched, tech.missing, tech.transferable, tech.detected,
                 positives, risks, uncertainties, penalties,
-                track.name(), track.label(), cls.opportunityType().name(), devsecopsScore);
+                track.name(), track.label(), opportunityType.name(), devsecopsScore);
     }
 
     private static boolean isStrongTechTrack(CareerTrack track) {

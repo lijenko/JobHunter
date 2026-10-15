@@ -107,6 +107,7 @@ job-hunter:
     lookback-days: 180
   ai:
     # Camada de IA desacoplada (qualquer API compatível com OpenAI: OpenAI, Azure OpenAI, Ollama, LM Studio...).
+    # Desligada sem AI_ENABLED=true e AI_API_KEY: o sistema usa só as regras.
     enabled: ${AI_ENABLED:false}
     base-url: ${AI_BASE_URL:https://api.openai.com/v1}
     api-key: ${AI_API_KEY:}
@@ -114,12 +115,15 @@ job-hunter:
     timeout-seconds: 90
     max-input-chars: 12000
     max-output-tokens: 1500
-    # Controle de custo: limite diário de tokens (entrada + saída) somando todas as análises.
-    daily-token-budget: ${AI_DAILY_TOKEN_BUDGET:200000}
-    # Análise automática das melhores vagas novas (desligada por padrão).
-    auto-analyze: ${AI_AUTO_ANALYZE:false}
-    auto-analyze-min-score: 75
-    auto-analyze-max-per-run: 5
+    # Controle de custo: limite diário de tokens (entrada + saída, todas as chamadas). 1 milhão ≈ US$ 0,20 no gpt-4o-mini.
+    daily-token-budget: ${AI_DAILY_TOKEN_BUDGET:1000000}
+    # Leitura automática das vagas (uma vez por conteúdo), das de maior nota primeiro.
+    auto-analyze: ${AI_AUTO_ANALYZE:true}
+    auto-analyze-min-score: ${AI_AUTO_ANALYZE_MIN_SCORE:40}
+    auto-analyze-max-per-run: ${AI_AUTO_ANALYZE_MAX_PER_RUN:10}
+    # Preço por milhão de tokens (US$), só para a estimativa de custo exibida. Confira na página da OpenAI.
+    price-input-per-million: ${AI_PRICE_INPUT_PER_MILLION:0.15}
+    price-output-per-million: ${AI_PRICE_OUTPUT_PER_MILLION:0.60}
   retention:
     # Vagas são GLOBAIS: removidas só por idade (publicadas há mais de N dias; usa firstSeenAt quando a
     # fonte não informa a data). Score mínimo e demais regras são de cada usuário (tela Configurações)
