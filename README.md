@@ -60,6 +60,19 @@ A importação lê de uma **cópia** do H2 (guardada em `backend\data\backup\`),
 contagem de cada tabela e não faz nada se o PostgreSQL já tiver dados (use `-Overwrite` para substituir).
 Depois disso, basta `.\run.ps1`.
 
+### Docker (app + PostgreSQL)
+
+```powershell
+# no .env: DB_PASSWORD (vira a senha do Postgres), ADMIN_*, TELEGRAM_*, MAIL_*...
+docker compose up -d --build        # http://localhost:8080/app/#/login
+```
+
+A imagem (multi-stage: Node 22 → Maven/JDK 21 → JRE 21 Alpine, usuário sem privilégios, healthcheck em
+`/actuator/health`) serve o frontend e o backend. Para importar um H2 antigo uma vez: deixe o arquivo em
+`backend\data\jobhunter.mv.db` e rode com `MIGRATE_FROM_H2=/app/data/jobhunter.mv.db`.
+
+CI (GitHub Actions): testes do backend e do frontend, build, `npm audit`, build da imagem com varredura Trivy e
+varredura de segredos (gitleaks); Dependabot para Maven, npm, Actions e Docker.
 ### Telegram
 
 No `.env`: `TELEGRAM_BOT_TOKEN` (BotFather) e `TELEGRAM_CHAT_ID` (chat do dono). Cada usuário informa o próprio chat
@@ -142,7 +155,8 @@ radar e resumo diário (`RadarAndDigestTest`), exportação/exclusão de conta (
 - 🟡 Camada de IA (extração de requisitos, perfil assistido) — em construção
 - ✅ E-mail transacional por SMTP (redefinição de senha; resumo diário para quem não usa Telegram)
 - ✅ Termos de uso e política de privacidade (modelo: revisar com assessoria jurídica antes de abrir ao público), aceite por versão
-- ⏳ Cobrança · Docker/CI
+- ✅ Docker (imagem + compose com PostgreSQL) e CI no GitHub Actions
+- ⏳ Cobrança
 
 Roadmap detalhado: [`HeadHunter AI.md`](HeadHunter%20AI.md#25-roadmap).
 
