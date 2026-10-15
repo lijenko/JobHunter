@@ -88,6 +88,11 @@ public class AccountService {
         deletedEmails.remove(AppUser.normalizeEmail(email));
     }
 
+    /** Usuário (sem criar). */
+    public Optional<AppUser> findById(UUID id) {
+        return users.findById(id);
+    }
+
     public Optional<AppUser> findByEmail(String email) {
         return users.findByEmail(AppUser.normalizeEmail(email));
     }

@@ -177,7 +177,8 @@ class RadarAndDigestTest {
         assertThat(view.path("digestHour").asInt()).isEqualTo(hour);
         UUID diegoId = UUID.fromString(call(get("/api/v1/me"), diego, 200).path("id").asText());
         UUID elisaId = UUID.fromString(call(get("/api/v1/me"), elisa, 200).path("id").asText());
-        when(channels.hasChannel(any())).thenReturn(true);
+        // Sem Telegram, o resumo vai por e-mail
+        when(channels.digestChannel(any())).thenReturn(NotificationChannels.EMAIL);
 
         Job vista = job("Analista DevOps Júnior (já vista)", Instant.now());
         Job nova = job("SRE Júnior (nova no resumo)", Instant.now());
@@ -191,6 +192,7 @@ class RadarAndDigestTest {
         assertThat(diegoDigests.get(0).getMessage()).contains(nova.getTitle()).doesNotContain(vista.getTitle())
                 .contains("/app/#/radar");
         assertThat(diegoDigests.get(0).getJobId()).isNull();
+        assertThat(diegoDigests.get(0).getChannel()).isEqualTo(NotificationChannels.EMAIL);
         assertThat(notifications.findAll()).noneMatch(n -> elisaId.equals(n.getUserId()) && "DIGEST".equals(n.getKind()));
 
         // Mesmo dia: não repete

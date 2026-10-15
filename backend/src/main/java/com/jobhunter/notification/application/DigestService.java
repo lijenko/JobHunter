@@ -96,8 +96,8 @@ public class DigestService {
         if (s.getLastDigestAt() != null && !s.getLastDigestAt().atZone(ZONE).toLocalDate().isBefore(today)) {
             return false;
         }
-        if (!channels.hasChannel(userId)
-                || notifications.existsByDedupeKey(Notification.digestKey(userId, NotificationChannels.TELEGRAM, today))) {
+        String channel = channels.digestChannel(userId);
+        if (channel == null || notifications.existsByDedupeKey(Notification.digestKey(userId, channel, today))) {
             return false;
         }
         Instant dayAgo = now.minus(Duration.ofHours(24));
@@ -125,8 +125,7 @@ public class DigestService {
         Map<UUID, String> names = companies.findAllById(companyIds).stream()
                 .collect(Collectors.toMap(Company::getId, Company::getName, (a, b) -> a));
 
-        notifications.save(Notification.digest(userId, NotificationChannels.TELEGRAM, today,
-                message(top, scores, names, today)));
+        notifications.save(Notification.digest(userId, channel, today, message(top, scores, names, today)));
         return true;
     }
 

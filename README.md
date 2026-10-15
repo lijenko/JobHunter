@@ -19,10 +19,11 @@ API, modelo de dados, segurança, operação e roadmap). Plano de evolução: [`
 | **Score explicável (0–100)** | 6 critérios com pesos (técnica 30, carreira 25, senioridade 15, remuneração 15, empresa 10, local 5), evidências, competências atendidas/ausentes, riscos e incertezas — tela "Por que esta vaga?" |
 | **Score DevSecOps (0–100)** | Quanto a vaga aproxima de DevOps/SRE/Platform/Cloud/AppSec; vagas operacionais (suporte, help desk) valem metade |
 | **Configurações de vagas** | Nível, modalidade, cidades (com Grande SP), remoto Brasil/exterior, vagas afirmativas (com consentimento — LGPD), áreas, operacionais, score mínimo, termos e empresas excluídos — com prévia ao vivo |
-| **Telegram** | Alertas por usuário sem repetição (nem entre fontes); **🚨 URGÊNCIA** para vagas de entrada em empresas-alvo; **resumo diário** no horário escolhido |
+| **Telegram** | Alertas por usuário sem repetição (nem entre fontes); **🚨 URGÊNCIA** para vagas de entrada em empresas-alvo; **resumo diário** no horário escolhido (Telegram ou e-mail) |
 | **Feedback e qualidade** | 👍/👎 com motivo em cada vaga e métricas do ranking (Precision@5/10/20, rejeições por motivo) |
 | **Perfil e currículo** | Tela de perfil: currículo PDF/DOCX/TXT com tecnologias detectadas (só entram as que você confirmar), skills com nível, experiências |
-| **Kanban de candidaturas** | Etapas, notas, linha do tempo e lembretes. Nunca se candidata por você |
+| **Kanban de candidaturas** | Tela com arrastar e soltar, próximo passo com lembrete, notas, histórico. Nunca se candidata por você |
+| **LGPD** | Consentimento para dado sensível, exportar todos os dados da conta e excluir a conta (tela Minha conta) |
 
 ---
 
@@ -40,8 +41,8 @@ Copy-Item .env.example .env   # preencha ADMIN_USERNAME, ADMIN_PASSWORD, TELEGRA
 | Endereço | O quê |
 |---|---|
 | `http://localhost:8080/app/#/login` | Login / cadastro (o dono entra com `ADMIN_USERNAME` / `ADMIN_PASSWORD`) |
-| `http://localhost:8080/app/#/radar` | Meu radar, vagas, detalhe, perfil e configurações (React) |
-| `http://localhost:8080/` | Painel clássico (Kanban, métricas de qualidade, administração) |
+| `http://localhost:8080/app/#/radar` | Meu radar, vagas, detalhe, candidaturas, perfil, configurações e minha conta (React) |
+| `http://localhost:8080/` | Painel clássico (métricas de qualidade, administração) |
 | `http://localhost:8080/api/v1/...` | API REST (sessão + token CSRF, ou HTTP Basic) |
 
 > Sem `ADMIN_PASSWORD`, uma senha aleatória é gerada a cada execução e aparece no log. Nunca versione o `.env`.
@@ -67,8 +68,9 @@ alerta; o resumo diário traz as 5 melhores vagas novas que ele ainda não abriu
 
 ### Outras variáveis
 
-`APP_BASE_URL`, `AUTH_REGISTRATION_ENABLED`, `AUTH_INVITE_CODE` (cadastro só com convite), `AUTH_LOG_RESET_LINKS`
-(link de redefinição de senha no log — ainda não há e-mail), `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
+`APP_BASE_URL`, `AUTH_REGISTRATION_ENABLED`, `AUTH_INVITE_CODE` (cadastro só com convite), `MAIL_HOST`/`MAIL_PORT`/`
+MAIL_USERNAME`/`MAIL_PASSWORD`/`MAIL_FROM` (e-mail transacional: redefinição de senha e resumo diário de quem não usa Telegram),
+`AUTH_LOG_RESET_LINKS` (sem e-mail: link de redefinição no log, só em desenvolvimento), `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
 (login com Google). Veja [`.env.example`](.env.example).
 
 ---
@@ -104,7 +106,7 @@ Detalhes de cada módulo, regras e rotinas: [`HeadHunter AI.md`](HeadHunter%20AI
 
 | Recurso | Rotas |
 |---|---|
-| Autenticação | `POST /login` (form `username`/`password`), `POST /logout`, `GET /api/v1/auth/providers`, `/auth/csrf`, `POST /auth/register`, `/auth/password/forgot`, `/auth/password/reset`, `GET /api/v1/me`, `POST /me/password` |
+| Autenticação | `POST /login` (form `username`/`password`), `POST /logout`, `GET /api/v1/auth/providers`, `/auth/csrf`, `POST /auth/register`, `/auth/password/forgot`, `/auth/password/reset`, `GET /api/v1/me`, `POST /me/password`, `GET /me/export`, `DELETE /me` |
 | Radar e vagas | `GET /api/v1/jobs/radar?window=COLLECTED_TODAY\|PUBLISHED_TODAY\|WEEK&unseenOnly=`, `GET /jobs`, `/jobs/recent?days=7`, `/jobs/search?q=`, `/jobs/{id}`, `/jobs/{id}/detail`, `/evaluation`, `/matches`, `/versions`; `POST/DELETE /jobs/{id}/favorite`, `/discard`; `POST /jobs/{id}/seen`, `/apply-click`; filtro `visibility=VISIBLE\|ARCHIVED\|DISCARDED\|ALL` |
 | Feedback | `PUT/DELETE /api/v1/jobs/{id}/feedback`, `GET /api/v1/feedback`, `/feedback/labels?jobIds=`, `/feedback/reasons`, `/feedback/quality` |
 | Configurações | `GET/PUT /api/v1/settings` (regras, consentimento, Telegram, notificações, resumo diário), `POST /settings/preview`, `GET /settings/options` |
@@ -119,12 +121,12 @@ Referência completa com campos, validações e exemplos: [`HeadHunter AI.md`](H
 ## 🧪 Testes
 
 ```powershell
-cd backend;  ..\.tools\apache-maven-3.9.9\bin\mvn.cmd test    # 150 testes (JUnit, MockMvc, H2 em memória, sem rede)
-cd frontend; npm.cmd run typecheck; npm.cmd test              # tipos + 15 testes Vitest
+cd backend;  ..\.tools\apache-maven-3.9.9\bin\mvn.cmd test    # 153 testes (JUnit, MockMvc, H2 em memória, sem rede)
+cd frontend; npm.cmd run typecheck; npm.cmd test              # tipos + 19 testes Vitest
 ```
 
 Inclui isolamento entre contas (`MultiUserIsolationTest`), login/CSRF/limite de tentativas (`AuthIntegrationTest`),
-radar e resumo diário (`RadarAndDigestTest`) e a importação H2 → PostgreSQL (`H2DataImporterTest`).
+radar e resumo diário (`RadarAndDigestTest`), exportação/exclusão de conta (`AccountDataTest`) e a importação H2 → PostgreSQL (`H2DataImporterTest`).
 
 ---
 
@@ -136,8 +138,10 @@ radar e resumo diário (`RadarAndDigestTest`) e a importação H2 → PostgreSQL
 - ✅ PostgreSQL com importação do H2
 - ✅ App React: radar, vagas, detalhe "Por que esta vaga?", perfil/currículo, configurações; resumo diário
 - ✅ Feedback 👍/👎 e métricas de qualidade do ranking
+- ✅ Kanban no React; exportar e excluir conta (LGPD)
 - 🟡 Camada de IA (extração de requisitos, perfil assistido) — em construção
-- ⏳ E-mail transacional (redefinição de senha, resumo) · Kanban no React · termos/privacidade, exportar/excluir conta · cobrança · Docker/CI
+- ✅ E-mail transacional por SMTP (redefinição de senha; resumo diário para quem não usa Telegram)
+- ⏳ Termos de uso e política de privacidade · cobrança · Docker/CI
 
 Roadmap detalhado: [`HeadHunter AI.md`](HeadHunter%20AI.md#25-roadmap).
 

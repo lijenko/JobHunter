@@ -311,7 +311,7 @@ export function SettingsPage() {
         <div className="mt-4 border-t border-slate-800 pt-4">
           <Toggle
             label="Resumo diário"
-            description="Uma mensagem por dia com as 5 melhores vagas novas que você ainda não abriu."
+            description="Uma mensagem por dia com as 5 melhores vagas novas que você ainda não abriu — no Telegram ou, sem Telegram, por e-mail (quando o servidor tem e-mail configurado)."
             checked={form.digestEnabled}
             onChange={(v) => update({ digestEnabled: v })}
           />

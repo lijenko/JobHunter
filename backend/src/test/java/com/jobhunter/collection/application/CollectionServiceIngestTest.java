@@ -53,7 +53,9 @@ import static org.assertj.core.api.Assertions.assertThat;
         com.jobhunter.notification.application.JobAlertService.class,
         com.jobhunter.notification.application.NotificationChannels.class,
         com.jobhunter.notification.infrastructure.telegram.TelegramClient.class,
+        com.jobhunter.shared.mail.MailService.class,
         CollectionServiceIngestTest.TestBeans.class})
+@org.springframework.boot.context.properties.EnableConfigurationProperties(com.jobhunter.shared.mail.MailProperties.class)
 class CollectionServiceIngestTest {
 
     private static final String JAVA_DESCRIPTION = "Vaga para pessoa desenvolvedora júnior. Atuará no desenvolvimento "

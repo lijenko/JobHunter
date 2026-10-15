@@ -1,8 +1,11 @@
 package com.jobhunter.notification.application;
 
+import com.jobhunter.account.application.AccountService;
+import com.jobhunter.account.domain.AppUser;
 import com.jobhunter.notification.domain.Notification;
 import com.jobhunter.notification.infrastructure.NotificationRepository;
 import com.jobhunter.notification.infrastructure.telegram.TelegramClient;
+import com.jobhunter.shared.mail.MailService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -13,7 +16,8 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Worker de notificações: processa a fila (outbox) e envia com retry/backoff.
+ * Worker de notificações: processa a fila (outbox) e envia com retry/backoff, pelo canal de cada notificação
+ * (Telegram por padrão; e-mail para o resumo diário de quem não usa Telegram).
  */
 @Service
 public class NotificationWorker {
@@ -23,12 +27,16 @@ public class NotificationWorker {
     private final NotificationRepository notificationRepository;
     private final TelegramClient telegramClient;
     private final NotificationChannels channels;
+    private final MailService mail;
+    private final AccountService accounts;
 
     public NotificationWorker(NotificationRepository notificationRepository, TelegramClient telegramClient,
-                              NotificationChannels channels) {
+                              NotificationChannels channels, MailService mail, AccountService accounts) {
         this.notificationRepository = notificationRepository;
         this.telegramClient = telegramClient;
         this.channels = channels;
+        this.mail = mail;
+        this.accounts = accounts;
     }
 
     // Espera o fim do startup (seeds, reavaliação) antes do primeiro envio
@@ -39,8 +47,7 @@ public class NotificationWorker {
         List<Notification> due = notificationRepository.findDueNotifications(Instant.now());
         for (Notification notification : due) {
             try {
-                // Cada usuário recebe no próprio chat (notificações antigas, sem usuário, vão para o dono)
-                telegramClient.sendMessage(channels.telegramChatFor(notification.getUserId()), notification.getMessage());
+                deliver(notification);
                 notification.markDelivered();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -52,5 +59,20 @@ public class NotificationWorker {
             notificationRepository.save(notification);
         }
     }
-}
 
+    void deliver(Notification notification) throws Exception {
+        if (NotificationChannels.EMAIL.equals(notification.getChannel())) {
+            AppUser user = accounts.findById(notification.getUserId())
+                    .orElseThrow(() -> new IllegalStateException("Destinatário não existe mais"));
+            mail.send(user.getEmail(), subject(notification), notification.getMessage());
+            return;
+        }
+        // Cada usuário recebe no próprio chat (notificações antigas, sem usuário, vão para o dono)
+        telegramClient.sendMessage(channels.telegramChatFor(notification.getUserId()), notification.getMessage());
+    }
+
+    private static String subject(Notification notification) {
+        return "DIGEST".equals(notification.getKind()) ? "Seu radar de vagas de hoje — HeadHunter AI"
+                : "Nova vaga — HeadHunter AI";
+    }
+}
