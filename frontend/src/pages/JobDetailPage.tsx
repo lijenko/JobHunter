@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { Criterion, JobDetail } from '../api/types'
+import type { Criterion, JobDetail, SalaryEstimate } from '../api/types'
 import { Card } from '../components/Card'
 import { ApplyLink, FeedbackControl, ScoreBadge } from '../components/JobCard'
 import { insightFacts } from '../lib/ai'
@@ -99,6 +99,8 @@ export function JobDetailPage() {
 
       <AiCard detail={detail} onUpdated={setDetail} />
 
+      <SalaryCard salary={detail.salary} disclosedText={salaryLabel(job)} />
+
       <Card title="Por que esta vaga é recomendada?" description={ev.summary}>
         <div className="space-y-4">
           {ev.criteria.map((c) => (
@@ -134,6 +136,86 @@ export function JobDetailPage() {
         </div>
       </Card>
     </div>
+  )
+}
+
+const BRL = (v: number | null) => (v == null ? '?' : `R$ ${v.toLocaleString('pt-BR')}`)
+const CONFIDENCE = { ALTA: 'Alta', MODERADA: 'Moderada', BAIXA: 'Baixa' } as const
+
+/** Remuneração: salário divulgado ou estimativa por vagas comparáveis, com as fontes. Nunca inventa valor. */
+function SalaryCard({ salary: s, disclosedText }: { salary: SalaryEstimate; disclosedText: string | null }) {
+  if (s.status === 'DISCLOSED') {
+    return (
+      <Card title="Remuneração">
+        <p className="text-sm text-slate-200">Salário divulgado: {disclosedText ?? `${BRL(s.marketMin)}–${BRL(s.marketMax)}`}</p>
+      </Card>
+    )
+  }
+  if (s.status === 'UNAVAILABLE') {
+    return (
+      <Card title="Remuneração" description="Salário não divulgado.">
+        <p className="text-sm text-slate-400">Estimativa indisponível: {s.unavailableReason}.</p>
+      </Card>
+    )
+  }
+  return (
+    <Card
+      title="Remuneração"
+      description={`Salário não divulgado. Estimativa por ${s.sampleSize} vagas comparáveis com salário divulgado (${s.basis}).`}
+    >
+      <dl className="grid gap-2 sm:grid-cols-4">
+        <div className="rounded-lg bg-slate-950/40 px-3 py-2">
+          <dt className="text-xs text-slate-500">Faixa de mercado</dt>
+          <dd className="text-sm text-slate-200">
+            {BRL(s.marketMin)}–{BRL(s.marketMax)}
+          </dd>
+        </div>
+        <div className="rounded-lg bg-slate-950/40 px-3 py-2">
+          <dt className="text-xs text-slate-500">Mais provável</dt>
+          <dd className="text-sm text-slate-200">
+            {BRL(s.likelyMin)}–{BRL(s.likelyMax)}
+          </dd>
+        </div>
+        <div className="rounded-lg bg-slate-950/40 px-3 py-2">
+          <dt className="text-xs text-slate-500">Pretensão sugerida</dt>
+          <dd className="text-sm text-emerald-300">{BRL(s.suggestedAsk)}</dd>
+        </div>
+        <div className="rounded-lg bg-slate-950/40 px-3 py-2">
+          <dt className="text-xs text-slate-500">Confiança</dt>
+          <dd className={`text-sm ${s.confidence === 'BAIXA' ? 'text-amber-300' : 'text-slate-200'}`}>
+            {s.confidence ? CONFIDENCE[s.confidence] : '—'}
+          </dd>
+        </div>
+      </dl>
+      {s.notes.length > 0 && (
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-slate-400">
+          {s.notes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      )}
+      {s.sources.length > 0 && (
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer text-slate-400 hover:text-white">Vagas usadas como fonte ({s.sources.length})</summary>
+          <ul className="mt-2 space-y-1 text-xs text-slate-400">
+            {s.sources.map((src) => (
+              <li key={`${src.title}-${src.url}`}>
+                {src.url ? (
+                  <a className="text-sky-300 hover:underline" href={src.url} target="_blank" rel="noopener noreferrer">
+                    {src.title}
+                  </a>
+                ) : (
+                  src.title
+                )}{' '}
+                · {src.company ?? '—'} · {src.amountMin === src.amountMax ? BRL(src.amountMin) : `${BRL(src.amountMin)}–${BRL(src.amountMax)}`}
+                {src.contractType && ` · ${src.contractType}`}
+                {src.observedAt && ` · ${new Date(src.observedAt).toLocaleDateString('pt-BR')}`}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </Card>
   )
 }
 

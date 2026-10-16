@@ -52,6 +52,7 @@ public class CollectionService {
     private final PersonalizationService personalization;
     private final JobAlertService alerts;
     private final com.jobhunter.ai.application.AiAlertGate aiAlertGate;
+    private final com.jobhunter.salary.application.SalaryEstimator salaryEstimator;
 
     public CollectionService(CollectorFactory collectorFactory,
                              JobSourceRepository sourceRepository,
@@ -65,8 +66,10 @@ public class CollectionService {
                              JobPostingVersionRepository versionRepository,
                              PersonalizationService personalization,
                              JobAlertService alerts,
-                             com.jobhunter.ai.application.AiAlertGate aiAlertGate) {
+                             com.jobhunter.ai.application.AiAlertGate aiAlertGate,
+                             com.jobhunter.salary.application.SalaryEstimator salaryEstimator) {
         this.aiAlertGate = aiAlertGate;
+        this.salaryEstimator = salaryEstimator;
         this.collectorFactory = collectorFactory;
         this.sourceRepository = sourceRepository;
         this.companyRepository = companyRepository;
@@ -261,6 +264,7 @@ public class CollectionService {
                 evaluationService.analyze(job, company);
             }
             jobRepository.save(job);
+            salaryEstimator.sync(job, company != null ? company.getName() : null);
             List<PersonalizationService.Outcome> outcomes = reevaluate
                     ? personalization.evaluateForAllUsers(job, company)
                     // Urgente já conhecida mas ainda não notificada a algum usuário (ex.: antes da busca prioritária)
@@ -290,6 +294,7 @@ public class CollectionService {
             return new boolean[]{false, false};
         }
         jobRepository.save(job);
+        salaryEstimator.sync(job, company != null ? company.getName() : null);
         List<PersonalizationService.Outcome> outcomes = personalization.evaluateForAllUsers(job, company);
         // Com IA ligada, o alerta espera a leitura da vaga (nota corrigida); sem leitura no prazo, sai pelas regras
         if (!aiAlertGate.shouldDefer(job)) {

@@ -75,6 +75,9 @@ class RadarAndDigestTest {
     @Autowired DigestService digest;
     @Autowired NotificationRepository notifications;
     @Autowired com.jobhunter.feedback.application.FeedbackRecompute recompute;
+    @Autowired com.jobhunter.salary.application.SalaryEstimator salaries;
+    @Autowired com.jobhunter.notification.application.NotificationTemplates templates;
+    @Autowired org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler scheduler;
     MockMvc mvc;
 
     @BeforeEach
@@ -164,6 +167,45 @@ class RadarAndDigestTest {
                 .content("{\"label\":\"RELEVANT\"}"), carla, 200);
         assertThat(call(get("/api/v1/jobs/" + vaga.getId() + "/detail"), carla, 200).path("feedbackLabel").asText())
                 .isEqualTo("RELEVANT");
+    }
+
+    @Test
+    void tarefasAgendadasRodamEmParalelo() {
+        // Com 1 thread (padrão do Spring), a coleta travava a leitura da IA, os alertas e o resumo diário
+        assertThat(scheduler.getPoolSize()).isGreaterThanOrEqualTo(4);
+    }
+
+    @Test
+    void estimativaSalarialNoDetalheNaListaENoAlerta() throws Exception {
+        RequestPostProcessor ivo = user("ivo-radar@test");
+        call(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(settings(false, 8)), ivo, 200);
+        Company company = companies.findBySlug("nubank").orElseThrow();
+        for (int v : new int[] {3600, 4000, 4400}) {
+            Job paid = job("Desenvolvedor Java Júnior R$ " + v, Instant.now());
+            paid.setSalaryInfo("R$ " + v);
+            paid.setSalaryMin(v);
+            paid.setSalaryMax(v);
+            jobs.save(paid);
+            salaries.sync(paid, company.getName());
+        }
+        Job semSalario = job("Desenvolvedor Java Júnior (sem salário)", Instant.now());
+        assertThat(semSalario.getSalaryMin()).isNull();
+
+        JsonNode detail = call(get("/api/v1/jobs/" + semSalario.getId() + "/detail"), ivo, 200);
+        assertThat(detail.path("salary").path("status").asText()).isEqualTo("ESTIMATED");
+        assertThat(detail.path("salary").path("sampleSize").asInt()).isGreaterThanOrEqualTo(3);
+        assertThat(detail.path("salary").path("sources")).isNotEmpty();
+        assertThat(call(get("/api/v1/jobs/" + semSalario.getId()), ivo, 200).path("salaryEstimate").asText())
+                .startsWith("R$ ");
+
+        String message = templates.newJobMessage(semSalario, company, 80, List.of());
+        assertThat(message).contains("Salário não divulgado · Estimativa R$");
+
+        // Vaga que divulga salário não recebe estimativa
+        Job paga = jobs.findAll().stream().filter(j -> j.getSalaryMin() != null).findFirst().orElseThrow();
+        assertThat(call(get("/api/v1/jobs/" + paga.getId() + "/detail"), ivo, 200).path("salary").path("status").asText())
+                .isEqualTo("DISCLOSED");
+        assertThat(templates.newJobMessage(paga, company, 80, List.of())).doesNotContain("Estimativa");
     }
 
     @Test

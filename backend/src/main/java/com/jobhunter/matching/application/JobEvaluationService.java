@@ -45,12 +45,15 @@ public class JobEvaluationService {
     private final MatchProfile neutralProfile;
     private final JobNormalizer normalizer;
     private final PersonalizationService personalization;
+    private final com.jobhunter.salary.application.SalaryEstimator salaryEstimator;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean pending = new AtomicBoolean(false);
 
     public JobEvaluationService(JobRepository jobRepository, CompanyRepository companyRepository,
                                 MatchingService matchingService, MatchProfileProperties defaults,
-                                JobNormalizer normalizer, PersonalizationService personalization) {
+                                JobNormalizer normalizer, PersonalizationService personalization,
+                                com.jobhunter.salary.application.SalaryEstimator salaryEstimator) {
+        this.salaryEstimator = salaryEstimator;
         this.jobRepository = jobRepository;
         this.companyRepository = companyRepository;
         this.matchingService = matchingService;
@@ -131,6 +134,10 @@ public class JobEvaluationService {
                     || !Objects.equals(salaryBefore, job.getSalaryMin())) {
                 jobRepository.save(job);
                 changed++;
+            }
+            if (job.getSalaryMin() != null || salaryBefore != null) {
+                Company company = companies.get(job.getCompanyId());
+                salaryEstimator.sync(job, company != null ? company.getName() : null);
             }
         }
         log.info("Reavaliação global ({}): {} vaga(s) com atributos atualizados.", reason, changed);

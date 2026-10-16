@@ -12,6 +12,17 @@ import java.util.List;
 @Component
 public class NotificationTemplates {
 
+    private final com.jobhunter.salary.application.SalaryEstimator salaries;
+
+    public NotificationTemplates(com.jobhunter.salary.application.SalaryEstimator salaries) {
+        this.salaries = salaries;
+    }
+
+    /** Linha de salário para vaga que não divulga valor: estimativa por vagas comparáveis ou o motivo de não haver. */
+    public static String salaryLine(com.jobhunter.salary.application.SalaryEstimation.Estimate estimate) {
+        return "Salário não divulgado · " + estimate.shortLabel();
+    }
+
     /** @param score score DO USUÁRIO destinatário para esta vaga */
     public String newJobMessage(Job job, Company company, int score, List<String> matchReasons) {
         return buildMessage("🚀 Nova vaga encontrada!\n\n", job, company, score, matchReasons);
@@ -46,6 +57,9 @@ public class NotificationTemplates {
         }
         if (job.getSalaryInfo() != null && !job.getSalaryInfo().isBlank()) {
             sb.append("💰 Salário: ").append(job.getSalaryInfo()).append("\n");
+        }
+        if (job.getSalaryMin() == null) {
+            sb.append("💰 ").append(salaryLine(salaries.estimate(job))).append("\n");
         }
         if (job.getContractInfo() != null && !job.getContractInfo().isBlank()) {
             sb.append("📆 Contrato: ").append(job.getContractInfo()).append("\n");

@@ -36,10 +36,13 @@ public class JobAiService {
     private final AiGateway gateway;
     private final TransactionTemplate tx;
     private final AiAlertGate alertGate;
+    private final com.jobhunter.salary.application.SalaryEstimator salaryEstimator;
 
     public JobAiService(JobRepository jobs, CompanyRepository companies, JobInsightReader reader,
                         JobEvaluationService evaluation, PersonalizationService personalization, AiGateway gateway,
-                        PlatformTransactionManager transactionManager, AiAlertGate alertGate) {
+                        PlatformTransactionManager transactionManager, AiAlertGate alertGate,
+                        com.jobhunter.salary.application.SalaryEstimator salaryEstimator) {
+        this.salaryEstimator = salaryEstimator;
         this.alertGate = alertGate;
         this.jobs = jobs;
         this.companies = companies;
@@ -78,6 +81,8 @@ public class JobAiService {
             fresh.applyAiInsight(insightJson);
             evaluation.analyze(fresh, company);
             jobs.save(fresh);
+            // O nível/área lidos pela IA também valem para a amostra de salário (se a vaga divulga)
+            salaryEstimator.sync(fresh, company != null ? company.getName() : null);
             // Vaga nova cujo alerta esperava a leitura: avisa agora, com a nota já corrigida pela IA
             alertGate.afterInsight(fresh, company, personalization.evaluateForAllUsers(fresh, company));
         });

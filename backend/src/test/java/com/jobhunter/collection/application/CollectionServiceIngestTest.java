@@ -55,6 +55,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         com.jobhunter.notification.infrastructure.telegram.TelegramClient.class,
         com.jobhunter.shared.mail.MailService.class,
         com.jobhunter.feedback.application.FeedbackLearning.class,
+        com.jobhunter.salary.application.SalaryEstimator.class,
         CollectionServiceIngestTest.TestBeans.class})
 @org.springframework.boot.context.properties.EnableConfigurationProperties(com.jobhunter.shared.mail.MailProperties.class)
 class CollectionServiceIngestTest {

@@ -62,6 +62,7 @@ public class JobController {
     private final com.jobhunter.ai.application.JobAiService jobAi;
     private final com.jobhunter.preferences.application.UserSettingsService settings;
     private final com.jobhunter.feedback.application.FeedbackLearning learning;
+    private final com.jobhunter.salary.application.SalaryEstimator salaries;
 
     public JobController(JobRepository jobRepository, CompanyRepository companyRepository, AuditService audit,
                          MatchingService matchingService, JobMatchRepository historyRepository,
@@ -71,7 +72,9 @@ public class JobController {
                          com.jobhunter.feedback.application.FeedbackService feedback,
                          com.jobhunter.ai.application.JobAiService jobAi,
                          com.jobhunter.preferences.application.UserSettingsService settings,
-                         com.jobhunter.feedback.application.FeedbackLearning learning) {
+                         com.jobhunter.feedback.application.FeedbackLearning learning,
+                         com.jobhunter.salary.application.SalaryEstimator salaries) {
+        this.salaries = salaries;
         this.learning = learning;
         this.feedback = feedback;
         this.jobAi = jobAi;
@@ -181,7 +184,8 @@ public class JobController {
     }
 
     public record JobDetail(JobResponse job, String description, MatchingService.MatchResult evaluation,
-                            String feedbackLabel, com.jobhunter.ai.domain.JobInsight ai, boolean aiEnabled) {
+                            String feedbackLabel, com.jobhunter.ai.domain.JobInsight ai, boolean aiEnabled,
+                            com.jobhunter.salary.application.SalaryEstimation.Estimate salary) {
     }
 
     /** Tudo o que a tela de detalhe precisa: a vaga, a descrição original, a avaliação, a leitura da IA e o rótulo. */
@@ -190,7 +194,7 @@ public class JobController {
         Job job = findJob(id);
         var label = feedback.labelsFor(List.of(id)).get(id);
         return new JobDetail(get(id), job.getDescription(), evaluation(id), label != null ? label.name() : null,
-                job.insight(), jobAi.status().enabled());
+                job.insight(), jobAi.status().enabled(), salaries.estimate(job));
     }
 
     /** Lê a vaga com a IA agora (ou reaproveita a leitura já feita) e devolve o detalhe reavaliado. */
@@ -330,7 +334,14 @@ public class JobController {
                     ? com.jobhunter.preferences.application.JobPreferenceFilter
                             .hardRules(job, names.get(job.getCompanyId()), prefs).reason()
                     : null;
-            return JobResponse.of(job, names.get(job.getCompanyId()), match, userStates.get(job.getId()), reason);
+            String estimate = null;
+            if (job.getSalaryMin() == null) {
+                var e = salaries.estimate(job);
+                if (e.status() == com.jobhunter.salary.application.SalaryEstimation.Status.ESTIMATED) {
+                    estimate = "R$ " + String.format(java.util.Locale.forLanguageTag("pt-BR"), "%,d–%,d", e.marketMin(), e.marketMax());
+                }
+            }
+            return JobResponse.of(job, names.get(job.getCompanyId()), match, userStates.get(job.getId()), reason, estimate);
         });
     }
 

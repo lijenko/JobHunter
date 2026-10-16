@@ -11,6 +11,9 @@ import java.util.UUID;
         @Index(name = "ix_jobs_status", columnList = "status"),
         @Index(name = "ix_jobs_first_seen_at", columnList = "firstSeenAt")
 })
+// Grava só as colunas alteradas: a coleta, a leitura da IA e a reavaliação rodam em paralelo e não devem
+// sobrescrever o que a outra acabou de gravar (ex.: a coleta apagando a leitura da IA).
+@org.hibernate.annotations.DynamicUpdate
 public class Job {
 
     @Id

@@ -42,16 +42,18 @@ public record JobResponse(
         Instant publishedAt,
         Instant closedAt,
         Instant seenAt,
-        Instant applyClickedAt
+        Instant applyClickedAt,
+        /** Faixa estimada por vagas comparáveis quando a vaga não divulga salário (nula se indisponível). */
+        String salaryEstimate
 ) {
 
     public static JobResponse of(Job job, String companyName, UserJobMatch match, UserJobState state) {
-        return of(job, companyName, match, state, null);
+        return of(job, companyName, match, state, null, null);
     }
 
     /** @param unmatchedReason motivo das regras do usuário para uma vaga que ele não chegou a avaliar */
     public static JobResponse of(Job job, String companyName, UserJobMatch match, UserJobState state,
-                                 String unmatchedReason) {
+                                 String unmatchedReason, String salaryEstimate) {
         boolean evaluated = match != null;
         return new JobResponse(
                 job.getId(),
@@ -84,7 +86,8 @@ public record JobResponse(
                 job.getPublishedAt(),
                 job.getClosedAt(),
                 state != null ? state.getSeenAt() : null,
-                state != null ? state.getApplyClickedAt() : null
+                state != null ? state.getApplyClickedAt() : null,
+                salaryEstimate
         );
     }
 }

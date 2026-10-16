@@ -22,6 +22,7 @@ API, modelo de dados, segurança, operação e roadmap). Plano de evolução: [`
 | **Telegram** | Alertas por usuário sem repetição (nem entre fontes); **🚨 URGÊNCIA** para vagas de entrada em empresas-alvo; **resumo diário** no horário escolhido (Telegram ou e-mail) |
 | **IA (opcional, OpenAI)** | Lê cada vaga uma vez e corrige área, nível real, suporte × engenharia, bolsa de pesquisa e vaga afirmativa na nota; sugere o perfil a partir do currículo (só com evidência literal, você confirma); requisitos lidos pesam na compatibilidade técnica; alertas esperam a leitura (até 15 min). Cache, orçamento diário de tokens e volta às regras sem chave |
 | **Feedback e qualidade** | 👍/👎 com motivo em cada vaga, métricas do ranking (Precision@5/10/20) e **aprendizado**: padrões repetidos (2+ sinais) ajustam a nota entre −15 e +8, com o motivo visível; a vaga rotulada não influencia a própria nota |
+| **Estimativa salarial** | Vaga sem salário divulgado recebe faixa de mercado, faixa mais provável, pretensão sugerida e confiança, calculadas com vagas comparáveis que divulgaram salário (mesmo nível e área; senão mesmo nível em tecnologia), com as fontes listadas. Sem 3 amostras: "estimativa indisponível". Aparece no alerta, no resumo, nas listas e no detalhe |
 | **Perfil e currículo** | Tela de perfil: currículo PDF/DOCX/TXT com tecnologias detectadas (só entram as que você confirmar), skills com nível, experiências |
 | **Kanban de candidaturas** | Tela com arrastar e soltar, próximo passo com lembrete, notas, histórico. Nunca se candidata por você |
 | **LGPD** | Termos de uso e política de privacidade com aceite por versão, consentimento para dado sensível, exportar todos os dados da conta e excluir a conta (tela Minha conta) |
@@ -135,7 +136,7 @@ Referência completa com campos, validações e exemplos: [`HeadHunter AI.md`](H
 ## 🧪 Testes
 
 ```powershell
-cd backend;  ..\.tools\apache-maven-3.9.9\bin\mvn.cmd test    # 169 testes (JUnit, MockMvc, H2 em memória, sem rede)
+cd backend;  ..\.tools\apache-maven-3.9.9\bin\mvn.cmd test    # 178 testes (JUnit, MockMvc, H2 em memória, sem rede)
 cd frontend; npm.cmd run typecheck; npm.cmd test              # tipos + 24 testes Vitest
 ```
 

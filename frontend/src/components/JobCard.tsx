@@ -117,7 +117,13 @@ export function JobCard({ job, rank, label, reasons, onJobChange, onLabelChange 
   onJobChange: (job: Job) => void
   onLabelChange: (label: FeedbackLabel | null) => void
 }) {
-  const facts = [job.company, job.location, workModeLabel(job.workMode), seniorityLabel(job.seniority), salaryLabel(job)]
+  const facts = [
+    job.company,
+    job.location,
+    workModeLabel(job.workMode),
+    seniorityLabel(job.seniority),
+    salaryLabel(job) ?? (job.salaryEstimate ? `~${job.salaryEstimate} (estimado)` : null),
+  ]
     .filter(Boolean)
     .join(' · ')
 

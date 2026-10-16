@@ -54,11 +54,14 @@ public class DigestService {
     private final NotificationRepository notifications;
     private final NotificationChannels channels;
     private final String appBaseUrl;
+    private final com.jobhunter.salary.application.SalaryEstimator salaries;
 
     public DigestService(UserSettingsRepository settings, JobRepository jobs, CompanyRepository companies,
                          UserJobMatchRepository matches, UserJobStateRepository states,
                          NotificationRepository notifications, NotificationChannels channels,
-                         @Value("${job-hunter.auth.app-base-url:http://localhost:8080}") String appBaseUrl) {
+                         @Value("${job-hunter.auth.app-base-url:http://localhost:8080}") String appBaseUrl,
+                         com.jobhunter.salary.application.SalaryEstimator salaries) {
+        this.salaries = salaries;
         this.settings = settings;
         this.jobs = jobs;
         this.companies = companies;
@@ -138,6 +141,15 @@ public class DigestService {
                     .append(job.getTitle()).append(" — ").append(names.getOrDefault(job.getCompanyId(), "—")).append("\n");
             if (job.getLocation() != null && !job.getLocation().isBlank()) {
                 sb.append("   📍 ").append(job.getLocation()).append("\n");
+            }
+            if (job.getSalaryMin() != null) {
+                sb.append("   💰 ").append(job.getSalaryInfo() != null ? job.getSalaryInfo()
+                        : "R$ " + job.getSalaryMin()).append("\n");
+            } else {
+                var estimate = salaries.estimate(job);
+                if (estimate.status() == com.jobhunter.salary.application.SalaryEstimation.Status.ESTIMATED) {
+                    sb.append("   💰 ").append(estimate.shortLabel()).append("\n");
+                }
             }
             sb.append("   🗓 ").append(job.getPublishedAt() != null
                     ? "publicada " + DAY.format(job.getPublishedAt())

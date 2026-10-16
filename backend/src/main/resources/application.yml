@@ -27,6 +27,13 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 12MB
+  task:
+    scheduling:
+      # Tarefas agendadas em paralelo: a coleta (lenta, com esperas do LinkedIn) não pode travar a leitura da IA,
+      # o envio de notificações, o resumo diário e os lembretes. O padrão do Spring é 1 thread para tudo.
+      pool:
+        size: 4
+      thread-name-prefix: agendador-
   web:
     resources:
       # Frontend React (frontend/dist) tem precedência; o painel legado em classpath:/static é o fallback.

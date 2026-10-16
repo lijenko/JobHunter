@@ -163,6 +163,8 @@ export interface Job {
   closedAt: string | null
   seenAt: string | null
   applyClickedAt: string | null
+  /** Faixa estimada por vagas comparáveis (só quando a vaga não divulga salário). */
+  salaryEstimate: string | null
 }
 
 export interface Page<T> {
@@ -211,6 +213,7 @@ export interface JobDetail {
   /** Leitura da IA para o conteúdo atual da vaga (nula se ainda não lida). */
   ai: JobInsight | null
   aiEnabled: boolean
+  salary: SalaryEstimate
 }
 
 export interface FeedbackReason {
@@ -451,4 +454,32 @@ export interface LearnedFeature {
   relevant: number
   irrelevant: number
   points: number
+}
+
+// ── Estimativa salarial (vagas comparáveis com salário divulgado) ──
+
+export interface SalarySource {
+  title: string
+  company: string | null
+  amountMin: number
+  amountMax: number
+  contractType: string | null
+  location: string | null
+  url: string | null
+  observedAt: string | null
+}
+
+export interface SalaryEstimate {
+  status: 'DISCLOSED' | 'ESTIMATED' | 'UNAVAILABLE'
+  confidence: 'ALTA' | 'MODERADA' | 'BAIXA' | null
+  basis: string | null
+  sampleSize: number
+  marketMin: number | null
+  marketMax: number | null
+  likelyMin: number | null
+  likelyMax: number | null
+  suggestedAsk: number | null
+  notes: string[]
+  sources: SalarySource[]
+  unavailableReason: string | null
 }
