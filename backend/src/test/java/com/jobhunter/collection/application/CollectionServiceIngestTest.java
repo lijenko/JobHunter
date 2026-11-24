@@ -56,6 +56,8 @@ import static org.assertj.core.api.Assertions.assertThat;
         com.jobhunter.shared.mail.MailService.class,
         com.jobhunter.feedback.application.FeedbackLearning.class,
         com.jobhunter.salary.application.SalaryEstimator.class,
+        com.jobhunter.company.application.CompanyClassifier.class,
+        com.jobhunter.shared.http.HostRateLimiter.class,
         CollectionServiceIngestTest.TestBeans.class})
 @org.springframework.boot.context.properties.EnableConfigurationProperties(com.jobhunter.shared.mail.MailProperties.class)
 class CollectionServiceIngestTest {
@@ -230,5 +232,128 @@ class CollectionServiceIngestTest {
 
         assertThat(closureService.closeStaleJobs(Instant.now().plus(Duration.ofDays(22)))).isEqualTo(2);
         assertThat(jobs.findAll()).allSatisfy(j -> assertThat(j.getStatus()).isEqualTo(JobStatus.CLOSED));
+    }
+
+    // ── Deduplicação ──
+
+    /** Fonte HTML de um agregador: o anúncio não traz id externo nem a empresa real. */
+    private JobSource aggregatorSource(String name) {
+        Company aggregator = companies.findBySlug("agregador-teste").orElseGet(() ->
+                companies.save(new Company("Agregador (busca)", "agregador-teste", "AGGREGATOR", 2, null)));
+        return sources.save(new JobSource(aggregator.getId(), name, SourceType.HTML, "https://example.com/" + name, 900));
+    }
+
+    private ExternalJob htmlJob(String title, String url) {
+        return new ExternalJob(null, title, JAVA_DESCRIPTION, "Brasil", url, url, null, null);
+    }
+
+    @Test
+    void fonteSemIdExternoGuardaVagasDiferentesDaMesmaCategoriaDeTitulo() {
+        JobSource busca = aggregatorSource("busca-dev");
+        // "Desenvolvedor ..." normaliza para a mesma categoria (Software Engineer): antes só a primeira era guardada
+        collector.jobs.add(htmlJob("Desenvolvedor Java Júnior", "https://example.com/vaga-de-java__1.aspx"));
+        collector.jobs.add(htmlJob("Desenvolvedor PHP Júnior", "https://example.com/vaga-de-php__2.aspx"));
+        // Mesmo título em outro link: no agregador é a vaga de outra empresa
+        collector.jobs.add(htmlJob("Desenvolvedor Java Júnior", "https://example.com/vaga-de-java__3.aspx"));
+
+        collectionService.collectSource(busca);
+        collectionService.collectSource(busca); // repetir a coleta não duplica
+
+        assertThat(jobs.findAll()).extracting(Job::getApplyUrl).containsExactlyInAnyOrder(
+                "https://example.com/vaga-de-java__1.aspx",
+                "https://example.com/vaga-de-php__2.aspx",
+                "https://example.com/vaga-de-java__3.aspx");
+    }
+
+    @Test
+    void mesmoLinkComTituloQueMudaNaoCriaOutraVaga() {
+        JobSource lista = aggregatorSource("trainees");
+        JobSource home = aggregatorSource("home");
+        String url = "https://example.com/2026/11/16/trainee-tecnologia-2027/";
+        // Texto do cartão com contagem regressiva: muda a cada dia
+        collector.jobs.add(htmlJob("Trainee Tecnologia 2027 Fecha em 8 dias", url));
+        collectionService.collectSource(lista);
+        collector.jobs.clear();
+        collector.jobs.add(htmlJob("Trainee Tecnologia 2027 Fecha em 7 dias", url));
+        collectionService.collectSource(lista);
+        // Outra busca do mesmo site lista o mesmo link, já com o título lido na página da vaga
+        collector.jobs.clear();
+        collector.jobs.add(htmlJob("Programa Trainee Tecnologia 2027", url));
+        collectionService.collectSource(home);
+
+        Job job = only();
+        assertThat(job.getTitle()).isEqualTo("Programa Trainee Tecnologia 2027");
+        assertThat(versions.findByJobIdOrderByCapturedAtDesc(job.getId())).hasSize(2);
+    }
+
+    @Test
+    void mesmoIdExternoEmOutraBuscaDoMesmoSiteNaoCriaOutraVaga() {
+        JobSource outraBusca = sources.save(new JobSource(linkedin.getCompanyId(), "Teste LinkedIn 2",
+                SourceType.LINKEDIN, "https://example.com/li2", 900));
+        collector.jobs.add(new ExternalJob("li-7", "Desenvolvedor Java Júnior", JAVA_DESCRIPTION, "São Paulo, SP",
+                "https://example.com/jobs/desenvolvedor-java-junior-7", "https://example.com/jobs/desenvolvedor-java-junior-7",
+                Instant.now(), "Empresa Um"));
+        collectionService.collectSource(linkedin);
+
+        // O anunciante editou o título; a outra busca mostra outro local e outro nome de empresa
+        collector.jobs.clear();
+        collector.jobs.add(new ExternalJob("li-7", "Desenvolvedor Java Júnior - Pagamentos", null, "Curitiba, PR",
+                "https://example.com/jobs/desenvolvedor-java-junior-pagamentos-7",
+                "https://example.com/jobs/desenvolvedor-java-junior-pagamentos-7", Instant.now(), "Empresa Um Pagamentos"));
+        collectionService.collectSource(outraBusca);
+
+        assertThat(only().getExternalId()).isEqualTo("li-7");
+    }
+
+    @Test
+    void idExternoDeAtsSoValeDentroDaMesmaEmpresa() {
+        Company outra = companies.save(new Company("Outra Empresa", "outra-empresa", "TECH", 3, null));
+        JobSource outroQuadro = sources.save(new JobSource(outra.getId(), "Outro Greenhouse", SourceType.GREENHOUSE,
+                "https://example.com/gh2", 900));
+        collector.jobs.add(external("100", "Desenvolvedor Java Júnior", JAVA_DESCRIPTION));
+        collectionService.collectSource(greenhouse);
+
+        // Outra empresa pode usar o mesmo número de vaga no ATS dela
+        collector.jobs.clear();
+        collector.jobs.add(external("100", "Engenheiro de Software Júnior", JAVA_DESCRIPTION));
+        collectionService.collectSource(outroQuadro);
+
+        assertThat(jobs.findAll()).hasSize(2);
+    }
+
+    @Test
+    void doisAnunciosDeTituloIgualNaMesmaFonteNaoSeSobrescrevem() {
+        // Duas vagas com o mesmo título no mesmo quadro (times diferentes): viram uma só, com o conteúdo da primeira
+        collector.jobs.add(external("201", "Engenheiro de Software Júnior", JAVA_DESCRIPTION + " Time de pagamentos."));
+        collector.jobs.add(external("202", "Engenheiro de Software Júnior", JAVA_DESCRIPTION + " Time de crédito."));
+
+        collectionService.collectSource(greenhouse);
+        collectionService.collectSource(greenhouse);
+        collectionService.collectSource(greenhouse);
+
+        Job job = only();
+        assertThat(job.getExternalId()).isEqualTo("201");
+        assertThat(job.getDescription()).endsWith("Time de pagamentos.");
+        // Antes, cada coleta gravava duas versões (um anúncio sobrescrevia o outro)
+        assertThat(versions.findByJobIdOrderByCapturedAtDesc(job.getId())).isEmpty();
+    }
+
+    @Test
+    void vagaFundidaContinuaAbertaEnquantoUmDosAnunciosEstiverNoQuadro() {
+        collector.jobs.add(external("301", "Engenheiro de Software Júnior", JAVA_DESCRIPTION));
+        collector.jobs.add(external("302", "Engenheiro de Software Júnior", JAVA_DESCRIPTION));
+        collectionService.collectSource(greenhouse);
+
+        // O primeiro anúncio sai do quadro; o segundo, fundido na mesma vaga, continua publicado
+        collector.jobs.removeIf(j -> j.externalId().equals("301"));
+        collectionService.collectSource(greenhouse);
+        assertThat(only().isOpen()).isTrue();
+
+        // Nenhum dos dois no quadro: aí sim a vaga é encerrada
+        collector.jobs.clear();
+        collector.jobs.add(external("999", "Analista de QA Júnior", JAVA_DESCRIPTION));
+        collectionService.collectSource(greenhouse);
+        assertThat(jobs.findBySourceIdAndExternalId(greenhouse.getId(), "301").orElseThrow().getStatus())
+                .isEqualTo(JobStatus.CLOSED);
     }
 }

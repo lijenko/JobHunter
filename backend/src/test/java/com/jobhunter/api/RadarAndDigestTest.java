@@ -105,7 +105,10 @@ class RadarAndDigestTest {
     }
 
     private Job job(String title, Instant publishedAt) {
-        Company company = companies.findBySlug("nubank").orElseThrow();
+        return job(companies.findBySlug("nubank").orElseThrow(), title, publishedAt);
+    }
+
+    private Job job(Company company, String title, Instant publishedAt) {
         Job job = new Job(company.getId(), UUID.randomUUID(), UUID.randomUUID().toString(), title,
                 "https://example.com/" + UUID.randomUUID(), UUID.randomUUID().toString(), UUID.randomUUID().toString());
         job.setDescription("APIs REST com Java, Spring Boot, Docker e AWS.");
@@ -149,6 +152,17 @@ class RadarAndDigestTest {
         assertThat(clicked.path("applyClickedAt").isNull()).isFalse();
         assertThat(clicked.path("seenAt").isNull()).isFalse();
         assertThat(call(get("/api/v1/jobs/" + antiga.getId()), bruno, 200).path("applyClickedAt").isNull()).isTrue();
+
+        // O LinkedIn informa só o dia: as vagas já guardadas têm a data à meia-noite UTC (21h da véspera no
+        // Brasil) e nunca entravam em "Publicadas hoje"
+        java.time.LocalDate diaNoBrasil = java.time.LocalDate.now(ZoneId.of("America/Sao_Paulo"));
+        Job soODiaHoje = job("Desenvolvedor Java Júnior (só o dia: hoje)",
+                diaNoBrasil.atStartOfDay(java.time.ZoneOffset.UTC).toInstant());
+        Job soODiaOntem = job("Desenvolvedor Java Júnior (só o dia: ontem)",
+                diaNoBrasil.minusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant());
+        assertThat(ids(call(get("/api/v1/jobs/radar?window=PUBLISHED_TODAY&limit=50"), bruno, 200)))
+                .contains(hoje.getId().toString(), soODiaHoje.getId().toString())
+                .doesNotContain(antiga.getId().toString(), soODiaOntem.getId().toString());
     }
 
     @Test

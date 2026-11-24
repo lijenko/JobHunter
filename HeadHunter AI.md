@@ -409,21 +409,24 @@ Também em `application.yml`: banco H2 em `./data/jobhunter` (modo PostgreSQL, `
 
 | Tipo (`SourceType`) | Coletor | Como funciona | Observações |
 |---|---|---|---|
-| `LINKEDIN` | `LinkedInCollector` | Endpoint público *guest* de busca (HTML). Pagina até `pages=N` (padrão 5, máx. 10; 10 vagas/página). Busca a descrição de até 12 vagas novas por execução em `/jobs-guest/jobs/api/jobPosting/{id}`, com pausas de 800 ms (página) e 350 ms (detalhe). Cache de 5.000 ids já enriquecidos | Não é API oficial; sujeito a 429 e páginas de verificação |
-| `GUPY` | `GupyCollector` | Página pública `portal.gupy.io/job-search/term=...`, renderizada no servidor; lê o JSON de `__NEXT_DATA__`. 12 vagas/página, `pages=N` (padrão 2, máx. 8). Converte endpoints antigos da API JSON (404) automaticamente | `robots.txt` permite; layout pode mudar |
+| `LINKEDIN` | `LinkedInCollector` | Endpoint público *guest* de busca (HTML). Pagina até `pages=N` (padrão 5, máx. 10; 10 vagas/página). Busca a descrição de até 12 vagas novas por execução em `/jobs-guest/jobs/api/jobPosting/{id}`, com pausas de 800 ms (página) e 350 ms (detalhe). Cache de 5.000 ids já enriquecidos. Busca que enche todas as páginas na janela completa faz as 3 coletas seguintes na janela das últimas 24 h (mesmas requisições, vagas novas) e depois volta à janela completa. Data de publicação = início do dia informado, no horário de Brasília | Não é API oficial; sujeito a 429 e páginas de verificação; os resultados vêm por relevância (ordenação por data é ignorada) |
+| `GUPY` | `GupyCollector` | Página pública `portal.gupy.io/job-search/term=...`, renderizada no servidor; lê o JSON de `__NEXT_DATA__`. 12 vagas/página, `pages=N` (padrão 10, máx. 20; para antes quando a busca acaba). Converte endpoints antigos da API JSON (404) automaticamente | `robots.txt` permite; layout pode mudar. As buscas por nome de empresa (C6, PicPay, XP, BTG, Inter) retornam zero vagas: o termo parece ser comparado só com o **título** da vaga (hipótese, não confirmada) |
 | `GREENHOUSE` | `GreenhouseCollector` | API pública `boards-api.greenhouse.io/v1/boards/{empresa}/jobs?content=true` | **Feed completo** da empresa |
-| `LEVER` | `LeverCollector` | API pública `api.lever.co/v0/postings/{empresa}?mode=json` | **Feed completo** da empresa |
-| `WORKDAY` | `WorkdayCollector` | `POST .../wday/cxs/{tenant}/{site}/jobs` com `searchText` (configuração da fonte), 20 resultados; busca a descrição de cada vaga | Santander, Accenture, Citi, Mastercard |
-| `VAGAS_COM` | `VagasComCollector` | HTML da busca do Vagas.com | |
-| `HTML` | `HtmlCollector` | HTML genérico: filtra links por texto ou `regex:`; `details` busca a descrição; `location=X` fixa o local | InfoJobs e oTrainee |
+| `LEVER` | `LeverCollector` | API pública `api.lever.co/v0/postings/{empresa}?mode=json` | **Feed completo** da empresa (nenhuma fonte ativa hoje) |
+| `WORKDAY` | `WorkdayCollector` | `POST .../wday/cxs/{tenant}/{site}/jobs` com `searchText` (configuração da fonte), paginado (20 por página, até 15 páginas = 300 vagas); busca a descrição de cada vaga, com cache de 24 h | Santander, Accenture, Citi, Mastercard |
+| `VAGAS_COM` | `VagasComCollector` | HTML da busca do Vagas.com, paginado com `?pagina=N` (40 vagas/página; `pages=N`, padrão 3, máx. 10) | |
+| `HTML` | `HtmlCollector` | HTML genérico: filtra links por texto ou `regex:`; `details` busca a descrição e o título (`<h1>`) na página da vaga; `location=X` fixa o local; `title=slug` tira o título do link. O texto inteiro do cartão não é usado como título quando há alternativa | InfoJobs (só a 1ª página: o site não pagina por parâmetro) e oTrainee |
 | `JSON_API`, `RSS` | — | Reservados (sem coletor) | |
 
 O seed (`DataSeeder`) cria cerca de **100 fontes** (fontes extras cadastradas pela API também são coletadas),
 divididas em:
 - **Buscas por cargo:** desenvolvedor júnior, software engineer, SDE, engenheiro de software (I), backend, Java, full stack, QA, analista de sistemas, IA generativa.
+- **Objetivo de carreira (DevSecOps):** DevOps/SRE/Cloud e segurança/AppSec — duas buscas combinadas no LinkedIn, seis na Gupy (a já existente devops e as novas sre, cloud, devsecops, segurança da informação e analista de infraestrutura) e duas no Vagas.com.
 - **Trainee:** tecnologia e busca ampla.
 - **Bancos e fintechs:** Itaú, Bradesco, BTG, C6, Inter, Banco do Brasil, Caixa, Safra, Sicredi, Sicoob, Citi, XP, PicPay, PagBank, Nubank.
-- **Empresas com quadro próprio:** Nubank, QuintoAndar, Gympass (Greenhouse) e CloudWalk (Lever).
+- **Empresas com quadro próprio:** QuintoAndar e Gympass (Greenhouse). As fontes "Nubank Greenhouse" (quadro
+  vazio) e "CloudWalk Lever" (HTTP 404) deixaram de funcionar e são desativadas pelo seed; o Nubank segue
+  coberto pelas buscas do LinkedIn e a CloudWalk está sem fonte dedicada.
 - **Busca prioritária** (seção 10).
 
 O seed é idempotente: cria o que falta e atualiza endpoint/configuração de fontes existentes.
@@ -455,21 +458,26 @@ Para cada vaga coletada:
 1. **Empresa:** em agregadores, a empresa vem do anúncio. O nome é canonicalizado ("Santander Brasil",
    "Santander Digital Services" → "Santander") e a empresa é criada se não existir (categoria `DISCOVERED`).
 2. **Hashes:**
-   - `identityHash = sha256(empresa | título normalizado | local | externalId)`;
+   - `identityHash = sha256(empresa | título normalizado | local | externalId)`; sem `externalId` (fontes HTML),
+     `sha256(empresa | chave do título real | local | link)` — o título normalizado é uma categoria
+     ("Software Engineer") e juntava vagas diferentes;
    - `contentHash = sha256(título | descrição | local)`.
 3. **Deduplicação** (seção 6.6).
 4. **Vaga existente:**
    - atualiza `lastSeenAt` e reabre se estava encerrada (`REPUBLISHED`);
    - completa dados que faltavam (data de publicação, descrição);
    - troca o link do LinkedIn pelo link direto do ATS (sistema de recrutamento da empresa) quando houver;
-   - se a **mesma fonte** alterou o conteúdo, guarda a versão anterior (seção 6.7) e reavalia.
+   - se o **mesmo anúncio** (mesmo `externalId` vindo da mesma fonte ou, sem `externalId`, o mesmo link) alterou
+     o conteúdo, guarda a versão anterior (seção 6.7) e reavalia. Outro anúncio de título igual fundido na mesma
+     vaga não sobrescreve o conteúdo.
 5. **Vaga nova:**
    - normaliza senioridade e modalidade e extrai salário, contrato e benefícios;
    - grava se for recente e de tecnologia suficiente para entrar na base global;
    - roda a personalização dos usuários: pré-filtro barato → score → materialização seletiva em
      `user_job_matches`.
 6. **Notificação por usuário** (seção 11) e registro no histórico de avaliações.
-7. **Feed completo** (Greenhouse/Lever): vagas da fonte ausentes numa coleta bem-sucedida são encerradas.
+7. **Feed completo** (Greenhouse/Lever): vagas da fonte ausentes numa coleta bem-sucedida são encerradas — exceto a
+   vaga que foi vista nessa mesma coleta por outro anúncio de título igual fundido nela.
 
 Vagas que falham no pré-filtro de um usuário não são materializadas para ele. A API pode mostrá-las como
 `archived=true`, `matchScore=null` e `hiddenReason="Fora das suas configurações"`, sem afetar outros usuários.
@@ -484,19 +492,26 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/admin/sources -
 } | ConvertTo-Json)
 ```
 
-Configuração por tipo: LinkedIn `pages=N`; Gupy `pages=N`; Workday = texto de busca; HTML =
-`filtro|details|location=Brasil` (filtro de link por substring ou `regex:...`).
+Configuração por tipo: LinkedIn `pages=N`; Gupy `pages=N`; Vagas.com `pages=N`; Workday = texto de busca; HTML =
+`filtro|details|location=Brasil|title=slug` (filtro de link por substring ou `regex:...`).
 
 ### 6.6 Deduplicação
 
 Na ordem:
 1. mesma fonte + mesmo `externalId`;
-2. mesmo `identityHash`;
-3. **mesma empresa + mesma chave de título + mesma cidade** (título sem acentos e pontuação). Pega a mesma vaga
-   vinda de fontes diferentes (ex.: Workday e LinkedIn), sem juntar vagas iguais em cidades diferentes.
+2. mesmo `externalId` em **outra busca do mesmo tipo de fonte**: no LinkedIn, na Gupy e no Vagas.com o id é do
+   site, não da busca, então título ou local editados não criam outra vaga. Nos ATS por empresa (Workday,
+   Greenhouse, Lever) só vale dentro da mesma empresa;
+3. mesmo `identityHash`;
+4. **mesmo link**, para vagas sem `externalId` (fontes HTML, onde o título do cartão pode mudar a cada dia);
+5. **mesma empresa + mesma chave de título + mesma cidade** (título sem acentos e pontuação). Pega a mesma vaga
+   vinda de fontes diferentes (ex.: Workday e LinkedIn), sem juntar vagas iguais em cidades diferentes. Não se
+   aplica à "empresa" de um agregador (InfoJobs, oTrainee), onde o mesmo título é de empresas diferentes.
 
-No startup, `DuplicateJobCleanup` remove duplicatas antigas que escaparam dessas regras.
-Notificações também têm deduplicação entre fontes (seção 11).
+No startup, `DuplicateJobCleanup` remove duplicatas antigas que escaparam dessas regras (mesma empresa + título +
+local; mesmo link sem `externalId`; mesmo `externalId` no mesmo site).
+Notificações também têm deduplicação entre fontes (seção 11): só a **mesma** vaga (empresa, título real e cidade)
+é calada — outra vaga da mesma empresa gera alerta.
 
 ### 6.7 Histórico de versões do anúncio
 
@@ -803,7 +818,8 @@ O alerta começa com **🚨🚨 URGÊNCIA 🚨🚨**. No painel, o card ganha bo
   - ela está visível pelas configurações daquele usuário e não foi descartada por ele;
   - score ≥ `matching.minimum-notification-score` (60);
   - foi publicada nos últimos **14 dias** (30 para urgentes), quando a data é conhecida;
-  - a mesma empresa e o mesmo título ainda **não** foram notificados para o mesmo usuário/canal por outra fonte;
+  - a mesma vaga — mesma empresa, mesmo título real (sem acentos nem pontuação) e mesma cidade — ainda **não** foi
+    notificada ao mesmo usuário por outra fonte; outra vaga da mesma empresa gera alerta próprio;
   - ela nunca foi notificada antes para aquele usuário.
 - **Conteúdo:**
   - empresa, cargo e score;
@@ -1278,7 +1294,7 @@ mudança de perfil/configurações roda de forma assíncrona, depois do commit.
 
 ## 20. Testes
 
-### Backend (JUnit 5): 154 testes
+### Backend (JUnit 5): 209 testes
 
 | Suíte | Cobre |
 |---|---|
@@ -1290,7 +1306,11 @@ mudança de perfil/configurações roda de forma assíncrona, depois do commit.
 | `NotificationWorkerTest` | Entrega por canal, digest por e-mail/Telegram e retry/backoff |
 | `FeedbackServiceTest` | Rótulos, snapshots e métricas de qualidade |
 | `H2DataImporterTest` | Importação H2→PostgreSQL: ordem, colunas comuns, idempotência e contagens |
-| `CollectionServiceIngestTest` | Ingestão com coletor falso: avaliação completa, versões, outra fonte não sobrescreve, encerramento por feed, feed vazio, inatividade |
+| `CollectionServiceIngestTest` | Ingestão com coletor falso: avaliação completa, versões, outra fonte não sobrescreve, encerramento por feed, feed vazio, inatividade; deduplicação (categoria de título sem id externo, mesmo link, mesmo id externo em outra busca, id de ATS por empresa, anúncios de título igual que não se sobrescrevem, vaga fundida que continua aberta) |
+| `DuplicateJobCleanupTest` | Limpeza de cópias no startup: mesmo link sem id externo, mesmo id externo no mesmo site, id de ATS por empresa e preservação da favorita |
+| `HtmlCollectorTest` | Título das fontes HTML: `<h1>` da página da vaga, cache entre coletas, slug do link e cabeçalho dentro do link |
+| `LinkedInCollectorTest` | Data de publicação no fuso do Brasil e ciclo de varreduras (janela completa → 3 de 24 h → completa) |
+| `JobAlertServiceTest` | Alerta calado só para a mesma vaga (título real e cidade); outra vaga da mesma empresa e agregadores geram alerta |
 | `JobPreferenceFilterTest` | Cada regra das configurações, 13 cenários de local/modalidade, afirmativas, combinações |
 | `AffirmativeActionFilterTest` | Detecção de grupos, elegibilidade, frases genéricas que não excluem |
 | `PrioritySearchMatcherTest` | URGÊNCIA: empresa, cargo de entrada, tecnologia, score mínimo |
@@ -1348,8 +1368,17 @@ Logs: console da aplicação. Mensagens úteis:
 ## 22. Limitações reais das fontes e dos dados salariais
 
 - **LinkedIn:** não há API pública para busca de vagas. O sistema usa o endpoint *guest*, que limita volume
-  (429), pode exigir verificação e pode mudar sem aviso. Só os primeiros resultados de cada busca são lidos.
-- **Gupy:** a API JSON pública foi desativada; a página de busca funciona, mas depende do layout.
+  (429), pode exigir verificação e pode mudar sem aviso. Só os primeiros resultados de cada busca são lidos
+  (até 50 por coleta no padrão de 5 páginas, por relevância — a ordenação por data é ignorada). Buscas que enchem as páginas alternam
+  com a janela das últimas 24 h para alcançar as vagas novas; em 24/11/2026 cerca de 60% das tentativas eram
+  barradas por 429.
+- **Gupy:** a API JSON pública foi desativada; a página de busca funciona, mas depende do layout. As buscas
+  por nome de empresa (C6, PicPay, XP, BTG, Inter) retornam zero vagas — essas empresas só chegam pelas buscas
+  do LinkedIn.
+- **InfoJobs:** só a primeira página de cada busca é lida (o site não pagina por parâmetro de URL) e o anúncio
+  não informa a empresa.
+- **Nubank e CloudWalk:** as fontes dedicadas deixaram de funcionar (quadro do Greenhouse vazio; Lever com
+  HTTP 404) e foram desativadas. O Nubank segue coberto pelo LinkedIn; a CloudWalk está sem fonte dedicada.
 - **Indeed e Glassdoor:** sem API pública para este uso. Ficam de fora até haver um provedor autorizado.
 - **Greenhouse, Lever, Workday, SmartRecruiters:** estáveis e oficiais, mas cada empresa precisa ser cadastrada.
   SmartRecruiters ainda não tem coletor.
@@ -1453,6 +1482,7 @@ Logs: console da aplicação. Mensagens úteis:
 
 | Commit | Data | Mudança |
 |---|---|---|
+| `auditoria-coleta` | 2026-11-24 | Auditoria da coleta: identidade e deduplicação (fontes HTML sem id externo, mesmo id externo em buscas diferentes, limpeza das cópias no startup); título das fontes HTML lido na página da vaga; "Publicadas hoje" pelo dia no Brasil; alerta calado só para a MESMA vaga; paginação de Gupy, Workday e Vagas.com; varreduras de 24 h no LinkedIn; só o mesmo anúncio atualiza o conteúdo (fim das versões em série); vaga fundida não é mais encerrada enquanto um dos anúncios estiver no quadro; fontes "Nubank Greenhouse" e "CloudWalk Lever" desativadas; novas buscas para os cargos-alvo de DevOps/SRE/Cloud e segurança/AppSec (2 no LinkedIn, 5 na Gupy, 2 no Vagas.com) |
 | `evolucao-saas` | 2026-10-15 | Base SaaS multiusuário: feedback/qualidade, autenticação real, PostgreSQL + importação H2, radar/digest React, scoring 2.1, estado e notificações por usuário |
 | `25dc3ea` | 2026-10-15 | Frontend React + TypeScript + Tailwind com a tela de Configurações |
 | `a4058d4` | 2026-10-15 | Configurações de vagas por usuário (base SaaS); filtro que oculta e devolve vagas |

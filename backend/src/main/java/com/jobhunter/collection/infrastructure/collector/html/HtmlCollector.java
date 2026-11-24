@@ -32,8 +32,15 @@ import java.util.regex.Pattern;
  * </ul>
  *
  * <p>Opcionalmente aceita os parâmetros extras {@code |details} (busca a descrição
- * na página da vaga) e {@code |location=Brasil} (define a localização padrão,
- * usada pelas regras de notificação quando o site não informa a cidade).</p>
+ * na página da vaga), {@code |location=Brasil} (define a localização padrão,
+ * usada pelas regras de notificação quando o site não informa a cidade) e
+ * {@code |title=slug} (título a partir do link, ex.: {@code /trainee-sotreq-2027/} →
+ * "Trainee Sotreq 2027").</p>
+ *
+ * <p><b>Título da vaga</b>: o {@code <h1>} da página da vaga, quando {@code details} está ligado; senão o
+ * slug ({@code title=slug}), o atributo {@code title} do link, o cabeçalho dentro do link ou o texto do link.
+ * O texto inteiro de um cartão não serve de título: no oTrainee ele junta empresa, cursos e a contagem
+ * regressiva ("Fecha em 8 dias"), que muda todo dia e fazia a mesma vaga ser gravada de novo.</p>
  */
 @Component
 public class HtmlCollector implements JobCollector {
@@ -44,15 +51,17 @@ public class HtmlCollector implements JobCollector {
     private static final long DETAIL_DELAY_MS = 400;
     private static final int MAX_DESCRIPTION_CHARS = 20000;
     private static final int ENRICHED_CACHE_SIZE = 5000;
+    private static final int MIN_TITLE_CHARS = 8;
+    private static final int MAX_TITLE_CHARS = 200;
 
     /**
-     * URLs cuja descrição já foi buscada — evita gastar a cota de enriquecimento
-     * repetindo vagas antigas a cada ciclo, priorizando os posts novos.
+     * Páginas de vaga já lidas → título encontrado nelas ("" quando a página não tem). Evita gastar a cota de
+     * enriquecimento repetindo vagas antigas a cada ciclo e mantém o MESMO título entre as coletas.
      */
-    private final Map<String, Boolean> enrichedUrls = java.util.Collections.synchronizedMap(
+    private final Map<String, String> detailTitles = java.util.Collections.synchronizedMap(
             new LinkedHashMap<>(16, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
                     return size() > ENRICHED_CACHE_SIZE;
                 }
             });
@@ -83,8 +92,8 @@ public class HtmlCollector implements JobCollector {
                 if (href.isBlank() || !config.matches(href)) {
                     continue;
                 }
-                String title = firstNonBlank(link.attr("title"), link.text());
-                if (title == null || title.length() < 8 || title.length() > 200) {
+                String title = cardTitle(link, href, config);
+                if (!validTitle(title)) {
                     continue;
                 }
                 byUrl.putIfAbsent(href, new ExternalJob(null, title.trim(), null, config.defaultLocation(),
@@ -104,22 +113,28 @@ public class HtmlCollector implements JobCollector {
 
     /**
      * Abre a página de cada vaga para capturar a descrição — sem ela o matching
-     * não pontua tecnologias, salário nem detecta remoto/híbrido.
+     * não pontua tecnologias, salário nem detecta remoto/híbrido — e o título real (h1).
      */
     private List<ExternalJob> enrichDescriptions(List<ExternalJob> jobs) {
         List<ExternalJob> enriched = new ArrayList<>(jobs.size());
         int fetched = 0;
         for (ExternalJob job : jobs) {
-            if (fetched >= MAX_DETAIL_FETCHES || enrichedUrls.containsKey(job.sourceUrl())) {
+            if (fetched >= MAX_DETAIL_FETCHES || detailTitles.containsKey(job.sourceUrl())) {
                 enriched.add(job);
                 continue;
             }
-            String description = fetchDescription(job.sourceUrl());
+            Detail detail = fetchDetail(job.sourceUrl());
             fetched++;
-            enrichedUrls.put(job.sourceUrl(), Boolean.TRUE);
-            enriched.add(description == null ? job : new ExternalJob(
-                    job.externalId(), job.title(), description, job.location(),
-                    job.applyUrl(), job.sourceUrl(), job.publishedAt(), job.companyName()));
+            if (detail == null) {
+                // Falha na leitura: não marca como lida, para tentar de novo na próxima coleta
+                enriched.add(job);
+            } else {
+                detailTitles.put(job.sourceUrl(), detail.title() == null ? "" : detail.title());
+                enriched.add(new ExternalJob(
+                        job.externalId(), detail.title() != null ? detail.title() : job.title(),
+                        detail.description(), job.location(),
+                        job.applyUrl(), job.sourceUrl(), job.publishedAt(), job.companyName()));
+            }
             try {
                 Thread.sleep(DETAIL_DELAY_MS);
             } catch (InterruptedException e) {
@@ -130,27 +145,82 @@ public class HtmlCollector implements JobCollector {
         return enriched;
     }
 
-    private String fetchDescription(String url) {
+    /** Título (h1, quando serve de título) e descrição da página da vaga; null se a página não pôde ser lida. */
+    private record Detail(String title, String description) {
+    }
+
+    private Detail fetchDetail(String url) {
         try {
             Document doc = Jsoup.parse(httpClient.get(url, true), url);
+            // Antes de remover cabeçalhos: em muitos sites o h1 fica dentro de <header>
+            Element heading = doc.selectFirst("article h1, main h1, h1");
+            String title = heading != null && validTitle(heading.text()) ? heading.text().trim() : null;
+
             Element content = firstNonNull(
                     doc.selectFirst("article"),
                     doc.selectFirst("div.entry-content"),
                     doc.selectFirst("main"),
                     doc.body());
-            if (content == null) {
-                return null;
+            String description = null;
+            if (content != null) {
+                content.select("script, style, nav, header, footer, aside").remove();
+                String text = content.text().trim();
+                if (!text.isBlank()) {
+                    description = text.length() > MAX_DESCRIPTION_CHARS ? text.substring(0, MAX_DESCRIPTION_CHARS) : text;
+                }
             }
-            content.select("script, style, nav, header, footer, aside").remove();
-            String text = content.text().trim();
-            if (text.isBlank()) {
-                return null;
-            }
-            return text.length() > MAX_DESCRIPTION_CHARS ? text.substring(0, MAX_DESCRIPTION_CHARS) : text;
+            return new Detail(title, description);
         } catch (Exception e) {
-            log.debug("HTML: descrição indisponível em {}: {}", url, e.getMessage());
+            log.debug("HTML: página da vaga indisponível em {}: {}", url, e.getMessage());
             return null;
         }
+    }
+
+    /** Título para o link de uma vaga na listagem (veja a ordem de preferência no comentário da classe). */
+    private String cardTitle(Element link, String href, Config config) {
+        String fromDetail = detailTitles.get(href);
+        if (validTitle(fromDetail)) {
+            return fromDetail;
+        }
+        if (config.titleFromSlug()) {
+            String fromSlug = slugTitle(href);
+            if (validTitle(fromSlug)) {
+                return fromSlug;
+            }
+        }
+        Element heading = link.selectFirst("h1, h2, h3, h4, h5, h6");
+        return firstNonBlank(link.attr("title"), heading != null ? heading.text() : null, link.text());
+    }
+
+    private static boolean validTitle(String title) {
+        if (title == null) return false;
+        int length = title.trim().length();
+        return length >= MIN_TITLE_CHARS && length <= MAX_TITLE_CHARS;
+    }
+
+    /** Último trecho do caminho do link como título: ".../2026/11/16/trainee-sotreq-2027/" → "Trainee Sotreq 2027". */
+    static String slugTitle(String href) {
+        String path;
+        try {
+            path = java.net.URI.create(href).getPath();
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (path == null) return null;
+        String[] segments = path.split("/");
+        String slug = null;
+        for (int i = segments.length - 1; i >= 0 && slug == null; i--) {
+            if (!segments[i].isBlank()) slug = segments[i];
+        }
+        if (slug == null) return null;
+        slug = slug.replaceAll("\\.[A-Za-z0-9]{2,5}$", "");
+        StringBuilder title = new StringBuilder();
+        for (String word : slug.split("[-_]+")) {
+            if (word.isBlank()) continue;
+            if (!title.isEmpty()) title.append(' ');
+            title.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+        }
+        return title.isEmpty() ? null : title.toString();
     }
 
     private Element firstNonNull(Element... elements) {
@@ -167,14 +237,16 @@ public class HtmlCollector implements JobCollector {
         return null;
     }
 
-    /** Configuração da fonte: "filtro|details|location=Brasil" ou "regex:...|details". */
-    private record Config(String contains, Pattern regex, boolean fetchDetails, String defaultLocation) {
+    /** Configuração da fonte: "filtro|details|location=Brasil|title=slug" ou "regex:...|details". */
+    private record Config(String contains, Pattern regex, boolean fetchDetails, String defaultLocation,
+                          boolean titleFromSlug) {
 
         static Config parse(String configuration) {
             String contains = "vaga";
             Pattern regex = null;
             boolean details = false;
             String location = null;
+            boolean titleFromSlug = false;
 
             if (configuration != null && !configuration.isBlank()) {
                 String[] parts = configuration.split("\\|");
@@ -185,6 +257,8 @@ public class HtmlCollector implements JobCollector {
                     }
                     if (part.equalsIgnoreCase("details")) {
                         details = true;
+                    } else if (part.equalsIgnoreCase("title=slug")) {
+                        titleFromSlug = true;
                     } else if (part.toLowerCase().startsWith("location=")) {
                         location = part.substring("location=".length()).trim();
                     } else if (part.toLowerCase().startsWith("regex:")) {
@@ -195,7 +269,7 @@ public class HtmlCollector implements JobCollector {
                     }
                 }
             }
-            return new Config(contains, regex, details, location);
+            return new Config(contains, regex, details, location, titleFromSlug);
         }
 
         boolean matches(String href) {

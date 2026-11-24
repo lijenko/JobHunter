@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { RadarWindow } from '../api/types'
@@ -17,10 +17,16 @@ export function RadarPage() {
   const [window, setWindow] = useState<RadarWindow>('WEEK')
   const [unseenOnly, setUnseenOnly] = useState(false)
   const [limit, setLimit] = useState(() => Number(localStorage.getItem('radar.limit')) || 10)
+  const [companyInput, setCompanyInput] = useState('')
+  const [company, setCompany] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setCompany(companyInput.trim()), 350)
+    return () => clearTimeout(timer)
+  }, [companyInput])
   const reasons = useFeedbackReasons()
   const { jobs, labels, error, replace, remove, setLabel } = useJobList(
-    () => api.radar(window, unseenOnly, limit),
-    [window, unseenOnly, limit],
+    () => api.radar(window, unseenOnly, limit, company),
+    [window, unseenOnly, limit, company],
   )
 
   return (
@@ -57,29 +63,47 @@ export function RadarPage() {
             </button>
           ))}
         </nav>
-        <label className="flex items-center gap-2 text-sm text-slate-400">
-          Mostrar
-          <select
-            value={limit}
-            onChange={(e) => {
-              const value = Number(e.target.value)
-              setLimit(value)
-              localStorage.setItem('radar.limit', String(value))
-            }}
-            className="rounded-lg border border-slate-800 bg-slate-950/40 px-2 py-1 text-sm text-slate-100"
-          >
-            {[10, 20, 50].map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="relative flex items-center">
+            <span className="sr-only">Pesquisar por empresa</span>
+            <input
+              type="search"
+              value={companyInput}
+              onChange={(e) => setCompanyInput(e.target.value)}
+              placeholder="Pesquisar por empresa…"
+              aria-label="Pesquisar por empresa"
+              className="w-56 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-1 text-sm text-slate-100 placeholder:text-slate-500"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-sm text-slate-400">
+            Mostrar
+            <select
+              value={limit}
+              onChange={(e) => {
+                const value = Number(e.target.value)
+                setLimit(value)
+                localStorage.setItem('radar.limit', String(value))
+              }}
+              className="rounded-lg border border-slate-800 bg-slate-950/40 px-2 py-1 text-sm text-slate-100"
+            >
+              {[10, 20, 50].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
 
       {error && <p className="text-red-300">{error}</p>}
       {!jobs && !error && <p className="text-slate-400">Carregando…</p>}
-      {jobs && jobs.length === 0 && (
+      {jobs && jobs.length === 0 && company && (
+        <p className="rounded-xl border border-slate-800 p-6 text-slate-400">
+          Nenhuma vaga de “{company}” nesta janela. Tente “Últimos 7 dias” ou outro nome.
+        </p>
+      )}
+      {jobs && jobs.length === 0 && !company && (
         <p className="rounded-xl border border-slate-800 p-6 text-slate-400">
           Nada aqui por enquanto. Tente outra janela, veja{' '}
           <Link className="text-sky-300 hover:underline" to="/jobs">

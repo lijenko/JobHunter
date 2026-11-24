@@ -28,14 +28,17 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
 
     boolean existsByDedupeKey(String dedupeKey);
 
-    /** Dedup entre fontes, por usuário: a mesma vaga (empresa + título normalizado) já foi notificada a ele. */
+    /**
+     * Vagas de uma empresa que já foram notificadas ao usuário. A comparação com a vaga nova (título real e
+     * cidade) é feita em {@code JobAlertService}: o título normalizado é uma categoria ("Software Engineer") e
+     * comparar por ele calava vagas diferentes da mesma empresa.
+     */
     @Query("""
-            SELECT COUNT(n) > 0 FROM Notification n, Job j
+            SELECT j FROM Notification n, Job j
             WHERE n.jobId = j.id AND n.userId = :userId AND j.companyId = :companyId
-              AND LOWER(j.normalizedTitle) = LOWER(:normalizedTitle)
             """)
-    boolean alreadyNotifiedSameJob(@Param("userId") UUID userId, @Param("companyId") UUID companyId,
-                                   @Param("normalizedTitle") String normalizedTitle);
+    List<com.jobhunter.job.domain.Job> findNotifiedJobsOfCompany(@Param("userId") UUID userId,
+                                                                 @Param("companyId") UUID companyId);
 
     /** Remove notificações cujas vagas já não existem (ex.: expurgadas pela retenção). Resumos não têm vaga. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

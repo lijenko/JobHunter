@@ -14,6 +14,9 @@ public record CollectionResult(
         String errorMessage
 ) {
 
+    /** O site respondeu 429 (limite de requisições): a fonte é adiada para depois da pausa, sem contar falha. */
+    public static final String RATE_LIMITED = "RATE_LIMITED";
+
     public static CollectionResult success(UUID sourceId, Instant startedAt, List<ExternalJob> jobs) {
         return new CollectionResult(sourceId, startedAt, Instant.now(), jobs, true, null, null);
     }

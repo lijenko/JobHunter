@@ -53,6 +53,8 @@ public class CollectionService {
     private final JobAlertService alerts;
     private final com.jobhunter.ai.application.AiAlertGate aiAlertGate;
     private final com.jobhunter.salary.application.SalaryEstimator salaryEstimator;
+    private final com.jobhunter.company.application.CompanyClassifier classifier;
+    private final com.jobhunter.shared.http.HostRateLimiter rateLimiter;
 
     public CollectionService(CollectorFactory collectorFactory,
                              JobSourceRepository sourceRepository,
@@ -67,7 +69,11 @@ public class CollectionService {
                              PersonalizationService personalization,
                              JobAlertService alerts,
                              com.jobhunter.ai.application.AiAlertGate aiAlertGate,
-                             com.jobhunter.salary.application.SalaryEstimator salaryEstimator) {
+                             com.jobhunter.salary.application.SalaryEstimator salaryEstimator,
+                             com.jobhunter.company.application.CompanyClassifier classifier,
+                             com.jobhunter.shared.http.HostRateLimiter rateLimiter) {
+        this.rateLimiter = rateLimiter;
+        this.classifier = classifier;
         this.aiAlertGate = aiAlertGate;
         this.salaryEstimator = salaryEstimator;
         this.collectorFactory = collectorFactory;
@@ -92,7 +98,21 @@ public class CollectionService {
 
         if (source.isCircuitOpen(now)) {
             run.finishFailure("CIRCUIT_OPEN", "Circuit breaker aberto; fonte pausada temporariamente");
+            // Sem isso a fonte continuava "vencida" e gerava um registro destes a cada ciclo do agendador
+            source.postpone(source.getCircuitOpenUntil(), jitter);
+            sourceRepository.save(source);
             runRepository.save(run);
+            return run;
+        }
+
+        // Domínio em pausa por 429 (ex.: outra busca do LinkedIn acabou de ser limitada): nem tenta
+        Optional<Instant> cooldown = rateLimiter.cooldownUntil(source.getEndpointUrl());
+        if (cooldown.isPresent()) {
+            source.postpone(cooldown.get(), jitter);
+            sourceRepository.save(source);
+            run.finishFailure(CollectionResult.RATE_LIMITED, "Domínio em pausa por limite de requisições até " + cooldown.get());
+            runRepository.save(run);
+            log.debug("Coleta adiada (domínio em pausa por 429): {}", source.getName());
             return run;
         }
 
@@ -108,7 +128,15 @@ public class CollectionService {
         CollectionResult result = collector.get().collect(source);
         if (!result.success()) {
             run.finishFailure(result.errorCode(), result.errorMessage());
-            source.markFailure(now, jitter);
+            Optional<Instant> pausedUntil = rateLimiter.cooldownUntil(source.getEndpointUrl());
+            if (CollectionResult.RATE_LIMITED.equals(result.errorCode()) || pausedUntil.isPresent()) {
+                // 429: problema de volume no domínio, não da fonte — adia sem contar falha
+                source.postpone(pausedUntil.orElse(now.plusSeconds(source.getPollingIntervalSeconds())), jitter);
+                log.info("Coleta adiada por limite de requisições (429): fonte={} até {}", source.getName(),
+                        source.getNextRunAt());
+            } else {
+                source.markFailure(now, jitter);
+            }
             sourceRepository.save(source);
             runRepository.save(run);
             return run;
@@ -155,7 +183,11 @@ public class CollectionService {
         String canonical = canonicalizeCompanyName(companyName);
         String slug = slugify(canonical);
         return companyRepository.findBySlug(slug)
-                .orElseGet(() -> companyRepository.save(new Company(canonical, slug, "DISCOVERED", 3, null)));
+                .orElseGet(() -> {
+                    Company created = new Company(canonical, slug, "DISCOVERED", 3, null);
+                    classifier.apply(created); // empresa-alvo já nasce com prioridade, porte e segmento
+                    return companyRepository.save(created);
+                });
     }
 
     private static final java.util.regex.Pattern COMPANY_SUFFIXES = java.util.regex.Pattern.compile(
@@ -182,6 +214,11 @@ public class CollectionService {
         return normalized.isBlank() ? "empresa-desconhecida" : normalized;
     }
 
+    /** "Empresa" que representa um site de busca (InfoJobs, oTrainee...): o anúncio não informou a empresa real. */
+    private static boolean isAggregator(Company company) {
+        return company != null && "AGGREGATOR".equalsIgnoreCase(company.getCategory());
+    }
+
     /**
      * @return [isNew, isUpdated]
      */
@@ -189,26 +226,45 @@ public class CollectionService {
         String normalizedTitle = normalizer.normalizeTitle(externalJob.title());
         String normalizedLocation = normalizer.normalizeLocation(externalJob.location());
         String companySlug = company != null ? company.getSlug() : source.getCompanyId().toString();
+        boolean hasExternalId = externalJob.externalId() != null;
 
-        String identityHash = HashUtil.sha256(companySlug + "|" + normalizedTitle.toLowerCase()
-                + "|" + normalizedLocation
-                + (externalJob.externalId() != null ? "|" + externalJob.externalId() : ""));
+        // Sem id externo (fontes HTML) a identidade usa o título REAL e o link: o título normalizado é uma
+        // categoria ("Software Engineer") e fazia todo "Desenvolvedor ..." da mesma fonte virar uma única vaga.
+        String identityHash = hasExternalId
+                ? HashUtil.sha256(companySlug + "|" + normalizedTitle.toLowerCase() + "|" + normalizedLocation
+                        + "|" + externalJob.externalId())
+                : HashUtil.sha256(companySlug + "|" + normalizer.dedupKey(externalJob.title()) + "|" + normalizedLocation
+                        + "|" + safe(externalJob.applyUrl()));
         String contentHash = HashUtil.sha256(
                 safe(externalJob.title()) + "|" + safe(externalJob.description()) + "|" + safe(externalJob.location()));
 
-        // Deduplicação: 1º por source+externalId, 2º por identity hash,
-        // 3º por empresa + chave de título (pega a MESMA vaga vinda de fontes
-        // diferentes, ex.: Workday e LinkedIn)
+        // Deduplicação, da evidência mais forte para a mais fraca:
+        // 1º fonte + id externo; 2º id externo em outra busca do MESMO site (o id é do site, não da busca —
+        //    título ou local editados não criam outra vaga); 3º identity hash; 4º mesmo link, para fontes sem
+        //    id externo (o título de um cartão HTML pode mudar a cada dia); 5º empresa + título + cidade (a
+        //    MESMA vaga vinda de fontes diferentes, ex.: Workday e LinkedIn).
         UUID companyId = company != null ? company.getId() : source.getCompanyId();
-        Optional<Job> existing = externalJob.externalId() != null
-                ? jobRepository.findBySourceIdAndExternalId(source.getId(), externalJob.externalId())
-                : Optional.empty();
+        Optional<Job> existing = Optional.empty();
+        if (hasExternalId) {
+            existing = jobRepository.findBySourceIdAndExternalId(source.getId(), externalJob.externalId());
+            if (existing.isEmpty()) {
+                boolean siteWide = source.getSourceType().hasSiteWideJobIds();
+                existing = jobRepository.findByExternalIdAndSourceType(externalJob.externalId(), source.getSourceType())
+                        .stream()
+                        .filter(j -> siteWide || j.getCompanyId().equals(companyId))
+                        .findFirst();
+            }
+        }
         if (existing.isEmpty()) {
             existing = jobRepository.findByIdentityHash(identityHash);
         }
-        if (existing.isEmpty()) {
+        if (existing.isEmpty() && !hasExternalId && externalJob.applyUrl() != null) {
+            existing = jobRepository.findByApplyUrlOrderByFirstSeenAtAsc(externalJob.applyUrl()).stream().findFirst();
+        }
+        if (existing.isEmpty() && !isAggregator(company)) {
             // Mesma vaga vinda de outra fonte: mesma empresa, mesmo título e mesma cidade (ou cidade não
-            // informada) — sem a cidade, "Dev Júnior" em SP e no Rio virariam uma vaga só
+            // informada) — sem a cidade, "Dev Júnior" em SP e no Rio virariam uma vaga só. Não vale para a
+            // "empresa" de um agregador (InfoJobs, oTrainee): ali o mesmo título é de empresas diferentes.
             String titleKey = normalizer.dedupKey(externalJob.title());
             existing = jobRepository.findByCompanyId(companyId).stream()
                     .filter(j -> normalizer.dedupKey(j.getTitle()).equals(titleKey))
@@ -229,7 +285,14 @@ public class CollectionService {
                 job.setApplyUrl(externalJob.applyUrl()); // prefere o link direto do ATS
             }
 
-            boolean sameSource = source.getId().equals(job.getSourceId());
+            // Origem do conteúdo: o MESMO anúncio — mesmo id externo vindo da própria fonte ou, sem id externo, o
+            // mesmo link (várias buscas HTML listam a mesma página). Outro anúncio de título igual fundido nesta
+            // vaga (ex.: duas vagas "Senior Software Engineer" no mesmo quadro) NÃO atualiza o conteúdo: os dois
+            // se sobrescreviam a cada coleta, gerando versões, reavaliações e releituras da IA sem fim.
+            boolean sameSource = hasExternalId
+                    ? source.getId().equals(job.getSourceId()) && externalJob.externalId().equals(job.getExternalId())
+                    : job.getExternalId() == null && externalJob.applyUrl() != null
+                            && externalJob.applyUrl().equals(job.getApplyUrl());
             boolean hasDescription = externalJob.description() != null && !externalJob.description().isBlank();
             boolean changed = false;
             boolean reevaluate = job.getCareerTrack() == null;
@@ -260,17 +323,21 @@ public class CollectionService {
                 log.info("Vaga alterada pela fonte (versão anterior guardada): {}", job.getTitle());
             }
 
+            // A vaga pode ter sido reconhecida pelo id externo com outro nome de empresa no anúncio
+            // ("Confidencial" × "Confidential"): a avaliação usa a empresa da vaga guardada
+            Company jobCompany = company != null && company.getId().equals(job.getCompanyId()) ? company
+                    : companyRepository.findById(job.getCompanyId()).orElse(company);
             if (reevaluate) {
-                evaluationService.analyze(job, company);
+                evaluationService.analyze(job, jobCompany);
             }
             jobRepository.save(job);
-            salaryEstimator.sync(job, company != null ? company.getName() : null);
+            salaryEstimator.sync(job, jobCompany != null ? jobCompany.getName() : null);
             List<PersonalizationService.Outcome> outcomes = reevaluate
-                    ? personalization.evaluateForAllUsers(job, company)
+                    ? personalization.evaluateForAllUsers(job, jobCompany)
                     // Urgente já conhecida mas ainda não notificada a algum usuário (ex.: antes da busca prioritária)
-                    : personalization.evaluateUrgentPending(job, company);
+                    : personalization.evaluateUrgentPending(job, jobCompany);
             if (!aiAlertGate.shouldDefer(job)) {
-                alerts.alert(job, company, outcomes);
+                alerts.alert(job, jobCompany, outcomes);
             }
             return new boolean[]{false, changed};
         }
@@ -332,6 +399,11 @@ public class CollectionService {
         int closed = 0;
         for (Job job : jobRepository.findOpenBySource(source.getId())) {
             if (job.getExternalId() != null && !seen.contains(job.getExternalId())) {
+                // Vista nesta coleta por outro anúncio de mesmo título fundido nela: o anúncio original saiu do
+                // quadro, mas a vaga continua aberta (antes era reaberta e encerrada de novo a cada coleta)
+                if (job.getLastSeenAt() != null && !job.getLastSeenAt().isBefore(now)) {
+                    continue;
+                }
                 job.close(now);
                 jobRepository.save(job);
                 closed++;

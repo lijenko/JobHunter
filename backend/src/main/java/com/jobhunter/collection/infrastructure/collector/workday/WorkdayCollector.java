@@ -23,11 +23,34 @@ import java.util.Map;
  * Endpoint esperado (API cxs consumida pelo próprio site de carreiras):
  * https://{tenant}.wd{n}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs
  * O campo configuration da fonte define o searchText da busca.
+ *
+ * <p>A busca é paginada ({@value #PAGE_SIZE} por página, até {@value #MAX_PAGES} páginas): antes só as 20
+ * primeiras vagas eram lidas. A descrição de cada vaga (uma requisição por vaga) fica em cache por 24 h,
+ * para que mais páginas não multipliquem as requisições a cada coleta.</p>
  */
 @Component
 public class WorkdayCollector implements JobCollector {
 
     private static final Logger log = LoggerFactory.getLogger(WorkdayCollector.class);
+
+    static final int PAGE_SIZE = 20;
+    /** 15 páginas = 300 vagas: a busca "tecnologia" do Santander tinha 284 em 24/11/2026. */
+    static final int MAX_PAGES = 15;
+    private static final java.time.Duration DETAIL_TTL = java.time.Duration.ofHours(24);
+    private static final int DETAIL_CACHE_SIZE = 1000;
+    private static final long DETAIL_DELAY_MS = 150;
+
+    private record CachedDetail(String description, Instant fetchedAt) {
+    }
+
+    /** Descrições já lidas (por URL de detalhe), relidas depois de {@link #DETAIL_TTL}. */
+    private final Map<String, CachedDetail> details = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, CachedDetail> eldest) {
+                    return size() > DETAIL_CACHE_SIZE;
+                }
+            });
 
     private final SafeHttpClient httpClient;
     private final ObjectMapper objectMapper;
@@ -47,42 +70,90 @@ public class WorkdayCollector implements JobCollector {
         Instant startedAt = Instant.now();
         try {
             String searchText = source.getConfiguration() != null ? source.getConfiguration() : "";
-            String body = objectMapper.writeValueAsString(Map.of(
-                    "appliedFacets", Map.of(),
-                    "limit", 20,
-                    "offset", 0,
-                    "searchText", searchText
-            ));
-            String response = httpClient.postJson(source.getEndpointUrl(), body);
-            JsonNode root = objectMapper.readTree(response);
-            JsonNode postings = root.path("jobPostings");
-
             String publicBase = derivePublicBase(source.getEndpointUrl());
             String cxsBase = source.getEndpointUrl().replaceAll("/jobs$", "");
 
-            List<ExternalJob> jobs = new ArrayList<>();
-            for (JsonNode node : postings) {
-                String title = node.path("title").asText(null);
-                String externalPath = node.path("externalPath").asText(null);
-                String location = node.path("locationsText").asText(null);
-                String externalId = node.path("bulletFields").isArray() && node.path("bulletFields").size() > 0
-                        ? node.path("bulletFields").get(0).asText(null)
-                        : null;
-                Instant publishedAt = parsePostedOn(node.path("postedOn").asText(null));
-
-                if (title == null || externalPath == null) {
-                    continue;
+            // Por caminho da vaga: a mesma vaga pode reaparecer entre páginas se o quadro mudar durante a coleta
+            Map<String, ExternalJob> byPath = new java.util.LinkedHashMap<>();
+            int total = -1;
+            for (int page = 0; page < MAX_PAGES; page++) {
+                int offset = page * PAGE_SIZE;
+                String body = objectMapper.writeValueAsString(Map.of(
+                        "appliedFacets", Map.of(),
+                        "limit", PAGE_SIZE,
+                        "offset", offset,
+                        "searchText", searchText
+                ));
+                JsonNode root;
+                try {
+                    root = objectMapper.readTree(httpClient.postJson(source.getEndpointUrl(), body));
+                } catch (java.io.IOException e) {
+                    if (page == 0) {
+                        throw e;
+                    }
+                    // Página posterior indisponível: fica com o que já foi coletado
+                    log.warn("Workday: página {} de '{}' falhou ({}); seguindo com {} vagas",
+                            page + 1, source.getName(), e.getMessage(), byPath.size());
+                    break;
                 }
-                String applyUrl = publicBase + externalPath;
-                String description = fetchDescription(cxsBase, externalPath);
-                jobs.add(new ExternalJob(externalId, title, description, location, applyUrl, applyUrl, publishedAt, null));
+                if (page == 0) {
+                    // O total só é confiável na primeira página (algumas instalações devolvem 0 nas seguintes)
+                    total = root.path("total").asInt(-1);
+                }
+                JsonNode postings = root.path("jobPostings");
+                int received = 0;
+                int before = byPath.size();
+                for (JsonNode node : postings) {
+                    received++;
+                    String title = node.path("title").asText(null);
+                    String externalPath = node.path("externalPath").asText(null);
+                    if (title == null || externalPath == null || byPath.containsKey(externalPath)) {
+                        continue;
+                    }
+                    String location = node.path("locationsText").asText(null);
+                    String externalId = node.path("bulletFields").isArray() && node.path("bulletFields").size() > 0
+                            ? node.path("bulletFields").get(0).asText(null)
+                            : null;
+                    Instant publishedAt = parsePostedOn(node.path("postedOn").asText(null));
+                    String applyUrl = publicBase + externalPath;
+                    String description = description(cxsBase, externalPath);
+                    byPath.put(externalPath, new ExternalJob(externalId, title, description, location,
+                            applyUrl, applyUrl, publishedAt, null));
+                }
+                boolean lastPage = received < PAGE_SIZE || byPath.size() == before
+                        || (total >= 0 && offset + PAGE_SIZE >= total);
+                if (lastPage) {
+                    break;
+                }
             }
-            log.info("Workday: {} vagas coletadas de '{}'", jobs.size(), source.getName());
+
+            List<ExternalJob> jobs = new ArrayList<>(byPath.values());
+            log.info("Workday: {} vagas coletadas de '{}'{}", jobs.size(), source.getName(),
+                    total > jobs.size() ? " (a busca tem " + total + ")" : "");
             return CollectionResult.success(source.getId(), startedAt, jobs);
         } catch (Exception e) {
             log.error("Falha na coleta Workday de {}: {}", source.getName(), e.getMessage());
             return CollectionResult.failure(source.getId(), startedAt, "WORKDAY_ERROR", e.getMessage());
         }
+    }
+
+    /** Descrição da vaga, do cache quando lida há menos de 24 h. Falhas não ficam em cache (nova tentativa na próxima coleta). */
+    private String description(String cxsBase, String externalPath) {
+        String key = cxsBase + externalPath;
+        CachedDetail cached = details.get(key);
+        if (cached != null && cached.fetchedAt().isAfter(Instant.now().minus(DETAIL_TTL))) {
+            return cached.description();
+        }
+        String description = fetchDescription(cxsBase, externalPath);
+        if (description != null) {
+            details.put(key, new CachedDetail(description, Instant.now()));
+        }
+        try {
+            Thread.sleep(DETAIL_DELAY_MS); // até 300 vagas por coleta: não dispara tudo de uma vez
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return description;
     }
 
     /**
@@ -108,7 +179,7 @@ public class WorkdayCollector implements JobCollector {
     /**
      * Converte "Posted Today" / "Posted Yesterday" / "Posted 3 Days Ago" /
      * "Posted 30+ Days Ago" em data aproximada. Vagas "30+" viram 31 dias
-     * (e são bloqueadas pela regra de notificação de 7 dias).
+     * (e são bloqueadas pela regra de notificação de 14 dias).
      */
     private Instant parsePostedOn(String postedOn) {
         if (postedOn == null || postedOn.isBlank()) return null;

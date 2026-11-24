@@ -30,6 +30,14 @@ public class Company {
     @Column(nullable = false)
     private boolean active = true;
 
+    /** Porte da empresa-alvo: GRANDE ou MEDIO (null = não classificada). */
+    @Column(name = "size_tier", length = 20)
+    private String sizeTier;
+
+    /** Segmento de atuação (ex.: "Banco", "Fintech", "Consultoria e tecnologia"). */
+    @Column(length = 100)
+    private String segment;
+
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -62,6 +70,11 @@ public class Company {
     public int getPriority() { return priority; }
     public boolean isActive() { return active; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getSizeTier() { return sizeTier; }
+    public String getSegment() { return segment; }
+
+    public void setSizeTier(String sizeTier) { this.sizeTier = sizeTier; }
+    public void setSegment(String segment) { this.segment = segment; }
 
     public void setName(String name) { this.name = name; }
     public void setActive(boolean active) { this.active = active; }

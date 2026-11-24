@@ -147,8 +147,11 @@ export const api = {
     request<SettingsPreview>('/api/v1/settings/preview', { method: 'POST', body: JSON.stringify(settings), signal }),
 
   // Vagas
-  radar: (window: RadarWindow, unseenOnly: boolean, limit = 10) =>
-    request<Job[]>(`/api/v1/jobs/radar?window=${window}&unseenOnly=${unseenOnly}&limit=${limit}`),
+  radar: (window: RadarWindow, unseenOnly: boolean, limit = 10, company = '') => {
+    const query = new URLSearchParams({ window, unseenOnly: String(unseenOnly), limit: String(limit) })
+    if (company.trim()) query.set('company', company.trim())
+    return request<Job[]>(`/api/v1/jobs/radar?${query}`)
+  },
   jobs: (params: { visibility: Visibility; sort: string; page: number; size?: number; q?: string }) => {
     const query = new URLSearchParams({ sort: params.sort, page: String(params.page), size: String(params.size ?? 20) })
     if (params.q) {

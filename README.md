@@ -136,7 +136,7 @@ Referência completa com campos, validações e exemplos: [`HeadHunter AI.md`](H
 ## 🧪 Testes
 
 ```powershell
-cd backend;  ..\.tools\apache-maven-3.9.9\bin\mvn.cmd test    # 178 testes (JUnit, MockMvc, H2 em memória, sem rede)
+cd backend;  ..\.tools\apache-maven-3.9.9\bin\mvn.cmd test    # 209 testes (JUnit, MockMvc, H2 em memória, sem rede)
 cd frontend; npm.cmd run typecheck; npm.cmd test              # tipos + 24 testes Vitest
 ```
 

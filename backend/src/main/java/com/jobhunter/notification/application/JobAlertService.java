@@ -38,17 +38,20 @@ public class JobAlertService {
     private final NotificationTemplates templates;
     private final NotificationChannels channels;
     private final PrioritySearchProperties prioritySearch;
+    private final com.jobhunter.job.application.JobNormalizer normalizer;
     private final int minimumNotificationScore;
 
     public JobAlertService(NotificationRepository notifications, UserJobStateRepository states,
                            NotificationTemplates templates, NotificationChannels channels,
                            PrioritySearchProperties prioritySearch,
+                           com.jobhunter.job.application.JobNormalizer normalizer,
                            @Value("${job-hunter.matching.minimum-notification-score:60}") int minimumNotificationScore) {
         this.notifications = notifications;
         this.states = states;
         this.templates = templates;
         this.channels = channels;
         this.prioritySearch = prioritySearch;
+        this.normalizer = normalizer;
         this.minimumNotificationScore = minimumNotificationScore;
     }
 
@@ -56,7 +59,7 @@ public class JobAlertService {
     public int alert(Job job, Company company, List<Outcome> outcomes) {
         int queued = 0;
         for (Outcome outcome : outcomes) {
-            if (shouldNotify(job, outcome)) {
+            if (shouldNotify(job, company, outcome)) {
                 enqueue(job, company, outcome);
                 queued++;
             }
@@ -64,7 +67,7 @@ public class JobAlertService {
         return queued;
     }
 
-    private boolean shouldNotify(Job job, Outcome outcome) {
+    private boolean shouldNotify(Job job, Company company, Outcome outcome) {
         if (outcome.result() == null || !outcome.visible()) {
             return false;
         }
@@ -88,12 +91,28 @@ public class JobAlertService {
         if (notifications.existsByDedupeKey(Notification.dedupeKey(userId, NotificationChannels.TELEGRAM, job.getId()))) {
             return false;
         }
-        if (job.getNormalizedTitle() != null
-                && notifications.alreadyNotifiedSameJob(userId, job.getCompanyId(), job.getNormalizedTitle())) {
+        if (alreadyNotifiedSamePosting(userId, job, company)) {
             log.info("Notificação suprimida (mesma vaga já enviada por outra fonte): {}", job.getTitle());
             return false;
         }
         return true;
+    }
+
+    /**
+     * A MESMA vaga já chegou ao usuário por outra fonte: mesma empresa, mesmo título (sem acentos nem
+     * pontuação) e mesma cidade (ou cidade não informada). Vagas diferentes da mesma empresa — "Desenvolvedor
+     * Java Júnior" e "Desenvolvedor React Júnior" — são avisadas separadamente. Não se aplica à "empresa" de
+     * um agregador, onde o mesmo título é de empresas diferentes.
+     */
+    private boolean alreadyNotifiedSamePosting(UUID userId, Job job, Company company) {
+        if (job.getTitle() == null || (company != null && "AGGREGATOR".equalsIgnoreCase(company.getCategory()))) {
+            return false;
+        }
+        String titleKey = normalizer.dedupKey(job.getTitle());
+        return notifications.findNotifiedJobsOfCompany(userId, job.getCompanyId()).stream()
+                .filter(other -> !other.getId().equals(job.getId()))
+                .anyMatch(other -> normalizer.dedupKey(other.getTitle()).equals(titleKey)
+                        && normalizer.sameCityOrUnknown(other.getLocation(), job.getLocation()));
     }
 
     private void enqueue(Job job, Company company, Outcome outcome) {

@@ -21,14 +21,31 @@ public class DataSeeder {
 
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
 
+    private final com.jobhunter.company.application.CompanyClassifier classifier;
+
+    public DataSeeder(com.jobhunter.company.application.CompanyClassifier classifier) {
+        this.classifier = classifier;
+    }
+
     /**
-     * oTrainee é um WordPress: as vagas ficam em posts com data no path
-     * (ex.: /2026/08/12/programa-de-trainee-ambev-2026/). O filtro por regex captura
-     * esses links, "details" busca a descrição na página do post e "location" garante
-     * a localização exigida pelas regras de notificação.
+     * oTrainee: as vagas ficam em páginas com data no path (ex.: /2026/08/12/programa-de-trainee-ambev-2026/).
+     * O filtro por regex captura esses links, "details" busca a descrição e o título (h1) na página da vaga,
+     * "location" garante a localização exigida pelas regras de notificação e "title=slug" tira o título do
+     * link quando a página não pôde ser lida — o texto do cartão junta empresa, cursos e a contagem regressiva
+     * ("Fecha em 8 dias"), que muda todo dia.
      */
     private static final String OTRAINEE_CONFIG =
-            "regex:otrainee\\.com\\.br/\\d{4}/\\d{2}/\\d{2}/|details|location=Brasil";
+            "regex:otrainee\\.com\\.br/\\d{4}/\\d{2}/\\d{2}/|details|location=Brasil|title=slug";
+
+    /**
+     * Fontes que deixaram de funcionar e são desativadas (conferido em 24/11/2026):
+     * <ul>
+     *   <li>"Nubank Greenhouse": o quadro responde 200 com zero vagas (o Nubank saiu do Greenhouse). As vagas
+     *       do Nubank continuam vindo das buscas do LinkedIn (inclusive a prioritária).</li>
+     *   <li>"CloudWalk Lever": HTTP 404 desde 29/10/2026 (a CloudWalk saiu do Lever).</li>
+     * </ul>
+     */
+    private static final java.util.Set<String> RETIRED_SOURCES = java.util.Set.of("Nubank Greenhouse", "CloudWalk Lever");
 
     @Bean
     CommandLineRunner seedData(CompanyRepository companyRepository, JobSourceRepository sourceRepository) {
@@ -36,18 +53,13 @@ public class DataSeeder {
             // ── Empresas com página de carreira estruturada ──────────────────
             Company nubank = ensureCompany(companyRepository, "Nubank", "nubank", "FINTECH", 1,
                     "https://international.nubank.com.br/careers/");
-            ensureSource(sourceRepository, nubank, "Nubank Greenhouse", SourceType.GREENHOUSE,
-                    "https://boards-api.greenhouse.io/v1/boards/nubank/jobs?content=true");
 
             Company quintoAndar = ensureCompany(companyRepository, "QuintoAndar", "quintoandar", "TECH", 1,
                     "https://carreiras.quintoandar.com.br/");
             ensureSource(sourceRepository, quintoAndar, "QuintoAndar Greenhouse", SourceType.GREENHOUSE,
                     "https://boards-api.greenhouse.io/v1/boards/quintoandar/jobs?content=true");
 
-            Company cloudwalk = ensureCompany(companyRepository, "CloudWalk", "cloudwalk", "FINTECH", 2,
-                    "https://cloudwalk.io/jobs");
-            ensureSource(sourceRepository, cloudwalk, "CloudWalk Lever", SourceType.LEVER,
-                    "https://api.lever.co/v0/postings/cloudwalk?mode=json");
+            ensureCompany(companyRepository, "CloudWalk", "cloudwalk", "FINTECH", 2, "https://cloudwalk.io/jobs");
 
             Company wellhub = ensureCompany(companyRepository, "Wellhub (Gympass)", "wellhub", "TECH", 2,
                     "https://wellhub.com/en/careers/");
@@ -161,6 +173,29 @@ public class DataSeeder {
                     linkedInSearch("(\"analista de sistemas\" OR \"analista desenvolvedor\" OR \"analista de desenvolvimento\") AND (junior OR jr)"));
             ensureSource(sourceRepository, linkedin, "LinkedIn: IA generativa junior BR (14 dias)", SourceType.LINKEDIN,
                     linkedInSearch("(\"gen ai\" OR genai OR \"ia generativa\" OR \"inteligência artificial\" OR \"AI engineer\" OR LLM) AND (junior OR jr OR trainee)"));
+
+            // ── Objetivo de carreira (DevSecOps): DevOps/SRE/Cloud e segurança ──
+            // Os cargos-alvo do perfil incluem DevSecOps, DevOps, SRE, Platform, Cloud e AppSec, mas só existia
+            // "Gupy: devops": essas vagas só chegavam quando caíam por acaso nas buscas de desenvolvedor.
+            // No LinkedIn são só DUAS buscas combinadas, para não aumentar o volume de requisições (429).
+            ensureSource(sourceRepository, linkedin, "LinkedIn: DevOps/SRE/Cloud junior BR (14 dias)", SourceType.LINKEDIN,
+                    linkedInSearch("(devops OR sre OR \"site reliability\" OR \"platform engineer\" OR cloud OR infraestrutura) AND (junior OR jr OR trainee)"));
+            ensureSource(sourceRepository, linkedin, "LinkedIn: segurança/AppSec junior BR (14 dias)", SourceType.LINKEDIN,
+                    linkedInSearch("(devsecops OR appsec OR \"application security\" OR \"segurança da informação\" OR cybersecurity OR cibersegurança OR \"security engineer\") AND (junior OR jr OR trainee)"));
+            ensureSource(sourceRepository, gupy, "Gupy: sre", SourceType.GUPY,
+                    "https://portal.gupy.io/job-search/term=sre");
+            ensureSource(sourceRepository, gupy, "Gupy: cloud", SourceType.GUPY,
+                    "https://portal.gupy.io/job-search/term=cloud");
+            ensureSource(sourceRepository, gupy, "Gupy: devsecops", SourceType.GUPY,
+                    "https://portal.gupy.io/job-search/term=devsecops");
+            ensureSource(sourceRepository, gupy, "Gupy: segurança da informação", SourceType.GUPY,
+                    "https://portal.gupy.io/job-search/term=seguran%C3%A7a%20da%20informa%C3%A7%C3%A3o");
+            ensureSource(sourceRepository, gupy, "Gupy: analista de infraestrutura", SourceType.GUPY,
+                    "https://portal.gupy.io/job-search/term=analista%20de%20infraestrutura");
+            ensureSource(sourceRepository, vagas, "Vagas.com: devops", SourceType.VAGAS_COM,
+                    "https://www.vagas.com.br/vagas-de-devops");
+            ensureSource(sourceRepository, vagas, "Vagas.com: segurança da informação", SourceType.VAGAS_COM,
+                    "https://www.vagas.com.br/vagas-de-seguranca-da-informacao");
 
             // ── Busca AMPLA por trainee (não-tech é filtrado pelo score) ─────
             ensureSource(sourceRepository, gupy, "Gupy: trainee (ampla)", SourceType.GUPY,
@@ -288,7 +323,7 @@ public class DataSeeder {
             ensureSource(sourceRepository, pagbank, "Gupy: PagBank (empresa)", SourceType.GUPY,
                     "https://employability-portal.gupy.io/api/v1/jobs?term=PagBank&limit=100&offset=0");
 
-            // Nubank já tem fonte Greenhouse; garante prioridade 1 e buscas trainee
+            // Nubank: o quadro do Greenhouse ficou vazio (fonte aposentada); a cobertura vem do LinkedIn
             ensureSource(sourceRepository, linkedin, "LinkedIn: Nubank BR (14 dias)", SourceType.LINKEDIN,
                     "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=nubank&location=Brazil&f_TPR=r1209600&start=0");
 
@@ -321,9 +356,106 @@ public class DataSeeder {
 
             seedPrioritySearch(companyRepository, sourceRepository, santander, nubank, itau, btg);
 
+            retireSources(sourceRepository);
+            tuneSources(sourceRepository);
+
             log.info("Seed concluído: {} empresas e {} fontes.",
                     companyRepository.count(), sourceRepository.count());
         };
+    }
+
+    /** Desativa as fontes de {@link #RETIRED_SOURCES} em bancos que já as tinham (o histórico de coletas fica). */
+    void retireSources(JobSourceRepository repository) {
+        for (JobSource source : repository.findAll()) {
+            if (source.isActive() && RETIRED_SOURCES.contains(source.getName())) {
+                source.setActive(false);
+                repository.save(source);
+                log.info("Fonte desativada (deixou de funcionar): {}", source.getName());
+            }
+        }
+    }
+
+    /** Intervalo padrão antigo (15 min) — só ele é ajustado; intervalos alterados à mão são respeitados. */
+    private static final int LEGACY_INTERVAL_SECONDS = 900;
+    /** LinkedIn: buscas de 14/30 dias não mudam de minuto a minuto; o acesso anônimo tem limite baixo (429). */
+    private static final int LINKEDIN_INTERVAL_SECONDS = 3600;
+    private static final int LINKEDIN_PRIORITY_INTERVAL_SECONDS = 1800;
+    private static final int GUPY_INTERVAL_SECONDS = 1800;
+
+    /**
+     * Reduz o volume de requisições (causa dos HTTP 429):
+     * <ul>
+     *   <li>desativa buscas do LinkedIn REPETIDAS (mesmas palavras-chave; ex.: "(7 dias)" antigas, contidas nas
+     *       "(14 dias)") — fica a de janela maior, preferindo a prioritária;</li>
+     *   <li>amplia o intervalo do LinkedIn (1 h; prioritárias 30 min) e da Gupy (30 min).</li>
+     * </ul>
+     */
+    void tuneSources(JobSourceRepository repository) {
+        java.util.List<JobSource> linkedin = repository.findAll().stream()
+                .filter(s -> s.isActive() && s.getSourceType() == SourceType.LINKEDIN)
+                .toList();
+        java.util.Map<String, java.util.List<JobSource>> byKeywords = new java.util.HashMap<>();
+        for (JobSource s : linkedin) {
+            String keywords = queryParam(s.getEndpointUrl(), "keywords");
+            if (keywords != null) {
+                byKeywords.computeIfAbsent(keywords.toLowerCase(java.util.Locale.ROOT).trim(), k -> new java.util.ArrayList<>()).add(s);
+            }
+        }
+        int deactivated = 0;
+        for (java.util.List<JobSource> group : byKeywords.values()) {
+            if (group.size() < 2) continue;
+            JobSource keep = group.stream()
+                    .max(java.util.Comparator.comparingLong((JobSource s) -> windowSeconds(s.getEndpointUrl()))
+                            .thenComparing(JobSource::isPriority)
+                            .thenComparing(JobSource::getName, java.util.Comparator.reverseOrder()))
+                    .orElseThrow();
+            for (JobSource s : group) {
+                if (s != keep) {
+                    s.setActive(false);
+                    repository.save(s);
+                    deactivated++;
+                    log.info("Fonte repetida desativada: '{}' (coberta por '{}')", s.getName(), keep.getName());
+                }
+            }
+        }
+
+        int retuned = 0;
+        for (JobSource s : repository.findAll()) {
+            if (!s.isActive() || s.getPollingIntervalSeconds() != LEGACY_INTERVAL_SECONDS) continue;
+            int target = switch (s.getSourceType()) {
+                case LINKEDIN -> s.isPriority() ? LINKEDIN_PRIORITY_INTERVAL_SECONDS : LINKEDIN_INTERVAL_SECONDS;
+                case GUPY -> GUPY_INTERVAL_SECONDS;
+                default -> LEGACY_INTERVAL_SECONDS;
+            };
+            if (target != LEGACY_INTERVAL_SECONDS) {
+                s.setPollingIntervalSeconds(target);
+                repository.save(s);
+                retuned++;
+            }
+        }
+        if (deactivated > 0 || retuned > 0) {
+            log.info("Volume de coleta ajustado: {} fonte(s) repetida(s) desativada(s), {} com intervalo ampliado.",
+                    deactivated, retuned);
+        }
+    }
+
+    /** Janela de publicação da busca do LinkedIn (f_TPR=r{segundos}); 0 se ausente. */
+    static long windowSeconds(String url) {
+        String tpr = queryParam(url, "f_TPR");
+        if (tpr == null || !tpr.matches("r\\d+")) return 0;
+        return Long.parseLong(tpr.substring(1));
+    }
+
+    private static String queryParam(String url, String name) {
+        int q = url == null ? -1 : url.indexOf('?');
+        if (q < 0) return null;
+        for (String pair : url.substring(q + 1).split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq > 0 && pair.substring(0, eq).equals(name)) {
+                return java.net.URLDecoder.decode(pair.substring(eq + 1), java.nio.charset.StandardCharsets.UTF_8);
+            }
+        }
+        return null;
     }
 
     /** Termos de cargos de entrada usados nas buscas prioritárias do LinkedIn. */
@@ -332,7 +464,6 @@ public class DataSeeder {
 
     /** Fontes já existentes que também entram na busca prioritária. */
     private static final java.util.Set<String> EXISTING_PRIORITY_SOURCES = java.util.Set.of(
-            "Nubank Greenhouse",
             "Santander Workday: tecnologia",
             "Santander Workday: desenvolvedor",
             "Gupy: trainee itau",
@@ -423,7 +554,12 @@ public class DataSeeder {
     private Company ensureCompany(CompanyRepository repository, String name, String slug,
                                   String category, int priority, String careersUrl) {
         return repository.findBySlug(slug)
-                .orElseGet(() -> repository.save(new Company(name, slug, category, priority, careersUrl)));
+                .orElseGet(() -> {
+                    Company created = new Company(name, slug, category, priority, careersUrl);
+                    // Empresa do catálogo (company-classification.csv): a classificação do catálogo prevalece
+                    classifier.apply(created);
+                    return repository.save(created);
+                });
     }
 
     private void ensureSource(JobSourceRepository repository, Company company, String name,

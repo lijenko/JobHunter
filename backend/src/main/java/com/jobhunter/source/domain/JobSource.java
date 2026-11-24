@@ -77,10 +77,22 @@ public class JobSource {
         this.lastFailureAt = now;
         this.consecutiveFailures++;
         if (this.consecutiveFailures >= 5) {
-            // Circuit breaker: abre por 30 minutos após 5 falhas consecutivas
-            this.circuitOpenUntil = now.plusSeconds(1800);
+            // Circuit breaker: abre após 5 falhas seguidas, por 30 min que dobram a cada nova falha (até 24 h) —
+            // fonte quebrada (ex.: 404 permanente) deixa de ser consultada a cada ciclo
+            long minutes = Math.min(24 * 60, 30L << Math.min(6, this.consecutiveFailures - 5));
+            this.circuitOpenUntil = now.plusSeconds(minutes * 60);
+            this.nextRunAt = this.circuitOpenUntil.plusSeconds(jitterSeconds);
+            return;
         }
         this.nextRunAt = now.plusSeconds(pollingIntervalSeconds + jitterSeconds);
+    }
+
+    /**
+     * Site com limite de requisições (HTTP 429): adia a próxima coleta para depois da pausa, sem contar como
+     * falha da fonte (o problema é o volume de acesso ao domínio, não a fonte).
+     */
+    public void postpone(Instant until, long jitterSeconds) {
+        this.nextRunAt = until.plusSeconds(jitterSeconds);
     }
 
     public boolean isCircuitOpen(Instant now) {
@@ -98,6 +110,7 @@ public class JobSource {
     public Instant getLastSuccessAt() { return lastSuccessAt; }
     public Instant getLastFailureAt() { return lastFailureAt; }
     public int getConsecutiveFailures() { return consecutiveFailures; }
+    public Instant getCircuitOpenUntil() { return circuitOpenUntil; }
     public boolean isActive() { return active; }
     public boolean isPriority() { return Boolean.TRUE.equals(priority); }
 

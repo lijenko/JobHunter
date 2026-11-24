@@ -162,25 +162,56 @@ public class JobController {
     /**
      * Meu radar: as melhores vagas visíveis para o usuário (nota dele), abertas, na janela pedida.
      * {@code unseenOnly} esconde as que ele já abriu, para não repetir sugestões.
+     * {@code company} filtra pelo nome da empresa (trecho do nome, sem diferenciar maiúsculas nem acentos).
      */
     @GetMapping("/radar")
     public List<JobResponse> radar(@RequestParam(name = "window", defaultValue = "WEEK") RadarWindow window,
                                    @RequestParam(name = "limit", defaultValue = "10") int limit,
-                                   @RequestParam(name = "unseenOnly", defaultValue = "false") boolean unseenOnly) {
-        Instant startOfToday = java.time.LocalDate.now(RADAR_ZONE).atStartOfDay(RADAR_ZONE).toInstant();
+                                   @RequestParam(name = "unseenOnly", defaultValue = "false") boolean unseenOnly,
+                                   @RequestParam(name = "company", required = false) String company) {
+        java.time.LocalDate today = java.time.LocalDate.now(RADAR_ZONE);
+        Instant startOfToday = today.atStartOfDay(RADAR_ZONE).toInstant();
         Instant after = switch (window) {
             case COLLECTED_TODAY -> startOfToday;
             case PUBLISHED_TODAY -> Instant.now().minus(Duration.ofDays(3));
             case WEEK -> Instant.now().minus(Duration.ofDays(7));
         };
-        Page<Job> candidates = jobRepository.findVisibleForUserByScore(user().getId(), after, PageRequest.of(0, 300));
+        UUID userId = user().getId();
+        Page<Job> candidates;
+        String companyQuery = foldForSearch(company);
+        if (companyQuery.isEmpty()) {
+            candidates = jobRepository.findVisibleForUserByScore(userId, after, PageRequest.of(0, 300));
+        } else {
+            Set<UUID> companyIds = companyRepository.findAll().stream()
+                    .filter(c -> foldForSearch(c.getName()).contains(companyQuery))
+                    .map(Company::getId)
+                    .collect(Collectors.toSet());
+            if (companyIds.isEmpty()) {
+                return List.of();
+            }
+            candidates = jobRepository.findVisibleForUserByScoreInCompanies(userId, after, companyIds, PageRequest.of(0, 300));
+        }
         return toResponsePage(candidates).getContent().stream()
                 .filter(j -> j.closedAt() == null)
-                .filter(j -> window != RadarWindow.PUBLISHED_TODAY
-                        || (j.publishedAt() != null && !j.publishedAt().isBefore(startOfToday)))
+                .filter(j -> window != RadarWindow.PUBLISHED_TODAY || publishedOn(j.publishedAt(), today))
                 .filter(j -> !unseenOnly || j.seenAt() == null)
                 .limit(Math.max(1, Math.min(limit, 50)))
                 .toList();
+    }
+
+    /**
+     * A fonte informa a publicação neste dia (no horário de Brasília). Fontes que informam só o dia, como o
+     * LinkedIn, já foram gravadas à meia-noite UTC — 21h da véspera no Brasil —: para essas vale o dia informado.
+     */
+    static boolean publishedOn(Instant publishedAt, java.time.LocalDate day) {
+        if (publishedAt == null) {
+            return false;
+        }
+        if (publishedAt.atZone(RADAR_ZONE).toLocalDate().equals(day)) {
+            return true;
+        }
+        java.time.ZonedDateTime utc = publishedAt.atZone(java.time.ZoneOffset.UTC);
+        return utc.toLocalTime().equals(java.time.LocalTime.MIDNIGHT) && utc.toLocalDate().equals(day);
     }
 
     public record JobDetail(JobResponse job, String description, MatchingService.MatchResult evaluation,
@@ -303,6 +334,13 @@ public class JobController {
 
     private AppUser user() {
         return accounts.current();
+    }
+
+    /** Texto para comparação na busca: minúsculas, sem acentos e com espaços normalizados ("Itaú " → "itau"). */
+    static String foldForSearch(String text) {
+        if (text == null) return "";
+        String decomposed = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD);
+        return decomposed.replaceAll("\\p{M}+", "").toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", " ").trim();
     }
 
     private Job findJob(UUID id) {

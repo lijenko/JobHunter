@@ -14,7 +14,11 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 
 /**
- * Cliente HTTP com timeout, retry com backoff e proteção contra SSRF.
+ * Cliente HTTP com timeout, retry com backoff (408/5xx/rede), controle de taxa por domínio e proteção contra SSRF.
+ *
+ * <p>HTTP 429 NÃO é repetido: insistir logo em seguida só prolonga o bloqueio. O domínio entra em pausa
+ * ({@link HostRateLimiter}) e a chamada lança {@link RateLimitedException} — o coletor guarda o que já obteve e
+ * a fonte é adiada para depois da pausa.</p>
  */
 @Component
 public class SafeHttpClient {
@@ -23,11 +27,19 @@ public class SafeHttpClient {
     private static final int MAX_RETRIES = 3;
     private static final long BACKOFF_SECONDS = 5;
     private static final int MAX_BODY_SIZE = 5 * 1024 * 1024; // 5 MB
+    private static final String BROWSER_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
+
+    private final HostRateLimiter rateLimiter;
+
+    public SafeHttpClient(HostRateLimiter rateLimiter) {
+        this.rateLimiter = rateLimiter;
+    }
 
     public String get(String url) throws IOException, InterruptedException {
         return get(url, false);
@@ -41,9 +53,7 @@ public class SafeHttpClient {
         URI uri = URI.create(url);
         validateUrl(uri);
 
-        String userAgent = browserLike
-                ? "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
-                : "JobHunterBot/0.1 (job monitoring; contact via repository)";
+        String userAgent = browserLike ? BROWSER_UA : "JobHunterBot/0.1 (job monitoring; contact via repository)";
 
         HttpRequest request = HttpRequest.newBuilder(uri)
                 .timeout(Duration.ofSeconds(20))
@@ -52,35 +62,7 @@ public class SafeHttpClient {
                 .header("Accept-Language", "pt-BR,pt;q=0.9,en;q=0.8")
                 .GET()
                 .build();
-
-        IOException lastError = null;
-        for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-            try {
-                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-                int status = response.statusCode();
-                if (status >= 200 && status < 300) {
-                    String body = response.body();
-                    if (body != null && body.length() > MAX_BODY_SIZE) {
-                        throw new IOException("Resposta excede tamanho máximo permitido");
-                    }
-                    return body;
-                }
-                // Erros passíveis de retry: 408, 429, 5xx
-                if (status == 408 || status == 429 || status >= 500) {
-                    lastError = new IOException("HTTP " + status + " em " + url);
-                    log.warn("Tentativa {} falhou com HTTP {} para {}", attempt, status, url);
-                } else {
-                    throw new IOException("HTTP " + status + " em " + url);
-                }
-            } catch (IOException e) {
-                lastError = e;
-                log.warn("Tentativa {} falhou para {}: {}", attempt, url, e.getMessage());
-            }
-            if (attempt < MAX_RETRIES) {
-                Thread.sleep(Duration.ofSeconds(BACKOFF_SECONDS * attempt).toMillis());
-            }
-        }
-        throw lastError != null ? lastError : new IOException("Falha ao consultar " + url);
+        return send(request, url);
     }
 
     /**
@@ -92,33 +74,67 @@ public class SafeHttpClient {
 
         HttpRequest request = HttpRequest.newBuilder(uri)
                 .timeout(Duration.ofSeconds(20))
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36")
+                .header("User-Agent", BROWSER_UA)
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                 .build();
+        return send(request, url);
+    }
 
+    private String send(HttpRequest request, String url) throws IOException, InterruptedException {
+        String host = request.uri().getHost();
         IOException lastError = null;
         for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+            rateLimiter.acquire(host); // em pausa por 429 → RateLimitedException sem fazer a requisição
             try {
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 int status = response.statusCode();
                 if (status >= 200 && status < 300) {
-                    return response.body();
+                    rateLimiter.onSuccess(host);
+                    String body = response.body();
+                    if (body != null && body.length() > MAX_BODY_SIZE) {
+                        throw new IOException("Resposta excede tamanho máximo permitido");
+                    }
+                    return body;
                 }
-                if (status == 408 || status == 429 || status >= 500) {
+                if (status == 429) {
+                    java.time.Instant until = rateLimiter.onRateLimited(host,
+                            HostRateLimiter.parseRetryAfter(response.headers().firstValue("Retry-After").orElse(null)));
+                    throw new RateLimitedException(HostRateLimiter.hostKey(host), until, false);
+                }
+                // Erros passíveis de retry: 408 e 5xx
+                if (status == 408 || status >= 500) {
                     lastError = new IOException("HTTP " + status + " em " + url);
+                    log.warn("Tentativa {} falhou com HTTP {} para {}", attempt, status, url);
                 } else {
-                    throw new IOException("HTTP " + status + " em " + url);
+                    throw new HttpStatusException(status, "HTTP " + status + " em " + url);
                 }
+            } catch (RateLimitedException | HttpStatusException e) {
+                throw e;
             } catch (IOException e) {
                 lastError = e;
+                log.warn("Tentativa {} falhou para {}: {}", attempt, url, e.getMessage());
             }
             if (attempt < MAX_RETRIES) {
                 Thread.sleep(Duration.ofSeconds(BACKOFF_SECONDS * attempt).toMillis());
             }
         }
         throw lastError != null ? lastError : new IOException("Falha ao consultar " + url);
+    }
+
+    /** Resposta 4xx definitiva (exceto 408/429): não adianta repetir. */
+    public static class HttpStatusException extends IOException {
+        private final int status;
+
+        public HttpStatusException(int status, String message) {
+            super(message);
+            this.status = status;
+        }
+
+        public int status() {
+            return status;
+        }
     }
 
     /**

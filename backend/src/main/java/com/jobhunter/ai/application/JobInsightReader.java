@@ -100,11 +100,27 @@ public class JobInsightReader {
             description = description.substring(0, max) + " […]";
         }
         return "Empresa: " + clean(company != null ? company.getName() : "não informada") + "\n"
+                + companyContext(company)
                 + "Título: " + clean(job.getTitle()) + "\n"
                 + "Local: " + clean(job.getLocation()) + "\n"
                 + "Modalidade: " + (job.getWorkMode() != null ? job.getWorkMode().name() : "não informada") + "\n"
                 + "Salário/contrato: " + clean(job.getSalaryInfo()) + " " + clean(job.getContractInfo()) + "\n"
                 + OPEN + "\n" + clean(job.getTitle()) + "\n\n" + description + "\n" + CLOSE;
+    }
+
+    /**
+     * Porte e segmento da empresa (catálogo interno company-classification.csv, não vem do anúncio): ajudam a IA
+     * a ler o contexto (ex.: "Analista" num banco grande × numa consultoria média). Vazio se não classificada.
+     */
+    static String companyContext(Company company) {
+        if (company == null || company.getSizeTier() == null) return "";
+        String size = switch (company.getSizeTier()) {
+            case "GRANDE" -> "grande porte";
+            case "MEDIO" -> "médio porte";
+            default -> company.getSizeTier();
+        };
+        String segment = company.getSegment() == null || company.getSegment().isBlank() ? "" : ", " + clean(company.getSegment());
+        return "Perfil da empresa (cadastro interno): " + size + segment + "\n";
     }
 
     /** Remove os delimitadores de dentro do texto da vaga (ninguém "fecha" o bloco por conta própria). */

@@ -25,6 +25,21 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
 
     Optional<Job> findByIdentityHash(String identityHash);
 
+    /**
+     * A mesma vaga vista por OUTRA busca do mesmo tipo de fonte (ex.: duas buscas do LinkedIn): o id externo é
+     * do site, não da busca. Mais antiga primeiro.
+     */
+    @Query("""
+            SELECT j FROM Job j, JobSource s
+            WHERE s.id = j.sourceId AND s.sourceType = :sourceType AND j.externalId = :externalId
+            ORDER BY j.firstSeenAt ASC
+            """)
+    List<Job> findByExternalIdAndSourceType(@Param("externalId") String externalId,
+                                            @Param("sourceType") com.jobhunter.source.domain.SourceType sourceType);
+
+    /** Vagas com o mesmo link (identidade das fontes sem id externo, como as HTML). Mais antiga primeiro. */
+    List<Job> findByApplyUrlOrderByFirstSeenAtAsc(String applyUrl);
+
     Page<Job> findByFirstSeenAtAfter(Instant after, Pageable pageable);
 
     List<Job> findByFirstSeenAtAfter(Instant after);
@@ -122,6 +137,14 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
     @Query(value = "SELECT j FROM Job j, UserJobMatch m WHERE " + VISIBLE_WHERE + " ORDER BY m.score DESC, j.firstSeenAt DESC",
             countQuery = "SELECT COUNT(j) FROM Job j, UserJobMatch m WHERE " + VISIBLE_WHERE)
     Page<Job> findVisibleForUserByScore(@Param("userId") UUID userId, @Param("after") Instant after, Pageable pageable);
+
+    /** Igual a {@link #findVisibleForUserByScore}, só das empresas informadas (busca por empresa no radar). */
+    @Query(value = "SELECT j FROM Job j, UserJobMatch m WHERE " + VISIBLE_WHERE
+            + " AND j.companyId IN :companyIds ORDER BY m.score DESC, j.firstSeenAt DESC",
+            countQuery = "SELECT COUNT(j) FROM Job j, UserJobMatch m WHERE " + VISIBLE_WHERE + " AND j.companyId IN :companyIds")
+    Page<Job> findVisibleForUserByScoreInCompanies(@Param("userId") UUID userId, @Param("after") Instant after,
+                                                    @Param("companyIds") java.util.Collection<UUID> companyIds,
+                                                    Pageable pageable);
 
     String HIDDEN_WHERE = """
             m.jobId = j.id AND m.userId = :userId AND m.visible = false AND j.firstSeenAt > :after

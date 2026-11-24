@@ -38,7 +38,8 @@ import java.util.regex.Pattern;
  *
  * <p>Endpoints antigos cadastrados nas fontes são convertidos automaticamente para a página de busca
  * (parâmetro {@code jobName}, {@code name} ou {@code term}). Respostas JSON no formato antigo continuam
- * aceitas. Quantidade de páginas: {@code pages=N} na configuração da fonte (padrão 2, máximo 8).</p>
+ * aceitas. Quantidade de páginas: {@code pages=N} na configuração da fonte (padrão 10 = 120 vagas, máximo 20);
+ * a coleta para antes quando a busca não tem mais resultados, então só as buscas grandes usam todas.</p>
  */
 @Component
 public class GupyCollector implements JobCollector {
@@ -46,8 +47,8 @@ public class GupyCollector implements JobCollector {
     private static final Logger log = LoggerFactory.getLogger(GupyCollector.class);
 
     static final String PORTAL_SEARCH = "https://portal.gupy.io/job-search/term=";
-    private static final int DEFAULT_PAGES = 2;
-    private static final int MAX_PAGES = 8;
+    private static final int DEFAULT_PAGES = 10;
+    private static final int MAX_PAGES = 20;
     private static final long PAGE_DELAY_MS = 1000;
     private static final Pattern NEXT_DATA = Pattern.compile(
             "<script id=\"__NEXT_DATA__\" type=\"application/json\"[^>]*>(.*?)</script>", Pattern.DOTALL);
@@ -76,7 +77,25 @@ public class GupyCollector implements JobCollector {
 
             for (int page = 1; page <= pages; page++) {
                 String url = page == 1 ? searchUrl : searchUrl + "&page=" + page;
-                Page result = parse(httpClient.get(url, true), objectMapper);
+                Page result;
+                try {
+                    result = parse(httpClient.get(url, true), objectMapper);
+                } catch (com.jobhunter.shared.http.RateLimitedException e) {
+                    if (byKey.isEmpty()) {
+                        return CollectionResult.failure(source.getId(), startedAt, CollectionResult.RATE_LIMITED, e.getMessage());
+                    }
+                    log.info("Gupy: limite de requisições na página {} de '{}'; seguindo com {} vagas",
+                            page, source.getName(), byKey.size());
+                    break;
+                } catch (IOException e) {
+                    if (byKey.isEmpty()) {
+                        throw e;
+                    }
+                    // Página posterior indisponível: fica com o que já foi coletado
+                    log.warn("Gupy: página {} de '{}' falhou ({}); seguindo com {} vagas",
+                            page, source.getName(), e.getMessage(), byKey.size());
+                    break;
+                }
                 result.jobs().forEach(j -> byKey.putIfAbsent(j.externalId() != null ? j.externalId() : j.applyUrl(), j));
                 if (result.jobs().isEmpty() || !result.hasMore()) {
                     break;

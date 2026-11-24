@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
 @Service
 public class MatchingService {
 
-    public static final String SCORING_VERSION = "2.2";
+    public static final String SCORING_VERSION = "2.3";
 
     /** Sinais de tecnologia (texto normalizado, sem acentos). */
     private static final Pattern TECH_SIGNALS = Pattern.compile(
@@ -279,11 +279,12 @@ public class MatchingService {
             companyDetail = "Empresa não identificada";
         } else if (company.getPriority() == 1) {
             companyValue = 1.0;
-            companyDetail = "Empresa prioritária (" + company.getName() + ")";
-            positives.add("Empresa prioritária: " + company.getName());
+            companyDetail = "Empresa prioridade alta (" + companyLabel(company) + ")";
+            positives.add("Empresa prioridade alta: " + company.getName());
         } else if (company.getPriority() == 2) {
             companyValue = 0.8;
-            companyDetail = "Empresa monitorada (" + company.getName() + ")";
+            companyDetail = "Empresa prioridade média (" + companyLabel(company) + ")";
+            positives.add("Empresa prioridade média: " + company.getName());
         } else if (BANK_FINTECH_BIGTECH.matcher(company.getName()).find()) {
             companyValue = 0.7;
             companyDetail = "Banco/fintech/big tech (" + company.getName() + ")";
@@ -660,6 +661,19 @@ public class MatchingService {
 
     private static double clamp(double v) {
         return Math.max(0, Math.min(1, v));
+    }
+
+    /** "Itaú Unibanco · grande porte · Banco" (porte e segmento do catálogo de empresas-alvo, quando houver). */
+    private static String companyLabel(Company company) {
+        StringBuilder sb = new StringBuilder(company.getName());
+        if (company.getSizeTier() != null) {
+            sb.append(" · ").append("GRANDE".equals(company.getSizeTier()) ? "grande porte"
+                    : "MEDIO".equals(company.getSizeTier()) ? "médio porte" : company.getSizeTier());
+        }
+        if (company.getSegment() != null && !company.getSegment().isBlank()) {
+            sb.append(" · ").append(company.getSegment());
+        }
+        return sb.toString();
     }
 
     private static String safe(String value) {
