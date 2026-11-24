@@ -18,7 +18,7 @@ COPY backend/src ./src
 RUN mvn -B -q -DskipTests package && cp target/job-hunter-*.jar /src/app.jar
 
 # ── Execução ──
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 RUN addgroup -S app && adduser -S -G app app && mkdir -p /app/data /app/frontend && chown -R app:app /app
 WORKDIR /app
 COPY --from=backend --chown=app:app /src/app.jar /app/app.jar
