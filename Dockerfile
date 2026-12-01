@@ -2,7 +2,7 @@
 # Imagem única: frontend React (servido em /app) + backend Spring Boot. Banco: PostgreSQL (DB_URL) ou H2 em /app/data.
 
 # ── Frontend ──
-FROM node:22-alpine AS frontend
+FROM node:25-alpine AS frontend
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
