@@ -1,6 +1,5 @@
 package com.jobhunter.matching.domain;
 
-/** Grupos de vagas afirmativas/exclusivas. O usuário marca de quais faz parte. */
 public enum AffirmativeGroup {
     BLACK_BROWN("Pessoas negras (pretas e pardas)"),
     WOMEN("Mulheres"),

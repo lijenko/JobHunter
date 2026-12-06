@@ -8,15 +8,9 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Uma chamada de IA: o que foi pedido (tipo, versão do prompt, modelo, hash da entrada), o resultado validado
- * ou o erro, e o custo em tokens. Serve de cache (mesma entrada = mesma resposta, sem pagar de novo) e de
- * telemetria de custo.
- */
 @Entity
 @Table(name = "ai_analyses")
 public class AiAnalysis {
-
     public static final String JOB_EXTRACTION = "JOB_EXTRACTION";
     public static final String RESUME_EXTRACTION = "RESUME_EXTRACTION";
     public static final String SUCCESS = "SUCCESS";

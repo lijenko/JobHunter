@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @Validated
 public class CompanyController {
-
     private final CompanyRepository companyRepository;
 
     public CompanyController(CompanyRepository companyRepository) {

@@ -17,7 +17,6 @@ const SORTS = [
   { value: 'publishedAt,desc', label: 'Publicação mais recente' },
 ]
 
-/** Todas as vagas do usuário: abas por visibilidade, busca, ordenação e paginação. */
 export function JobsPage() {
   const [visibility, setVisibility] = useState<Visibility>('VISIBLE')
   const [sort, setSort] = useState(SORTS[0].value)

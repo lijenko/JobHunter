@@ -23,7 +23,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class NotificationWorkerTest {
-
     private final NotificationRepository repository = mock(NotificationRepository.class);
     private final TelegramClient telegram = mock(TelegramClient.class);
     private final NotificationChannels channels = mock(NotificationChannels.class);

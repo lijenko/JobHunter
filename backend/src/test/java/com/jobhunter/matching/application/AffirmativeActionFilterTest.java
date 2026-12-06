@@ -11,7 +11,6 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AffirmativeActionFilterTest {
-
     @Test
     void detectaOsGruposDaVaga() {
         assertThat(AffirmativeActionFilter.detect("Dev Jr - Vaga afirmativa para pessoas pretas e pardas", null))
@@ -31,9 +30,7 @@ class AffirmativeActionFilterTest {
         Set<AffirmativeGroup> mulheresNegras = EnumSet.of(AffirmativeGroup.WOMEN, AffirmativeGroup.BLACK_BROWN);
 
         assertThat(AffirmativeActionFilter.isEligible(EnumSet.noneOf(AffirmativeGroup.class), Set.of())).isTrue();
-        // "pessoas negras e pessoas com deficiência": basta pertencer a um dos grupos
         assertThat(AffirmativeActionFilter.isEligible(negrasEPcd, soNegras)).isTrue();
-        // "mulheres negras": precisa ser mulher E negra
         assertThat(AffirmativeActionFilter.isEligible(mulheresNegras, soNegras)).isFalse();
         assertThat(AffirmativeActionFilter.isEligible(mulheresNegras,
                 EnumSet.of(AffirmativeGroup.WOMEN, AffirmativeGroup.BLACK_BROWN))).isTrue();
@@ -88,7 +85,6 @@ class AffirmativeActionFilterTest {
                         + "com deficiência e mulheres.")).isFalse();
         assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("AI Developer - Junior",
                 "Todas as vagas da empresa são destinadas também para pessoas com deficiência.")).isFalse();
-        // Preferência declarada no título direciona a vaga ao grupo (feedback do usuário: 👎 "afirmativa")
         assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup(
                 "Engenharia de Software JR - (Preferencialmente para Pessoas com Deficiência)", null)).isTrue();
         assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup(

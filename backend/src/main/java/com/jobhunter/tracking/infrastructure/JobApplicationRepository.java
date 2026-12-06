@@ -13,9 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Candidaturas. Toda leitura feita em nome de um usuário filtra por {@code userId} (isolamento). */
 public interface JobApplicationRepository extends JpaRepository<JobApplication, UUID> {
-
     List<JobApplication> findByUserIdOrderByUpdatedAtDesc(UUID userId);
 
     Optional<JobApplication> findByIdAndUserId(UUID id, UUID userId);

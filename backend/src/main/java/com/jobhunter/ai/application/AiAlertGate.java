@@ -20,16 +20,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Com a IA ligada, o alerta de uma vaga nova espera a leitura dela (a nota já sai corrigida: área, nível,
- * suporte, afirmativas). Se a IA não ler a tempo ({@code alert-grace-minutes}) ou falhar, o alerta sai pelas
- * regras — nenhuma vaga boa fica sem aviso. Vagas antigas lidas depois (backlog) não geram alerta retroativo.
- */
 @Service
 public class AiAlertGate {
-
     private static final Logger log = LoggerFactory.getLogger(AiAlertGate.class);
-    /** Só vagas descobertas há menos disso recebem alerta depois da leitura. */
     static final Duration ALERT_WINDOW = Duration.ofHours(24);
 
     private final AiGateway gateway;
@@ -38,7 +31,6 @@ public class AiAlertGate {
     private final PersonalizationService personalization;
     private final JobAlertService alerts;
     private final Duration grace;
-    /** Vagas já liberadas pelo prazo (evita reavaliar a cada rodada). */
     private final Map<UUID, Instant> released = new ConcurrentHashMap<>();
 
     public AiAlertGate(AiGateway gateway, JobRepository jobs, CompanyRepository companies,
@@ -52,21 +44,18 @@ public class AiAlertGate {
         this.grace = Duration.ofMinutes(Math.max(0, graceMinutes));
     }
 
-    /** O alerta desta vaga deve esperar a leitura da IA? */
     public boolean shouldDefer(Job job) {
         return gateway.enabled() && gateway.properties().autoAnalyze() && job.insight() == null
                 && job.getAiFailures() < 3 && !grace.isZero()
                 && job.getFirstSeenAt() != null && job.getFirstSeenAt().isAfter(Instant.now().minus(grace));
     }
 
-    /** Depois da leitura: alerta (com a nota corrigida) se a vaga for recente. */
     public void afterInsight(Job job, Company company, List<PersonalizationService.Outcome> outcomes) {
         if (job.getFirstSeenAt() != null && job.getFirstSeenAt().isAfter(Instant.now().minus(ALERT_WINDOW))) {
             alerts.alert(job, company, outcomes);
         }
     }
 
-    /** Prazo esgotado sem leitura (fila, orçamento ou falha): alerta pelas regras. */
     @Scheduled(fixedDelayString = "${job-hunter.ai.alert-sweep-ms:60000}", initialDelayString = "${job-hunter.ai.alert-sweep-initial-ms:60000}")
     @Transactional
     public void releaseExpired() {

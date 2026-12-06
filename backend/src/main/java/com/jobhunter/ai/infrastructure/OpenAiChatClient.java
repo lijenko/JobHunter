@@ -18,14 +18,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 
-/**
- * Cliente da API Chat Completions (OpenAI e compatíveis), com saída estruturada por JSON Schema
- * ({@code response_format: json_schema, strict}). A chave só vai no cabeçalho Authorization e nunca
- * aparece em logs ou mensagens de erro.
- */
 @Component
 public class OpenAiChatClient implements LlmClient {
-
     private static final Logger log = LoggerFactory.getLogger(OpenAiChatClient.class);
     private static final int MAX_ATTEMPTS = 2;
 
@@ -133,7 +127,6 @@ public class OpenAiChatClient implements LlmClient {
         }
     }
 
-    /** Mensagem de erro do provedor, sem ecoar dados sensíveis. */
     private String describe(int status, String body) {
         String detail = null;
         try {

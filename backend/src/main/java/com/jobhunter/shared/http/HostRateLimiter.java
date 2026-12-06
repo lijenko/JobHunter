@@ -13,19 +13,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Controle de taxa POR DOMÍNIO, compartilhado por todas as fontes (as ~40 buscas do LinkedIn batem no mesmo site):
- * <ul>
- *   <li><b>Espaçamento</b>: intervalo mínimo entre duas requisições ao mesmo domínio (LinkedIn e Gupy têm
- *       limites baixos para acesso anônimo).</li>
- *   <li><b>Pausa após 429</b>: o domínio fica em pausa pelo {@code Retry-After} informado ou, sem ele, por um
- *       tempo que dobra a cada 429 seguido (2 → 4 → 8 … até 30 min). Durante a pausa nenhuma requisição sai —
- *       as fontes daquele domínio são adiadas, não contadas como falha. Um sucesso zera a sequência.</li>
- * </ul>
- */
 @Component
 public class HostRateLimiter {
-
     private static final Logger log = LoggerFactory.getLogger(HostRateLimiter.class);
 
     private final Duration baseCooldown;
@@ -54,7 +43,6 @@ public class HostRateLimiter {
         this.defaultInterval = Duration.ofMillis(Math.max(0, defaultIntervalMs));
     }
 
-    /** Domínio usado como chave: "www.linkedin.com" e "br.linkedin.com" → "linkedin.com"; "x.com.br" → "x.com.br". */
     public static String hostKey(String host) {
         if (host == null) return "";
         String h = host.toLowerCase(Locale.ROOT);
@@ -76,7 +64,6 @@ public class HostRateLimiter {
         }
     }
 
-    /** Até quando o domínio da URL está em pausa por 429 (vazio = liberado). */
     public Optional<Instant> cooldownUntil(String url) {
         State state = states.get(hostKeyOfUrl(url));
         if (state == null) return Optional.empty();
@@ -85,9 +72,6 @@ public class HostRateLimiter {
         }
     }
 
-    /**
-     * Antes de cada requisição: falha na hora se o domínio está em pausa; senão espera a vez (espaçamento mínimo).
-     */
     public void acquire(String host) throws RateLimitedException, InterruptedException {
         String key = hostKey(host);
         State state = states.computeIfAbsent(key, k -> new State());
@@ -107,7 +91,6 @@ public class HostRateLimiter {
         }
     }
 
-    /** Resposta 2xx: zera a sequência de 429 do domínio. */
     public void onSuccess(String host) {
         State state = states.get(hostKey(host));
         if (state != null) {
@@ -117,12 +100,6 @@ public class HostRateLimiter {
         }
     }
 
-    /**
-     * Resposta 429: põe o domínio em pausa.
-     *
-     * @param retryAfter valor do cabeçalho Retry-After (pode ser nulo)
-     * @return até quando o domínio fica em pausa
-     */
     public Instant onRateLimited(String host, Duration retryAfter) {
         String key = hostKey(host);
         State state = states.computeIfAbsent(key, k -> new State());
@@ -141,7 +118,6 @@ public class HostRateLimiter {
         }
     }
 
-    /** Lê o Retry-After (segundos ou data HTTP). */
     static Duration parseRetryAfter(String value) {
         if (value == null || value.isBlank()) return null;
         String v = value.trim();

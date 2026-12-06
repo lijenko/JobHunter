@@ -17,14 +17,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * Configurações de vagas do usuário: quais níveis, modalidades, cidades, áreas e vagas afirmativas
- * aparecem e são notificadas. Salvar reavalia todas as vagas (as ocultas voltam se passarem a cumprir as regras).
- */
 @RestController
 @RequestMapping("/api/v1/settings")
 public class SettingsController {
-
     private final UserSettingsService service;
 
     public SettingsController(UserSettingsService service) {
@@ -41,13 +36,11 @@ public class SettingsController {
         return service.update(request);
     }
 
-    /** Quantas vagas já coletadas ficariam visíveis com estas regras (não grava nada). */
     @PostMapping("/preview")
     public Preview preview(@Valid @RequestBody SettingsRequest request) {
         return service.preview(request);
     }
 
-    /** Opções e rótulos para montar a tela. */
     @GetMapping("/options")
     public Options options() {
         List<Option> seniorities = JobPreferences.CONFIGURABLE_SENIORITIES.stream().sorted()

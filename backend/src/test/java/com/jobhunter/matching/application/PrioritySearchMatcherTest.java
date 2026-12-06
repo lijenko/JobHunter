@@ -9,7 +9,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class PrioritySearchMatcherTest {
-
     private static final MatchProfileProperties PROFILE = new MatchProfileProperties(
             List.of("Java", "Spring Boot", "TypeScript", "Node.js", "PostgreSQL", "AWS", "Docker", "Kubernetes"),
             List.of(), List.of(), List.of(), List.of());
@@ -39,11 +38,9 @@ class PrioritySearchMatcherTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            // empresa fora da lista
             "Programa de Trainee Tech 2026            | Ambev",
             "Software Engineer I                      | Revisa Consultoria",
             "Desenvolvedor Júnior                     | Amazonas Energia",
-            // nível fora do filtro
             "Senior Software Engineer                 | Nubank",
             "Software Engineer II                     | Microsoft",
             "SDE II                                   | Amazon",
@@ -51,7 +48,6 @@ class PrioritySearchMatcherTest {
             "Programa Aprendiz - Vagas para todo o Brasil | Itaú Unibanco",
             "Undergraduate Intern                     | Google",
             "Analista de Sistemas Pleno               | Santander",
-            // júnior em empresa-alvo, mas fora de tecnologia
             "ANL OPER ATACADO JR                      | Itaú Unibanco",
             "ANL ATENDIMENTO HOME BROKER JR           | Itaú Unibanco",
             "Analista de FP&A Júnior                  | Itaú Unibanco",

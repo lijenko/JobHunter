@@ -1,11 +1,9 @@
 import type { CareerTrack, ChannelFields, FilterRule, Preferences, Settings, SettingsView } from '../api/types'
 
-/** Corpo aceito pela API a partir do que o backend devolveu (regras + canal + consentimento + resumo). */
 export function fromView(view: SettingsView): Settings {
   return toSettings(view.preferences, channelFields(view))
 }
 
-/** Campos do usuário (canal, consentimento, resumo) de uma view ou de um formulário. */
 export function channelFields(source: SettingsView | Settings): ChannelFields {
   return {
     sensitiveDataConsent:
@@ -17,7 +15,6 @@ export function channelFields(source: SettingsView | Settings): ChannelFields {
   }
 }
 
-/** Remove a versão e mantém só os campos editáveis (o corpo aceito pela API). */
 export function toSettings(
   source: Preferences | Settings,
   extra: ChannelFields = 'telegramChatId' in source
@@ -46,13 +43,11 @@ export function toSettings(
   }
 }
 
-/** Liga/desliga um item numa lista sem duplicar. */
 export function toggle<T>(list: readonly T[], item: T, on: boolean): T[] {
   const without = list.filter((x) => x !== item)
   return on ? [...without, item] : without
 }
 
-/** Compara configurações ignorando a ordem das listas. */
 export function sameSettings(a: Settings, b: Settings): boolean {
   const norm = (s: Settings) =>
     JSON.stringify(
@@ -65,7 +60,6 @@ export function sameSettings(a: Settings, b: Settings): boolean {
   return norm(a) === norm(b)
 }
 
-/** Primeiros problemas que impedem salvar (o backend valida de novo). */
 export function validate(s: Settings): string[] {
   const problems: string[] = []
   if (s.seniorities.length === 0 && !s.includeUnknownSeniority) {
@@ -92,7 +86,6 @@ export const RULE_LABELS: Record<FilterRule, string> = {
   COMPANY: 'Empresa excluída',
 }
 
-/** Agrupamento das áreas na tela. */
 export const TRACK_GROUPS: { title: string; tracks: CareerTrack[] }[] = [
   { title: 'Rumo a DevSecOps', tracks: ['DEVSECOPS', 'APPSEC', 'SRE', 'PLATFORM', 'DEVOPS', 'CLOUD'] },
   { title: 'Engenharia', tracks: ['BACKEND', 'SOFTWARE', 'INFRASTRUCTURE', 'QA', 'DATA'] },

@@ -15,9 +15,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** DTOs da API de perfil. */
 public final class ProfileDtos {
-
     private ProfileDtos() {
     }
 

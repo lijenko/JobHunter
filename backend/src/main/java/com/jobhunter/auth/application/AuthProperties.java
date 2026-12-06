@@ -2,20 +2,6 @@ package com.jobhunter.auth.application;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/**
- * Autenticação (job-hunter.auth).
- *
- * @param registrationEnabled  permite criar conta pela tela/API
- * @param inviteCode           se preenchido, o cadastro exige este código (piloto fechado)
- * @param minPasswordLength    tamanho mínimo da senha
- * @param resetTokenMinutes    validade do link de redefinição de senha
- * @param logResetLinks        registra o link de redefinição no log (SÓ desenvolvimento, sem e-mail configurado)
- * @param appBaseUrl           URL pública do app (para montar links)
- * @param maxAttempts          tentativas de login/cadastro/redefinição por IP e e-mail na janela
- * @param attemptWindowMinutes janela do limite de tentativas
- * @param googleClientId       OAuth Google (vazio = desligado)
- * @param googleClientSecret   segredo do OAuth Google
- */
 @ConfigurationProperties(prefix = "job-hunter.auth")
 public record AuthProperties(
         Boolean registrationEnabled,
@@ -29,7 +15,6 @@ public record AuthProperties(
         String googleClientId,
         String googleClientSecret
 ) {
-
     public AuthProperties {
         if (registrationEnabled == null) registrationEnabled = true;
         if (minPasswordLength == null || minPasswordLength < 8) minPasswordLength = 10;

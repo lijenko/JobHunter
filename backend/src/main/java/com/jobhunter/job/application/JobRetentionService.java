@@ -13,21 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 
-/**
- * Política de retenção de vagas.
- *
- * <p>Remove vagas globais cuja data de publicação (ou, na ausência dela, a data em que foram vistas pela
- * primeira vez) seja mais antiga que {@code job-hunter.retention.max-age-days}. Score e regras são de cada
- * usuário e só ocultam a vaga para ele — nunca a removem. Favoritas de qualquer usuário (com
- * {@code keep-favorites}) e vagas com candidatura nunca são removidas.</p>
- *
- * <p>A limpeza roda no startup (após o re-score, via {@code RetentionStartupRunner}) e depois
- * periodicamente a cada {@code worker-delay-ms}. Histórico de avaliações, versões e notificações
- * das vagas removidas são limpos junto.</p>
- */
 @Service
 public class JobRetentionService {
-
     private static final Logger log = LoggerFactory.getLogger(JobRetentionService.class);
 
     private final JobRepository jobRepository;
@@ -48,7 +35,6 @@ public class JobRetentionService {
         this.properties = properties;
     }
 
-    /** Executa periodicamente; a primeira execução acontece no startup via RetentionStartupRunner. */
     @Scheduled(fixedDelayString = "${job-hunter.retention.worker-delay-ms:86400000}",
             initialDelayString = "${job-hunter.retention.worker-delay-ms:86400000}")
     public void purgeExpiredJobs() {
@@ -58,11 +44,6 @@ public class JobRetentionService {
         purge();
     }
 
-    /**
-     * Executa a limpeza imediatamente.
-     *
-     * @return quantidade de vagas removidas
-     */
     @Transactional
     public int purge() {
         Instant cutoff = cutoff();
@@ -82,7 +63,6 @@ public class JobRetentionService {
         return removed;
     }
 
-    /** Quantidade de vagas que seriam removidas agora (útil para diagnóstico). */
     public long countExpired() {
         return jobRepository.countExpired(cutoff(), properties.keepFavorites());
     }

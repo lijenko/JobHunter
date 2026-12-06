@@ -22,11 +22,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** Configurações de vagas de um usuário (uma linha por usuário). Listas guardadas como texto. */
 @Entity
 @Table(name = "user_settings")
 public class UserSettings {
-
     @Id
     private UUID id;
 
@@ -77,17 +75,14 @@ public class UserSettings {
     @Column(nullable = false)
     private int version;
 
-    /** Consentimento explícito para guardar grupos de vagas afirmativas (dados sensíveis — LGPD art. 11). */
     private Instant sensitiveConsentAt;
 
-    /** Chat do Telegram do usuário (o dono herda TELEGRAM_CHAT_ID quando vazio). */
     @Column(length = 100)
     private String telegramChatId;
 
     @Column(nullable = false)
     private boolean notificationsEnabled = true;
 
-    /** Resumo diário: as melhores vagas novas, uma vez por dia em {@code digestHour} (horário de Brasília). */
     @Column(nullable = false)
     private boolean digestEnabled;
 
@@ -113,7 +108,6 @@ public class UserSettings {
         this.version = 1;
     }
 
-    /** Aplica novas regras e incrementa a versão. */
     public void apply(JobPreferences p) {
         this.allowedSeniorities = csv(p.seniorities());
         this.includeUnknownSeniority = p.includeUnknownSeniority();
@@ -158,7 +152,6 @@ public class UserSettings {
     public String getTelegramChatId() { return telegramChatId; }
     public boolean isNotificationsEnabled() { return notificationsEnabled; }
 
-    /** Registra (ou revoga) o consentimento. Revogar apaga os grupos guardados. */
     public void setSensitiveConsent(boolean consent) {
         if (consent && sensitiveConsentAt == null) {
             sensitiveConsentAt = Instant.now();
@@ -194,7 +187,6 @@ public class UserSettings {
         return Arrays.stream(text.split("\n")).map(String::trim).filter(s -> !s.isEmpty()).toList();
     }
 
-    /** Ignora nomes desconhecidos (ex.: enum renomeado em versão futura). */
     private static <E extends Enum<E>> Set<E> enums(String csv, Class<E> type) {
         Set<E> result = EnumSet.noneOf(type);
         if (csv == null || csv.isBlank()) return result;

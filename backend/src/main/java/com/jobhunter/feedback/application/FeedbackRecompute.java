@@ -11,13 +11,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Depois de 👍/👎, reavalia as vagas do usuário com o que foi aprendido — agrupando vários cliques seguidos
- * num só recálculo, em segundo plano.
- */
 @Component
 public class FeedbackRecompute {
-
     private static final Logger log = LoggerFactory.getLogger(FeedbackRecompute.class);
 
     private final Set<UUID> pending = ConcurrentHashMap.newKeySet();

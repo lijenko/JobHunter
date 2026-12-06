@@ -10,31 +10,20 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Extrai informações úteis da descrição da vaga: salário/bolsa,
- * duração de contrato e benefícios. Muito comum em vagas de trainee,
- * que costumam informar salário e tempo de programa.
- */
 @Component
 public class JobInfoExtractor {
-
-    /** Valor monetário, ex.: R$ 3.500,00 | R$3500 | R$ 3.500 */
     private static final String MONEY = "R\\$\\s?\\d{1,3}(?:[.,]\\d{3})*(?:,\\d{2})?";
 
-    /** "Salário: R$ X", "bolsa de R$ X", "remuneração R$ X a R$ Y" */
     private static final Pattern SALARY_CONTEXT = Pattern.compile(
             "(?i)(sal[áa]rio|bolsa(?:[- ]aux[íi]lio)?|remunera[çc][ãa]o|subs[íi]dio)[^\\n\\r.]{0,50}?(" + MONEY
                     + ")(?:\\s*(?:a|at[ée]|-|–)\\s*(" + MONEY + "))?");
 
-    /** Faixa isolada: "R$ 3.000 a R$ 4.500" */
     private static final Pattern SALARY_RANGE = Pattern.compile(
             "(?i)(" + MONEY + ")\\s*(?:a|at[ée]|-|–)\\s*(" + MONEY + ")");
 
-    /** Duração de contrato/programa: "contrato de 24 meses", "programa de 2 anos", "duração: 18 meses" */
     private static final Pattern CONTRACT = Pattern.compile(
             "(?i)(contrato|programa|dura[çc][ãa]o|per[íi]odo)[^\\n\\r.]{0,30}?(\\d{1,2})\\s*(meses|m[êe]s|anos?)");
 
-    /** CLT, PJ, temporário, efetivação */
     private static final Pattern CONTRACT_TYPE = Pattern.compile(
             "(?i)\\b(CLT|PJ|tempor[áa]ri[oa]|possibilidade de efetiva[çc][ãa]o|efetiva[çc][ãa]o)\\b");
 

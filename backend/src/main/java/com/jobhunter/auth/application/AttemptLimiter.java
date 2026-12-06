@@ -9,14 +9,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Component;
 
-/**
- * Limite de tentativas (login, cadastro, redefinição) por chave — IP e e-mail — numa janela deslizante.
- * Em memória: suficiente para uma instância; com várias instâncias, mover para Redis.
- */
 @Component
 public class AttemptLimiter {
-
-    /** Excedeu o limite de tentativas (HTTP 429). */
     public static class TooManyAttemptsException extends RuntimeException {
         public TooManyAttemptsException() {
             super("Muitas tentativas. Aguarde alguns minutos e tente de novo.");
@@ -30,7 +24,6 @@ public class AttemptLimiter {
         this.properties = properties;
     }
 
-    /** Lança {@link TooManyAttemptsException} se a chave já esgotou as tentativas da janela. */
     public void check(String key) {
         if (count(key) >= properties.maxAttempts()) {
             throw new TooManyAttemptsException();

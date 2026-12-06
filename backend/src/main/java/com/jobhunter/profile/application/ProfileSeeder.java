@@ -18,18 +18,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Cria o perfil inicial no primeiro start (antes do re-score). Skills com experiência declarada
- * entram como EXPERIENCED; as demais tecnologias do application.yml entram como FAMILIAR,
- * para não serem tratadas como experiência comprovada. Depois disso o perfil é editado pela UI.
- */
 @Component
 @Order(1)
 public class ProfileSeeder implements CommandLineRunner {
-
     private static final Logger log = LoggerFactory.getLogger(ProfileSeeder.class);
 
-    /** Experiência declarada pelo candidato. */
     private static final List<String> EXPERIENCED = List.of(
             "Java", "Spring Boot", "Spring", "REST", "TypeScript", "Node.js", "React",
             "Selenium", "Cucumber", "Appium", "Linux", "Windows Server", "GitHub Actions", "CI/CD",
@@ -52,7 +45,6 @@ public class ProfileSeeder implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         java.util.UUID ownerId = accounts.owner().getId();
-        // Perfis criados antes do multiusuário (sem dono) pertencem ao dono
         profiles.findAll().stream().filter(p -> p.getUserId() == null).forEach(p -> {
             p.setUserId(ownerId);
             profiles.save(p);

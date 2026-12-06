@@ -12,16 +12,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Startup: garante o usuário dono e as configurações dele e vincula a ele os dados de antes do multiusuário:
- * perfil e candidaturas sem dono, notificações e histórico de avaliações, e o estado individual que ficava
- * em colunas de {@code jobs} (favorita, descartada, notificada) — copiado para {@code user_job_states} uma
- * única vez (as colunas antigas são zeradas depois da cópia). Roda depois do ProfileSeeder.
- */
 @Component
 @Order(2)
 public class AccountBootstrap implements CommandLineRunner {
-
     private static final Logger log = LoggerFactory.getLogger(AccountBootstrap.class);
 
     private final AccountService accounts;

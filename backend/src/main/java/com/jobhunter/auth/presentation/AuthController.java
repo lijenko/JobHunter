@@ -11,14 +11,9 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
-/**
- * Rotas públicas de conta: opções de login, cadastro, esqueci/redefinir senha e token CSRF.
- * O login em si é {@code POST /login} (formulário: username, password) e o logout é {@code POST /logout}.
- */
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
-
     private final AuthService auth;
     private final AuthProperties properties;
 
@@ -47,7 +42,6 @@ public class AuthController {
     public record ResetRequest(@NotBlank @Size(max = 200) String token, @NotBlank @Size(max = 128) String newPassword) {
     }
 
-    /** O que a tela de login deve mostrar. */
     @GetMapping("/providers")
     public Map<String, Object> providers() {
         return Map.of(
@@ -60,7 +54,6 @@ public class AuthController {
                 "contactEmail", contactEmail);
     }
 
-    /** Garante o cookie XSRF-TOKEN (o app chama antes do primeiro POST). */
     @GetMapping("/csrf")
     public Map<String, String> csrf(CsrfToken token) {
         return Map.of("headerName", token.getHeaderName(), "token", token.getToken());
@@ -74,7 +67,6 @@ public class AuthController {
         return Map.of("email", user.getEmail());
     }
 
-    /** Sempre 202: não revela se o e-mail tem conta. */
     @PostMapping("/password/forgot")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public void forgot(@Valid @RequestBody ForgotRequest request) {

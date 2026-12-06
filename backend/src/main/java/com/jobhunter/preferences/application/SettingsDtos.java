@@ -15,9 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** DTOs da API de configurações. */
 public final class SettingsDtos {
-
     private SettingsDtos() {
     }
 
@@ -35,11 +33,9 @@ public final class SettingsDtos {
             @Min(0) @Max(100) int minScore,
             @NotNull @Size(max = 100) List<@Size(max = 100) String> excludedKeywords,
             @NotNull @Size(max = 100) List<@Size(max = 150) String> excludedCompanies,
-            /** Consentimento explícito para guardar os grupos de vagas afirmativas (obrigatório se houver grupos). */
             boolean sensitiveDataConsent,
             @Size(max = 100) String telegramChatId,
             Boolean notificationsEnabled,
-            /** Resumo diário com as melhores vagas novas (nulo = mantém). */
             Boolean digestEnabled,
             @Min(0) @Max(23) Integer digestHour
     ) {
@@ -89,10 +85,6 @@ public final class SettingsDtos {
     ) {
     }
 
-    /**
-     * Prévia: quantas das vagas já coletadas ficariam visíveis com as regras propostas.
-     * {@code hiddenByRule} conta cada regra que esconde vagas (uma vaga pode violar várias).
-     */
     public record Preview(int evaluatedJobs, int currentlyVisible, int visible, int hidden,
                           Map<JobPreferenceFilter.Rule, Integer> hiddenByRule, List<String> examples) {
     }

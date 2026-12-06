@@ -8,11 +8,9 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Token de redefinição de senha. Só o hash SHA-256 é guardado; uso único; expira. */
 @Entity
 @Table(name = "password_reset_tokens")
 public class PasswordResetToken {
-
     @Id
     private UUID id;
 

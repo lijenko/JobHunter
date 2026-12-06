@@ -12,11 +12,9 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Linha do tempo da candidatura: criação, mudanças de etapa, notas, feedback. */
 @Entity
 @Table(name = "application_events")
 public class ApplicationEvent {
-
     public enum Type { CREATED, STATUS_CHANGED, NOTE, FEEDBACK, REMINDER }
 
     @Id

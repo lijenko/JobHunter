@@ -36,11 +36,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Critérios de aceite da Etapa 1 do plano SaaS: duas contas com preferências opostas veem rankings diferentes;
- * favoritar/descartar em A não altera B; vaga que não serve a A continua disponível a B; B não acessa
- * candidatura, perfil nem rótulos de A.
- */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:isolation;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "job-hunter.notifications.telegram.enabled=false",
@@ -49,7 +44,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @AutoConfigureMockMvc
 class MultiUserIsolationTest {
-
     @TestConfiguration
     static class SyncAsync {
         @Bean(name = "taskExecutor")
@@ -63,7 +57,6 @@ class MultiUserIsolationTest {
     @Autowired org.springframework.web.context.WebApplicationContext context;
     MockMvc mvc;
 
-    /** MockMvc com Spring Security e token CSRF em toda requisição (como o app faz). */
     @org.junit.jupiter.api.BeforeEach
     void setUpMvc() {
         mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context)
@@ -120,32 +113,26 @@ class MultiUserIsolationTest {
 
     @Test
     void contasComPreferenciasOpostasEEstadoSeparado() throws Exception {
-        // Ana só quer júnior; Bruno só quer pleno (os dois passam a existir no primeiro acesso)
         call(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(settings("JUNIOR")), ANA, 200);
         call(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(settings("MID")), BRUNO, 200);
 
         Job junior = job("Desenvolvedor Java Júnior", Seniority.JUNIOR);
         Job pleno = job("Desenvolvedor Java Pleno", Seniority.MID);
 
-        // Rankings diferentes; a vaga que não serve a um continua disponível ao outro
         assertThat(visibleIds(ANA)).contains(junior.getId().toString()).doesNotContain(pleno.getId().toString());
         assertThat(visibleIds(BRUNO)).contains(pleno.getId().toString()).doesNotContain(junior.getId().toString());
 
-        // Favoritar em A não altera B
         call(post("/api/v1/jobs/" + junior.getId() + "/favorite"), ANA, 200);
         assertThat(call(get("/api/v1/jobs/" + junior.getId()), ANA, 200).path("favorite").asBoolean()).isTrue();
         assertThat(call(get("/api/v1/jobs/" + junior.getId()), BRUNO, 200).path("favorite").asBoolean()).isFalse();
 
-        // Favorita fica visível para quem favoritou mesmo fora das regras dele
         call(post("/api/v1/jobs/" + pleno.getId() + "/favorite"), ANA, 200);
         assertThat(visibleIds(ANA)).contains(pleno.getId().toString());
 
-        // Descartar em B não esconde para A
         call(post("/api/v1/jobs/" + pleno.getId() + "/discard"), BRUNO, 200);
         assertThat(visibleIds(BRUNO)).doesNotContain(pleno.getId().toString());
         assertThat(visibleIds(ANA)).contains(pleno.getId().toString());
 
-        // Contadores são de cada um
         assertThat(call(get("/api/v1/stats"), BRUNO, 200).path("discardedJobs").asInt()).isEqualTo(1);
         assertThat(call(get("/api/v1/stats"), ANA, 200).path("discardedJobs").asInt()).isZero();
     }
@@ -154,7 +141,6 @@ class MultiUserIsolationTest {
     void dadosPrivadosNaoVazamEntreContas() throws Exception {
         Job vaga = job("Engenheiro DevOps Júnior", Seniority.JUNIOR);
 
-        // Candidatura de A: B não lê, não altera, não apaga e não vê na lista
         String appId = call(post("/api/v1/applications/from-job/" + vaga.getId()), ANA, 201).path("id").asText();
         call(get("/api/v1/applications/" + appId), BRUNO, 404);
         call(put("/api/v1/applications/" + appId).contentType(MediaType.APPLICATION_JSON).content("{\"notes\":\"x\"}"), BRUNO, 404);
@@ -164,11 +150,9 @@ class MultiUserIsolationTest {
         call(delete("/api/v1/applications/" + appId), BRUNO, 404);
         assertThat(call(get("/api/v1/applications"), BRUNO, 200).findValuesAsText("id")).doesNotContain(appId);
         call(get("/api/v1/applications/" + appId), ANA, 200);
-        // A mesma vaga pode ter a candidatura de B, separada
         String bApp = call(post("/api/v1/applications/from-job/" + vaga.getId()), BRUNO, 201).path("id").asText();
         assertThat(bApp).isNotEqualTo(appId);
 
-        // Perfil: cada um tem o seu
         call(put("/api/v1/profile").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"headline\":\"Perfil da Ana\",\"targetRoles\":[\"SRE\"]}"), ANA, 200);
         assertThat(call(get("/api/v1/profile"), BRUNO, 200).path("headline").asText()).isNotEqualTo("Perfil da Ana");
@@ -176,7 +160,6 @@ class MultiUserIsolationTest {
                 .content("{\"name\":\"Terraform\"}"), ANA, 201).path("id").asText();
         call(delete("/api/v1/profile/skills/" + anaSkill), BRUNO, 404);
 
-        // Rótulos (feedback) e configurações: cada um vê só os seus
         call(put("/api/v1/jobs/" + vaga.getId() + "/feedback").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"label\":\"RELEVANT\"}"), ANA, 200);
         assertThat(call(get("/api/v1/feedback/quality"), BRUNO, 200).path("labeled").asInt()).isZero();
@@ -186,7 +169,6 @@ class MultiUserIsolationTest {
                 .andExpect(jsonPath("$.preferences.seniorities.length()").value(1))
                 .andExpect(jsonPath("$.preferences.seniorities[0]").value("JUNIOR"));
 
-        // Quem é quem
         assertThat(call(get("/api/v1/me"), BRUNO, 200).path("email").asText()).isEqualTo("bruno@test");
     }
 }

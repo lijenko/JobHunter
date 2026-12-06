@@ -20,11 +20,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
-/** Candidaturas (Kanban). Só registra o que o usuário fez; nada é enviado automaticamente. */
 @RestController
 @RequestMapping("/api/v1/applications")
 public class ApplicationController {
-
     private final ApplicationService service;
 
     public ApplicationController(ApplicationService service) {
@@ -54,7 +52,6 @@ public class ApplicationController {
         return service.createManual(request);
     }
 
-    /** Cria (ou devolve, se já existir) a candidatura de uma vaga coletada. */
     @PostMapping("/from-job/{jobId}")
     public ResponseEntity<ApplicationView> fromJob(@PathVariable UUID jobId,
                                                    @Valid @RequestBody(required = false) FromJobRequest request) {

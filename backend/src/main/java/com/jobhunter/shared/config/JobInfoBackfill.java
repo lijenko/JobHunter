@@ -10,13 +10,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 
-/**
- * Backfill único: enriquece vagas antigas (sem salário/benefícios extraídos)
- * com as informações da descrição. Vagas novas já são enriquecidas na coleta.
- */
 @Configuration
 public class JobInfoBackfill {
-
     private static final Logger log = LoggerFactory.getLogger(JobInfoBackfill.class);
 
     @Bean

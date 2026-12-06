@@ -34,13 +34,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * Resumo diário individual: no horário escolhido pelo usuário, as melhores vagas visíveis para ele que
- * chegaram desde o último resumo (no máximo 24 h), ainda abertas e que ele não abriu. Um por dia e canal.
- */
 @Service
 public class DigestService {
-
     private static final Logger log = LoggerFactory.getLogger(DigestService.class);
     static final ZoneId ZONE = ZoneId.of("America/Sao_Paulo");
     static final int SIZE = 5;
@@ -80,7 +75,6 @@ public class DigestService {
         }
     }
 
-    /** Enfileira o resumo de quem escolheu a hora atual. @return quantos resumos foram enfileirados */
     @Transactional
     public int sendDue(Instant now) {
         int hour = now.atZone(ZONE).getHour();

@@ -1,5 +1,3 @@
-// Tipos espelhando a API do backend (/api/v1/settings, /api/v1/me).
-
 export type Seniority = 'INTERN' | 'TRAINEE' | 'JUNIOR' | 'MID' | 'SENIOR' | 'STAFF' | 'PRINCIPAL'
 export type WorkMode = 'REMOTE' | 'HYBRID' | 'ONSITE'
 export type RemoteScope = 'BRAZIL' | 'ANYWHERE'
@@ -41,7 +39,6 @@ export type FilterRule =
   | 'KEYWORD'
   | 'COMPANY'
 
-/** Corpo de PUT /api/v1/settings e POST /api/v1/settings/preview. */
 export interface Settings {
   seniorities: Seniority[]
   includeUnknownSeniority: boolean
@@ -56,23 +53,18 @@ export interface Settings {
   minScore: number
   excludedKeywords: string[]
   excludedCompanies: string[]
-  /** Consentimento explícito para guardar grupos de vagas afirmativas (dado sensível — LGPD). */
   sensitiveDataConsent: boolean
-  /** Chat do Telegram deste usuário (vazio: o dono usa o TELEGRAM_CHAT_ID da instância). */
   telegramChatId: string | null
   notificationsEnabled: boolean
-  /** Resumo diário com as melhores vagas novas, no horário escolhido (0–23, Brasília). */
   digestEnabled: boolean
   digestHour: number
 }
 
-/** Campos do usuário que não são regras de vagas (canal, consentimento, resumo). */
 export type ChannelFields = Pick<
   Settings,
   'sensitiveDataConsent' | 'telegramChatId' | 'notificationsEnabled' | 'digestEnabled' | 'digestHour'
 >
 
-/** Regras de vagas, como o backend devolve em preferences/defaults. */
 export type Preferences = Omit<Settings, keyof ChannelFields> & {
   version: number
 }
@@ -120,13 +112,10 @@ export interface Me {
   hasPassword: boolean
   googleLinked: boolean
   lastLoginAt: string | null
-  /** Aceitou a versão vigente dos termos de uso e da política de privacidade. */
   termsAccepted: boolean
   termsVersion: string
   termsAcceptedAt: string | null
 }
-
-// ── Vagas (/api/v1/jobs) ──
 
 export type Visibility = 'VISIBLE' | 'ARCHIVED' | 'DISCARDED' | 'ALL'
 export type RadarWindow = 'COLLECTED_TODAY' | 'PUBLISHED_TODAY' | 'WEEK'
@@ -163,7 +152,6 @@ export interface Job {
   closedAt: string | null
   seenAt: string | null
   applyClickedAt: string | null
-  /** Faixa estimada por vagas comparáveis (só quando a vaga não divulga salário). */
   salaryEstimate: string | null
 }
 
@@ -210,7 +198,6 @@ export interface JobDetail {
   description: string | null
   evaluation: Evaluation
   feedbackLabel: FeedbackLabel | null
-  /** Leitura da IA para o conteúdo atual da vaga (nula se ainda não lida). */
   ai: JobInsight | null
   aiEnabled: boolean
   salary: SalaryEstimate
@@ -220,8 +207,6 @@ export interface FeedbackReason {
   value: string
   label: string
 }
-
-// ── Perfil (/api/v1/profile) ──
 
 export type SkillProficiency = 'EXPERIENCED' | 'FAMILIAR' | 'LEARNING'
 
@@ -316,7 +301,6 @@ export interface ResumeImport {
   preview: string
   detectedSkills: DetectedSkill[]
 }
-// ── Candidaturas (/api/v1/applications) ──
 
 export type ApplicationStatus = string
 
@@ -377,7 +361,6 @@ export interface ApplicationEvent {
   description: string | null
   occurredAt: string
 }
-// ── IA (/api/v1/ai, leitura de vagas e currículos) ──
 
 export interface JobInsight {
   techRole: boolean
@@ -413,7 +396,6 @@ export interface AiStatus {
   model: string
   analyzedJobs: number
   pendingJobs: number
-  /** Só para o dono da instância. */
   usage: AiUsage | null
 }
 
@@ -447,7 +429,6 @@ export interface ResumeSuggestions {
   model: string | null
   cached: boolean
 }
-/** Característica que o ranking aprendeu com os 👍/👎 (só vale com 2+ sinais na mesma direção). */
 export interface LearnedFeature {
   key: string
   label: string
@@ -455,8 +436,6 @@ export interface LearnedFeature {
   irrelevant: number
   points: number
 }
-
-// ── Estimativa salarial (vagas comparáveis com salário divulgado) ──
 
 export interface SalarySource {
   title: string

@@ -18,15 +18,8 @@ import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * Migra o schema e, se pedido ({@code job-hunter.migration.h2-source}), importa os dados do H2 antigo.
- *
- * <p>Roda dentro da inicialização do Flyway: antes do JPA, dos runners e das tarefas agendadas, então nada mais
- * escreve no banco durante a cópia. Se a importação falhar, a aplicação não sobe e o destino fica sem dados.
- */
 @Configuration
 class DatabaseMigrationConfig {
-
     private static final Logger log = LoggerFactory.getLogger(DatabaseMigrationConfig.class);
 
     @Bean
@@ -54,7 +47,6 @@ class DatabaseMigrationConfig {
             throw new IllegalStateException("Falha ao abrir o banco de destino", e);
         }
 
-        // O H2 antigo pode estar numa versão anterior do schema: leva para a mesma versão do destino.
         Flyway source = Flyway.configure()
                 .dataSource(sourceUrl, user, password)
                 .locations(target.getConfiguration().getLocations())
@@ -83,7 +75,6 @@ class DatabaseMigrationConfig {
         }
     }
 
-    /** Aceita uma URL JDBC ou o caminho do arquivo (com ou sem .mv.db). Nunca cria um H2 vazio por engano. */
     static String h2JdbcUrl(String source) {
         if (source.startsWith("jdbc:")) {
             return source;

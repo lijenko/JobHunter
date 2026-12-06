@@ -8,13 +8,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.Properties;
 
-/**
- * E-mail transacional por SMTP (qualquer provedor: SES, SendGrid, Mailgun, Gmail...). Desligado sem
- * {@code MAIL_HOST}: aí quem chama decide o que fazer (ex.: logar o link de redefinição em desenvolvimento).
- */
 @Component
 public class MailService {
-
     private static final Logger log = LoggerFactory.getLogger(MailService.class);
 
     private final JavaMailSenderImpl sender;
@@ -51,7 +46,6 @@ public class MailService {
         return sender != null;
     }
 
-    /** Envia texto simples. Lança {@link org.springframework.mail.MailException} se o servidor recusar. */
     public void send(String to, String subject, String text) {
         if (sender == null) {
             throw new IllegalStateException("E-mail transacional desligado (defina MAIL_HOST)");

@@ -16,14 +16,8 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
-/**
- * Lembretes da próxima etapa das candidaturas: avisa no Telegram quando faltam menos de 24 h.
- * Cada lembrete é enviado uma vez (reagendar a etapa libera um novo lembrete). Se o envio falhar,
- * tenta de novo no próximo ciclo.
- */
 @Service
 public class ApplicationReminderWorker {
-
     private static final Logger log = LoggerFactory.getLogger(ApplicationReminderWorker.class);
     private static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
             .withZone(ZoneId.of("America/Sao_Paulo"));

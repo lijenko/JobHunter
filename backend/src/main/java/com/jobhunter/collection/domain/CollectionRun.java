@@ -8,7 +8,6 @@ import java.util.UUID;
 @Entity
 @Table(name = "collection_runs")
 public class CollectionRun {
-
     @Id
     private UUID id;
 

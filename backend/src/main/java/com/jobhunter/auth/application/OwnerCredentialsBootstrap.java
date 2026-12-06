@@ -5,11 +5,9 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
-/** Startup: senha do usuário dono a partir de ADMIN_PASSWORD (ou gerada e mostrada uma vez no log). */
 @Component
 @Order(0)
 public class OwnerCredentialsBootstrap implements CommandLineRunner {
-
     private final AuthService auth;
     private final String adminPassword;
 

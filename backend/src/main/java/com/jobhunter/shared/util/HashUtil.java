@@ -6,7 +6,6 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
 public final class HashUtil {
-
     private HashUtil() {
     }
 

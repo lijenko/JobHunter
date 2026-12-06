@@ -12,7 +12,6 @@ const WINDOWS: { value: RadarWindow; label: string; hint: string }[] = [
   { value: 'WEEK', label: 'Últimos 7 dias', hint: 'As melhores da semana.' },
 ]
 
-/** Meu radar: as 10 melhores vagas para você, pela sua nota, com motivo e ações. */
 export function RadarPage() {
   const [window, setWindow] = useState<RadarWindow>('WEEK')
   const [unseenOnly, setUnseenOnly] = useState(false)

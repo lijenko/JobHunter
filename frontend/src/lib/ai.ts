@@ -58,11 +58,9 @@ const GROUP: Record<string, string> = {
 export interface Fact {
   label: string
   value: string
-  /** Destaque para o que costuma tirar a vaga do seu caminho. */
   warn?: boolean
 }
 
-/** O que a IA concluiu sobre a vaga, em linguagem simples. */
 export function insightFacts(ai: JobInsight): Fact[] {
   const facts: Fact[] = [
     { label: 'Área', value: AREA[ai.roleArea] ?? ai.roleArea, warn: !ai.techRole || ai.roleArea === 'IT_SUPPORT' },
@@ -85,7 +83,6 @@ export function insightFacts(ai: JobInsight): Fact[] {
   return facts
 }
 
-/** Sugestão de experiência (datas AAAA-MM) → corpo da API (datas AAAA-MM-DD, dia 1). */
 export function toExperienceInput(e: ExperienceSuggestion): ExperienceInput {
   const day = (ym: string | null) => (ym && /^\d{4}-\d{2}$/.test(ym) ? `${ym}-01` : null)
   return {

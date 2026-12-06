@@ -19,8 +19,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class JobPreferenceFilterTest {
-
-    /** Regras no estilo do dono: júnior/trainee, São Paulo (com região metropolitana), afirmativas para pessoas negras. */
     private final JobPreferences defaults = new JobPreferences(1, EnumSet.of(Seniority.TRAINEE, Seniority.JUNIOR), true,
             EnumSet.of(WorkMode.REMOTE, WorkMode.HYBRID, WorkMode.ONSITE), true, List.of("São Paulo"), true,
             JobPreferences.RemoteScope.BRAZIL, EnumSet.of(AffirmativeGroup.BLACK_BROWN),
@@ -180,7 +178,6 @@ class JobPreferenceFilterTest {
         assertThat(JobPreferenceFilter.evaluate(pardas, "Empresa", SCORE, novo).rejections())
                 .extracting(JobPreferenceFilter.Rejection::rule).containsExactly(Rule.AFFIRMATIVE);
     }
-    /** Monta variações das preferências padrão nos testes. */
     private static final class Builder {
         private JobPreferences p;
 

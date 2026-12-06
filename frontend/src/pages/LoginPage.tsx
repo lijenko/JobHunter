@@ -4,16 +4,11 @@ import { api, ApiError, type AuthProviders } from '../api/client'
 import { Alert, AuthLayout, Field } from '../components/AuthLayout'
 import { Button } from '../components/Button'
 
-/** Rota do app para depois do login (?next=/settings); só caminhos internos, nunca outro site nem o próprio login. */
 export function afterLoginPath(next: string | null): string {
   if (next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/login')) return next
   return '/radar'
 }
 
-/**
- * Entra e só termina depois que o app confirma a sessão ({@code onLogin} recarrega o usuário); quem leva
- * para o destino é a rota de login, ao ver o usuário logado. Antes, navegar sem esperar devolvia ao login.
- */
 export function LoginPage({ onLogin }: { onLogin: () => Promise<unknown> }) {
   const [params] = useSearchParams()
   const [email, setEmail] = useState('')

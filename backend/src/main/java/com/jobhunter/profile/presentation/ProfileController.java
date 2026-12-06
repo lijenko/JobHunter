@@ -24,14 +24,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Perfil do candidato: dados gerais, skills, experiências e currículos. Toda alteração relevante
- * incrementa a versão do perfil e dispara a reavaliação das vagas em segundo plano.
- */
 @RestController
 @RequestMapping("/api/v1/profile")
 public class ProfileController {
-
     private final CandidateProfileService profileService;
     private final ResumeImportService resumeService;
     private final com.jobhunter.personalization.application.PersonalizationService personalization;
@@ -59,15 +54,12 @@ public class ProfileController {
         return profileService.update(update);
     }
 
-    // ── Skills ──
-
     @PostMapping("/skills")
     @ResponseStatus(HttpStatus.CREATED)
     public Skill addSkill(@Valid @RequestBody SkillRequest request) {
         return profileService.addSkill(request, DataOrigin.MANUAL);
     }
 
-    /** Adiciona várias skills de uma vez (ex.: as confirmadas após importar um currículo). */
     @PostMapping("/skills/bulk")
     public List<Skill> addSkills(@Valid @RequestBody BulkSkillRequest request) {
         return profileService.addSkills(request);
@@ -83,8 +75,6 @@ public class ProfileController {
     public void deleteSkill(@PathVariable UUID id) {
         profileService.deleteSkill(id);
     }
-
-    // ── Experiências ──
 
     @PostMapping("/experiences")
     @ResponseStatus(HttpStatus.CREATED)
@@ -103,12 +93,6 @@ public class ProfileController {
         profileService.deleteExperience(id);
     }
 
-    // ── Currículos ──
-
-    /**
-     * Importa PDF, DOCX ou TXT (até 10 MB). Retorna o texto extraído e as tecnologias detectadas,
-     * com o trecho de evidência; nada entra no perfil sem confirmação (use /skills/bulk).
-     */
     @PostMapping(value = "/resumes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public ResumeImportResult importResume(@RequestParam("file") MultipartFile file) {
@@ -125,10 +109,6 @@ public class ProfileController {
         return new ResumeText(resume.getId(), resume.getFileName(), resume.getUploadedAt(), resume.getExtractedText());
     }
 
-    /**
-     * Lê o currículo com a IA e devolve sugestões com evidência (competências, experiências, título, idiomas).
-     * Nada é gravado: o usuário escolhe o que entra no perfil.
-     */
     @PostMapping("/resumes/{id}/ai-suggestions")
     public com.jobhunter.ai.application.ResumeInsightReader.Suggestions resumeSuggestions(@PathVariable UUID id) {
         return resumeAi.suggest(id);
@@ -140,7 +120,6 @@ public class ProfileController {
         resumeService.delete(id);
     }
 
-    /** Reavalia todas as vagas para o usuário (normalmente automático após mudanças no perfil). */
     @PostMapping("/reevaluate")
     public Map<String, Object> reevaluate() {
         int changed = personalization.recomputeUser(accounts.current().getId());

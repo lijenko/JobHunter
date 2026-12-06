@@ -7,7 +7,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface CandidateProfileRepository extends JpaRepository<CandidateProfile, UUID> {
-
     Optional<CandidateProfile> findFirstByOrderByCreatedAtAsc();
 
     Optional<CandidateProfile> findFirstByUserIdOrderByCreatedAtAsc(UUID userId);

@@ -23,19 +23,10 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * Copia os dados de um banco (o H2 antigo) para outro (o PostgreSQL), já migrados para a mesma versão do schema.
- *
- * <p>Tudo numa transação no destino: ou copia todas as tabelas, ou nada. Tabelas em ordem de chave estrangeira,
- * só as colunas que existem nos dois lados (o H2 antigo foi criado pelo Hibernate e pode ter colunas a mais).
- * Se o destino já tem dados, não faz nada — a não ser com {@code overwrite}, que esvazia o destino antes.
- */
 public class H2DataImporter {
-
     private static final Logger log = LoggerFactory.getLogger(H2DataImporter.class);
     private static final int BATCH = 500;
     private static final Set<String> SKIPPED = Set.of("flyway_schema_history");
-    /** Tabelas que indicam que o destino já está em uso. */
     private static final List<String> DATA_MARKERS = List.of("app_users", "jobs", "companies");
 
     public record Result(boolean imported, Map<String, Long> rowsPerTable, String message) {}
@@ -153,7 +144,6 @@ public class H2DataImporter {
             value = blob.getBytes(1, (int) blob.length());
         }
         if (value instanceof String text) {
-            // O PostgreSQL não aceita o caractere NUL em texto; vagas raspadas às vezes trazem.
             String clean = text.indexOf('\0') >= 0 ? text.replace("\0", "") : text;
             if ("uuid".equalsIgnoreCase(column.typeName())) {
                 return UUID.fromString(clean);
@@ -177,7 +167,6 @@ public class H2DataImporter {
         }
     }
 
-    /** Ajusta sequências (colunas serial/identity) para depois do maior valor copiado. Só PostgreSQL. */
     private static void resetSequences(Connection target, List<String> order, Map<String, String> tables)
             throws SQLException {
         if (!isPostgres(target)) {
@@ -209,7 +198,6 @@ public class H2DataImporter {
         }
     }
 
-    /** Ordena as tabelas para que as referenciadas por chave estrangeira venham antes. */
     private static List<String> dependencyOrder(Connection connection, Map<String, String> tables) throws SQLException {
         DatabaseMetaData meta = connection.getMetaData();
         Map<String, Set<String>> dependsOn = new LinkedHashMap<>();
@@ -247,7 +235,6 @@ public class H2DataImporter {
         order.add(table);
     }
 
-    /** Tabelas do schema atual: nome em minúsculas → nome real. */
     private static Map<String, String> tables(Connection connection) throws SQLException {
         Map<String, String> result = new LinkedHashMap<>();
         try (ResultSet rs = connection.getMetaData()
@@ -268,7 +255,6 @@ public class H2DataImporter {
     private static Map<String, Column> columns(Connection connection, String table) throws SQLException {
         Map<String, Column> result = new LinkedHashMap<>();
         DatabaseMetaData meta = connection.getMetaData();
-        // Nome de tabela aqui é padrão LIKE: "_" casaria com qualquer caractere.
         String escape = meta.getSearchStringEscape();
         String pattern = table.replace(escape, escape + escape).replace("_", escape + "_").replace("%", escape + "%");
         try (ResultSet rs = meta.getColumns(connection.getCatalog(), connection.getSchema(), pattern, "%")) {

@@ -27,7 +27,6 @@ export function ScoreBadge({ score, large = false }: { score: number | null; lar
   )
 }
 
-/** 👍 / 👎 (com motivo). Rotular não esconde a vaga: serve para medir a qualidade do ranking. */
 export function FeedbackControl({ jobId, label, reasons, onChange }: {
   jobId: string
   label: FeedbackLabel | null
@@ -94,7 +93,6 @@ export function FeedbackControl({ jobId, label, reasons, onChange }: {
   )
 }
 
-/** Abre o link oficial e registra o clique (métrica do piloto). */
 export function ApplyLink({ job, className = '' }: { job: Job; className?: string }) {
   return (
     <a

@@ -36,13 +36,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * Acompanhamento de candidaturas (Kanban). Apenas REGISTRA o que o usuário fez: a aplicação nunca
- * envia candidaturas por conta própria. Cada mudança relevante vira um evento na linha do tempo.
- */
 @Service
 public class ApplicationService {
-
     private final JobApplicationRepository applications;
     private final ApplicationEventRepository events;
     private final JobRepository jobs;
@@ -73,7 +68,6 @@ public class ApplicationService {
         return views(applications.findByUserIdOrderByUpdatedAtDesc(accounts.current().getId()));
     }
 
-    /** Colunas do Kanban na ordem do funil, inclusive as vazias. */
     @Transactional(readOnly = true)
     public List<BoardColumn> board() {
         Map<ApplicationStatus, List<ApplicationView>> byStatus = new EnumMap<>(ApplicationStatus.class);
@@ -97,7 +91,6 @@ public class ApplicationService {
         return applications.findFirstByUserIdAndJobId(accounts.current().getId(), jobId).map(a -> views(List.of(a)).get(0));
     }
 
-    /** Cria a candidatura a partir de uma vaga coletada. Idempotente: se já existir, devolve a atual. */
     @Transactional
     public ApplicationView createFromJob(UUID jobId, FromJobRequest request) {
         UUID userId = accounts.current().getId();
@@ -115,7 +108,6 @@ public class ApplicationService {
             application.setNotes(request.notes());
         }
         applications.save(application);
-        // Vaga com candidatura volta a ficar visível para o usuário (e nunca é removida pela retenção)
         states.findByUserIdAndJobId(userId, jobId).filter(UserJobState::isDiscarded).ifPresent(s -> {
             s.setDiscarded(false);
             states.save(s);
@@ -205,12 +197,10 @@ public class ApplicationService {
     }
 
     private JobApplication find(UUID id) {
-        // Só as candidaturas do próprio usuário: a de outro usuário responde como inexistente (404)
         return applications.findByIdAndUserId(id, accounts.current().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Candidatura não encontrada: " + id));
     }
 
-    /** Converte em views carregando as vagas vinculadas numa única consulta. */
     private List<ApplicationView> views(List<JobApplication> list) {
         List<UUID> jobIds = list.stream().map(JobApplication::getJobId).filter(Objects::nonNull).toList();
         Map<UUID, Job> linked = jobIds.isEmpty() ? Map.of()

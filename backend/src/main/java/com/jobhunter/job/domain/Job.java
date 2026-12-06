@@ -11,11 +11,8 @@ import java.util.UUID;
         @Index(name = "ix_jobs_status", columnList = "status"),
         @Index(name = "ix_jobs_first_seen_at", columnList = "firstSeenAt")
 })
-// Grava só as colunas alteradas: a coleta, a leitura da IA e a reavaliação rodam em paralelo e não devem
-// sobrescrever o que a outra acabou de gravar (ex.: a coleta apagando a leitura da IA).
 @org.hibernate.annotations.DynamicUpdate
 public class Job {
-
     @Id
     private UUID id;
 
@@ -77,36 +74,27 @@ public class Job {
     @Column(nullable = false, length = 64)
     private String contentHash;
 
-    /** Texto de salário extraído da descrição, ex.: "R$ 3.500,00" ou "R$ 3.000 a R$ 4.500". */
     @Column(length = 200)
     private String salaryInfo;
 
-    /** Duração de contrato extraída, ex.: "contrato de 24 meses". */
     @Column(length = 200)
     private String contractInfo;
 
-    /** Benefícios detectados, ex.: "Vale Refeição, Plano de Saúde, Gympass". */
     @Column(length = 500)
     private String benefits;
 
-    // Estado e avaliação individuais (favorita, descartada, notificada, urgente, oculta, score) ficam em
-    // user_job_states / user_job_matches. As colunas antigas continuam em jobs só para rollback (V5).
-
-    /** Trilha profissional (atributo da vaga, igual para todos os usuários). */
     @Column(length = 40)
     private String careerTrack;
 
     @Column(length = 20)
     private String opportunityType;
 
-    /** Salário mensal divulgado (BRL), extraído de salaryInfo. */
     private Integer salaryMin;
     private Integer salaryMax;
 
     @Column(length = 20)
     private String contractType;
 
-    /** Leitura estruturada da IA (JSON de {@link com.jobhunter.ai.domain.JobInsight}); vale só para o conteúdo lido. */
     @Column(length = 8000)
     private String aiInsight;
 
@@ -184,7 +172,6 @@ public class Job {
     public void setClosedAt(Instant closedAt) { this.closedAt = closedAt; }
     public void setTitle(String title) { this.title = title; }
 
-    /** A vaga passa a apontar para outro anúncio da mesma fonte (republicação com novo id). */
     public void repointTo(UUID sourceId, String externalId) {
         this.sourceId = sourceId;
         this.externalId = externalId;
@@ -199,7 +186,6 @@ public class Job {
     public Instant getAiAnalyzedAt() { return aiAnalyzedAt; }
     public int getAiFailures() { return aiFailures; }
 
-    /** Leitura da IA para o conteúdo ATUAL da vaga (nula se não houver ou se o anúncio mudou depois). */
     public com.jobhunter.ai.domain.JobInsight insight() {
         if (aiInsight == null || contentHash == null || !contentHash.equals(aiContentHash)) {
             return null;
@@ -222,7 +208,6 @@ public class Job {
         return status == JobStatus.OPEN || status == JobStatus.REPUBLISHED;
     }
 
-    /** Marca como encerrada (não encontrada na fonte). */
     public void close(Instant when) {
         if (isOpen()) {
             this.status = JobStatus.CLOSED;
@@ -230,7 +215,6 @@ public class Job {
         }
     }
 
-    /** Vaga encerrada que voltou a aparecer na fonte. */
     public void reopenIfClosed() {
         if (status == JobStatus.CLOSED) {
             this.status = JobStatus.REPUBLISHED;
