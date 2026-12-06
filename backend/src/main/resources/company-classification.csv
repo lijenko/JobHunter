@@ -1,0 +1,92 @@
+# Classificação das empresas-alvo — aplicada no startup a todas as empresas do banco e às novas descobertas na coleta.
+# Alimenta o critério "Empresa e crescimento" do score (ALTA = 100%, MEDIA = 80%) e o contexto enviado à IA.
+#
+# Formato: prioridade;porte;segmento;nome;apelidos
+#   prioridade: ALTA | MEDIA
+#   porte:      GRANDE | MEDIO
+#   apelidos:   outros nomes da mesma empresa, separados por | (comparação sem acentos/maiúsculas, palavra inteira)
+#
+# ── 1. Empresas de grande porte — prioridade ALTA ────────────────────────────────────────────────────────────
+ALTA;GRANDE;Consultoria e tecnologia;Accenture;
+ALTA;GRANDE;Healthtech e educação;Afya;
+ALTA;GRANDE;Mercado financeiro;ANBIMA;
+ALTA;GRANDE;Consultoria e tecnologia;Avanade;
+ALTA;GRANDE;Mercado financeiro;B3;
+ALTA;GRANDE;Tecnologia;BairesDev;Baires Dev
+ALTA;GRANDE;Auditoria e consultoria;BDO;
+ALTA;GRANDE;Indústria e tecnologia;Bosch;
+ALTA;GRANDE;Banco;Bradesco;
+ALTA;GRANDE;Banco;BTG Pactual;BTG
+ALTA;GRANDE;Banco digital;C6 Bank;C6
+ALTA;GRANDE;Tecnologia;Canonical;
+ALTA;GRANDE;Consultoria e tecnologia;Capgemini;
+ALTA;GRANDE;Serviços imobiliários;CBRE;
+ALTA;GRANDE;Tecnologia;CI&T;CI and T
+ALTA;GRANDE;Meios de pagamento;Cielo;
+ALTA;GRANDE;Consultoria;Deloitte;
+ALTA;GRANDE;Logística;DHL Supply Chain;DHL
+ALTA;GRANDE;Tecnologia;DXC Technology;DXC
+ALTA;GRANDE;Consultoria;EY;Ernst & Young|Ernst and Young
+ALTA;GRANDE;Varejo e tecnologia;Grupo Boticário;Boticário
+ALTA;GRANDE;Tecnologia;Grupo OLX;OLX
+ALTA;GRANDE;Tecnologia;IBM;
+ALTA;GRANDE;Tecnologia;iFood;
+ALTA;GRANDE;Banco;Itaú Unibanco;Itaú
+ALTA;GRANDE;Indústria;JBS;
+ALTA;GRANDE;Indústria e tecnologia;John Deere;
+ALTA;GRANDE;Pagamentos;Mastercard;
+ALTA;GRANDE;Tecnologia;Minsait;
+ALTA;GRANDE;Fintech;PagBank;PagSeguro
+ALTA;GRANDE;Tecnologia;QuintoAndar;Quinto Andar
+ALTA;GRANDE;Tecnologia;Samsung SDS;
+ALTA;GRANDE;Banco;Santander;
+ALTA;GRANDE;Dados e tecnologia;Serasa Experian;Serasa|Experian
+ALTA;GRANDE;E-commerce;Shopee;
+ALTA;GRANDE;Cooperativismo financeiro;Sicredi;
+ALTA;GRANDE;Tecnologia;Stefanini;
+ALTA;GRANDE;Fintech;Stone;Stone Pagamentos|StoneCo
+ALTA;GRANDE;Seguros e saúde;SulAmérica;Sul América
+ALTA;GRANDE;Tecnologia;T-Systems;T Systems
+ALTA;GRANDE;Tecnologia e segurança;Thales;
+ALTA;GRANDE;Dados e tecnologia;TransUnion;Trans Union
+ALTA;GRANDE;Mercado financeiro;XP;XP Inc|XP Investimentos
+ALTA;GRANDE;Tecnologia e automotivo;Webmotors;
+ALTA;GRANDE;Varejo;Grupo Muffato;Muffato
+#
+# ── 2. Empresas de médio porte — prioridade MEDIA ────────────────────────────────────────────────────────────
+MEDIA;MEDIO;Software;ABC Fitness;
+MEDIA;MEDIO;Tecnologia;ATECH;
+MEDIA;MEDIO;Software corporativo;Argo Solutions;
+MEDIA;MEDIO;Blockchain;BBChain;
+MEDIA;MEDIO;Dados;BigDataCorp;Big Data Corp
+MEDIA;MEDIO;Consultoria;BIP;
+MEDIA;MEDIO;Tecnologia financeira;Cardway;
+MEDIA;MEDIO;Tecnologia;Certsys;
+MEDIA;MEDIO;Cloud e infraestrutura;Claranet;
+MEDIA;MEDIO;Software;Confitec;
+MEDIA;MEDIO;Software;Enghouse Systems;Enghouse
+MEDIA;MEDIO;Tecnologia financeira;F1RST;
+MEDIA;MEDIO;Tecnologia;Framework Digital;
+MEDIA;MEDIO;Tecnologia;FullStack;
+MEDIA;MEDIO;Tecnologia;Globalweb;
+MEDIA;MEDIO;Software;Grupo Hinova;Hinova
+MEDIA;MEDIO;Tecnologia;Ideen;
+MEDIA;MEDIO;Tecnologia;iCasei;
+MEDIA;MEDIO;Tecnologia financeira;Matera;
+MEDIA;MEDIO;Cripto e fintech;Mercado Bitcoin;
+MEDIA;MEDIO;Consultoria;MJV Technology & Innovation;MJV
+MEDIA;MEDIO;Tecnologia;Nava;Nava Technology for Business
+MEDIA;MEDIO;Software financeiro;Nelogica;
+MEDIA;MEDIO;Fintech;Neon;Banco Neon
+MEDIA;MEDIO;Consultoria e tecnologia;NTT DATA;NTT
+MEDIA;MEDIO;Fintech;QI Tech;
+MEDIA;MEDIO;Software;SoftExpert;
+MEDIA;MEDIO;Tecnologia e logística;Strada;
+MEDIA;MEDIO;Tecnologia;TQI;
+MEDIA;MEDIO;Tecnologia;Verity;
+MEDIA;MEDIO;Tecnologia;Viceri SEIDOR;Viceri|SEIDOR
+MEDIA;MEDIO;Educação;Vitru Educação;Vitru
+MEDIA;MEDIO;Tecnologia;Zenvia;
+MEDIA;MEDIO;Tecnologia e varejo;Yandeh;
+MEDIA;MEDIO;Software fiscal;Webmania;
+

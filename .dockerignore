@@ -1,0 +1,15 @@
+.git
+.github
+.tools
+.env
+.env.*
+!.env.example
+**/node_modules
+**/target
+**/dist
+backend/data
+data
+*.mv.db
+*.trace.db
+*.log
+*.txt

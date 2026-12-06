@@ -1,0 +1,43 @@
+# HeadHunter AI com PostgreSQL.
+#   docker compose up -d --build
+# Usa o .env (Telegram, ADMIN_*, AUTH_*, MAIL_*, GOOGLE_*...). DB_PASSWORD é obrigatório e vira a senha do Postgres.
+# Para importar um H2 antigo uma vez: coloque o arquivo em ./backend/data/jobhunter.mv.db e rode com
+#   MIGRATE_FROM_H2=/app/data/jobhunter.mv.db docker compose up -d
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: jobhunter
+      POSTGRES_USER: ${DB_USERNAME:-jobhunter}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d jobhunter"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    image: headhunter-ai:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      DB_URL: jdbc:postgresql://db:5432/jobhunter
+      DB_USERNAME: ${DB_USERNAME:-jobhunter}
+      DB_PASSWORD: ${DB_PASSWORD}
+      MIGRATE_FROM_H2: ${MIGRATE_FROM_H2:-}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - ./backend/data:/app/data
+
+volumes:
+  pgdata:
