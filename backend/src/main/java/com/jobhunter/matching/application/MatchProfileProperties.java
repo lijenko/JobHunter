@@ -4,9 +4,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.List;
 
-/**
- * Perfil de filtros do usuário, configurável via application.yml.
- */
 @ConfigurationProperties(prefix = "job-hunter.profile")
 public record MatchProfileProperties(
         List<String> desiredTechnologies,

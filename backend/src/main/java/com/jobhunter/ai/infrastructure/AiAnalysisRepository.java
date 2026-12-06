@@ -10,7 +10,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface AiAnalysisRepository extends JpaRepository<AiAnalysis, UUID> {
-
     Optional<AiAnalysis> findFirstByInputHashAndStatusOrderByCreatedAtDesc(String inputHash, String status);
 
     @Query("""

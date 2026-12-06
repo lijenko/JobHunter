@@ -17,15 +17,9 @@ import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
-/**
- * Login com Google (OpenID Connect). Só é ativado com GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET; a conta é
- * vinculada à existente pelo e-mail confirmado pelo Google ou criada (respeitando cadastro/convite).
- * O nome do usuário autenticado passa a ser o e-mail — o mesmo identificador do login por senha.
- */
 @Configuration
 @ConditionalOnExpression("'${job-hunter.auth.google-client-id:}' != '' and '${job-hunter.auth.google-client-secret:}' != ''")
 public class GoogleOAuthConfig {
-
     @Bean
     ClientRegistrationRepository clientRegistrationRepository(AuthProperties properties) {
         return new InMemoryClientRegistrationRepository(CommonOAuth2Provider.GOOGLE.getBuilder("google")

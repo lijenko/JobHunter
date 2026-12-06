@@ -9,7 +9,6 @@ import java.time.ZoneId;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class LinkedInCollectorTest {
-
     private static final String SEARCH = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
             + "?keywords=desenvolvedor%20java&location=Brazil&f_TPR=r1209600&start=0";
 
@@ -17,7 +16,6 @@ class LinkedInCollectorTest {
     void dataDePublicacaoEODiaNoBrasil() {
         Instant published = LinkedInCollector.parseDate("2026-11-24");
 
-        // Meia-noite UTC seria 21h do dia 23 em São Paulo: a vaga de hoje pareceria de ontem
         assertThat(published.atZone(ZoneId.of("America/Sao_Paulo")).toLocalDate()).isEqualTo(LocalDate.of(2026, 11, 24));
         assertThat(published).isEqualTo(Instant.parse("2026-11-24T03:00:00Z"));
         assertThat(LinkedInCollector.parseDate("ontem")).isNull();
@@ -38,8 +36,6 @@ class LinkedInCollectorTest {
         assertThat(LinkedInCollector.withWindow(semJanela, LinkedInCollector.RECENT_WINDOW_SECONDS)).isEqualTo(semJanela);
     }
 
-    // ── Ciclo de varreduras (cliente HTTP simulado) ──
-
     private static String cards(int count) {
         StringBuilder html = new StringBuilder("<ul>");
         for (int i = 1; i <= count; i++) {
@@ -53,7 +49,6 @@ class LinkedInCollectorTest {
         return html.append("</ul>").toString();
     }
 
-    /** Coleta {@code runs} vezes uma busca de 1 página e devolve as URLs de busca usadas. */
     private static java.util.List<String> searchUrlsUsed(int cardsPerPage, int runs) throws Exception {
         java.util.List<String> searches = new java.util.ArrayList<>();
         com.jobhunter.shared.http.SafeHttpClient http = org.mockito.Mockito.mock(com.jobhunter.shared.http.SafeHttpClient.class);

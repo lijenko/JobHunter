@@ -19,16 +19,8 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Coletor para quadros públicos do Ashby (usado pelo Nubank).
- * Endpoint esperado: https://api.ashbyhq.com/posting-api/job-board/{empresa}
- *
- * <p>A API devolve o quadro COMPLETO da empresa em uma resposta ({@code jobs[]}), com a descrição de cada
- * vaga. Vagas não listadas ({@code isListed=false}) são ignoradas.</p>
- */
 @Component
 public class AshbyCollector implements JobCollector {
-
     private static final Logger log = LoggerFactory.getLogger(AshbyCollector.class);
 
     private final SafeHttpClient httpClient;
@@ -57,7 +49,6 @@ public class AshbyCollector implements JobCollector {
         }
     }
 
-    /** Vagas listadas do quadro. */
     static List<ExternalJob> parse(String body, ObjectMapper objectMapper) throws IOException {
         JsonNode jobsNode = objectMapper.readTree(body).path("jobs");
         if (!jobsNode.isArray()) {
@@ -87,11 +78,6 @@ public class AshbyCollector implements JobCollector {
         return jobs;
     }
 
-    /**
-     * "São Paulo, Brazil — Híbrido": a cidade vem em {@code location}, o país em {@code address.postalAddress}
-     * (sem ele, "Miami" ou "Palo Alto" não seriam reconhecidas como exterior pelos filtros) e o modelo de
-     * trabalho em {@code workplaceType}/{@code isRemote}.
-     */
     private static String location(JsonNode node) {
         String location = text(node, "location");
         String country = text(node.path("address").path("postalAddress"), "addressCountry");
@@ -128,5 +114,4 @@ public class AshbyCollector implements JobCollector {
         }
     }
 }
-
 

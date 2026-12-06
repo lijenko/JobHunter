@@ -4,22 +4,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.List;
 
-/**
- * Busca prioritária ("URGÊNCIA"): empresas-alvo + cargos de entrada.
- *
- * <p>Vagas cuja empresa esteja em {@code companies} E cujo título case com algum
- * {@code titlePatterns} (e nenhum {@code excludePatterns}), que sejam de tecnologia e tenham
- * score ≥ {@code minScore} são marcadas como urgentes e geram alerta "🚨 URGÊNCIA" no
- * Telegram. As fontes marcadas como prioritárias são coletadas primeiro, sempre que a
- * aplicação inicia.</p>
- *
- * @param enabled         liga/desliga a busca prioritária
- * @param companies       nomes de empresas (comparados como palavras inteiras, sem acento/caixa)
- * @param titlePatterns   regex (sobre o título minúsculo e sem acentos) que caracterizam cargos de entrada
- * @param excludePatterns regex que descartam o título (estágio, sênior, níveis II/III...)
- * @param maxAgeDays      idade máxima da vaga para gerar alerta urgente
- * @param minScore        score mínimo para a vaga ser considerada urgente
- */
 @ConfigurationProperties(prefix = "job-hunter.priority-search")
 public record PrioritySearchProperties(
         Boolean enabled,
@@ -29,7 +13,6 @@ public record PrioritySearchProperties(
         Integer maxAgeDays,
         Integer minScore
 ) {
-
     public static final List<String> DEFAULT_COMPANIES = List.of(
             "Santander", "F1RST", "Mercado Livre", "Mercado Libre", "Mercado Pago",
             "Mastercard", "Visa", "Nubank", "Nu Pagamentos", "Itau", "BTG",

@@ -4,9 +4,7 @@ import java.io.Serializable;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Chave composta (usuário, vaga) das tabelas por usuário. */
 public class UserJobKey implements Serializable {
-
     private UUID userId;
     private UUID jobId;
 

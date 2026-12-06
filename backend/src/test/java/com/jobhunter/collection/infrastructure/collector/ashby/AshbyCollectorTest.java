@@ -11,10 +11,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AshbyCollectorTest {
-
     private final ObjectMapper mapper = new ObjectMapper();
 
-    /** Formato real da API pública do Ashby (campos conferidos no quadro do Nubank em 24/11/2026). */
     private static final String BOARD = """
             {"apiVersion":"1","jobs":[
               {"id":"c004572e-3438-4200-a86d-1c3b64acb6ac","title":"Software Engineer I ","location":"São Paulo",
@@ -44,9 +42,8 @@ class AshbyCollectorTest {
         assertThat(first.applyUrl()).isEqualTo("https://jobs.ashbyhq.com/nubank/c004572e/application");
         assertThat(first.sourceUrl()).isEqualTo("https://jobs.ashbyhq.com/nubank/c004572e");
         assertThat(first.publishedAt()).isEqualTo(Instant.parse("2026-11-18T13:23:23.426Z"));
-        assertThat(first.companyName()).isNull(); // a empresa é a da fonte
+        assertThat(first.companyName()).isNull();
 
-        // Sem descrição em texto: usa o HTML; o país entra no local para o filtro de vagas no exterior
         ExternalJob second = jobs.get(1);
         assertThat(second.description()).isEqualTo("Threat modeling");
         assertThat(second.location()).isEqualTo("Miami, United States — Remoto");

@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 
-/** Layout das telas públicas (login, cadastro, senha): cartão centralizado. */
 export function AuthLayout({ title, subtitle, children, footer }: {
   title: string
   subtitle?: string
@@ -24,7 +23,6 @@ export function AuthLayout({ title, subtitle, children, footer }: {
   )
 }
 
-/** Campo de formulário com rótulo. */
 export function Field({ label, type = 'text', value, onChange, autoComplete, required = true, hint }: {
   label: string
   type?: string

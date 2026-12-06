@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.UUID;
 
 public interface SalaryObservationRepository extends JpaRepository<SalaryObservation, UUID> {
-
     List<SalaryObservation> findByObservedAtAfter(Instant since);
 
     @Modifying

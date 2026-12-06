@@ -142,7 +142,6 @@ export function JobDetailPage() {
 const BRL = (v: number | null) => (v == null ? '?' : `R$ ${v.toLocaleString('pt-BR')}`)
 const CONFIDENCE = { ALTA: 'Alta', MODERADA: 'Moderada', BAIXA: 'Baixa' } as const
 
-/** Remuneração: salário divulgado ou estimativa por vagas comparáveis, com as fontes. Nunca inventa valor. */
 function SalaryCard({ salary: s, disclosedText }: { salary: SalaryEstimate; disclosedText: string | null }) {
   if (s.status === 'DISCLOSED') {
     return (

@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JobInfoExtractorTest {
-
     private final JobInfoExtractor extractor = new JobInfoExtractor();
 
     @Test

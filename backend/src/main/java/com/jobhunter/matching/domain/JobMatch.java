@@ -8,22 +8,15 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Histórico de avaliações de uma vaga: um registro por mudança de resultado
- * (perfil, regras de scoring ou conteúdo da vaga). {@code breakdown} guarda o
- * resultado completo em JSON (critérios, evidências, riscos, incertezas).
- */
 @Entity
 @Table(name = "job_matches")
 public class JobMatch {
-
     @Id
     private UUID id;
 
     @Column(nullable = false)
     private UUID jobId;
 
-    /** Usuário dono da avaliação (perfil e regras dele). */
     private UUID userId;
 
     @Column(nullable = false)

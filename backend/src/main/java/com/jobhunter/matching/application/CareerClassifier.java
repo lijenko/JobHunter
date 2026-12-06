@@ -12,14 +12,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Classifica a trilha profissional da vaga (pelo título e, se genérico, pela descrição),
- * mede sinais de DevSecOps na descrição (CI/CD, IaC, containers, observabilidade, segurança)
- * e diferencia oportunidades de engenharia de oportunidades operacionais.
- * Todos os padrões são aplicados a texto sem acentos e em minúsculas.
- */
 public final class CareerClassifier {
-
     public record Signal(String label, String evidence) {
     }
 
@@ -31,7 +24,6 @@ public final class CareerClassifier {
             List<Signal> operationalSignals,
             List<Signal> engineeringSignals
     ) {
-        /** Bônus (0-0.2) por sinais de DevSecOps na descrição; segurança vale em dobro. */
         public double devsecopsBoost() {
             double boost = 0;
             for (Signal s : devsecopsSignals) {
@@ -45,7 +37,6 @@ public final class CareerClassifier {
     private static final Map<String, Pattern> DEVSECOPS_SIGNALS = new LinkedHashMap<>();
     private static final Map<String, Pattern> OPERATIONAL = new LinkedHashMap<>();
     private static final Map<String, Pattern> ENGINEERING = new LinkedHashMap<>();
-    /** Trilhas em que "suporte" no título não torna a vaga operacional (ex.: SRE de suporte à produção). */
     private static final java.util.Set<CareerTrack> ENGINEERING_TRACKS = java.util.EnumSet.of(
             CareerTrack.DEVSECOPS, CareerTrack.APPSEC, CareerTrack.SRE, CareerTrack.PLATFORM, CareerTrack.DEVOPS);
 
@@ -112,7 +103,6 @@ public final class CareerClassifier {
     }
 
     private static final Pattern GENERIC_PROGRAM = p("\\b(trainee|graduate|early[\\s-]?careers?|new[\\s-]?grad\\w*|programa)\\b");
-    /** Cargo de suporte/atendimento no título: a vaga é operacional salvo se a engenharia dominar a descrição. */
     private static final Pattern OPERATIONAL_TITLE = p("\\bsuporte\\b|\\bsupport\\b|help ?desk|service ?desk|\\bn[123]\\b"
             + "|field service|tecnico(a)? de (ti|informatica|suporte|campo)|\\bnoc\\b|\\batendimento\\b");
 
@@ -176,10 +166,6 @@ public final class CareerClassifier {
         return CareerTrack.UNKNOWN;
     }
 
-    /**
-     * Para títulos genéricos ("Programa Trainee 2026"), infere a trilha pela trilha mais citada na descrição.
-     * Só considera trilhas de tecnologia com termos específicos (ignora OTHER_TECH).
-     */
     private static CareerTrack trackFromDescription(String normalizedDescription) {
         CareerTrack best = CareerTrack.UNKNOWN;
         int bestCount = 0;

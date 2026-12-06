@@ -11,7 +11,6 @@ import java.util.UUID;
 @Entity
 @Table(name = "audit_log")
 public class AuditLog {
-
     @Id
     private UUID id;
 

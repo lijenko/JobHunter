@@ -15,13 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * Worker de notificações: processa a fila (outbox) e envia com retry/backoff, pelo canal de cada notificação
- * (Telegram por padrão; e-mail para o resumo diário de quem não usa Telegram).
- */
 @Service
 public class NotificationWorker {
-
     private static final Logger log = LoggerFactory.getLogger(NotificationWorker.class);
 
     private final NotificationRepository notificationRepository;
@@ -39,7 +34,6 @@ public class NotificationWorker {
         this.accounts = accounts;
     }
 
-    // Espera o fim do startup (seeds, reavaliação) antes do primeiro envio
     @Scheduled(fixedDelayString = "${job-hunter.notifications.worker-delay-ms:15000}",
             initialDelayString = "${job-hunter.notifications.initial-delay-ms:60000}")
     @Transactional
@@ -67,7 +61,6 @@ public class NotificationWorker {
             mail.send(user.getEmail(), subject(notification), notification.getMessage());
             return;
         }
-        // Cada usuário recebe no próprio chat (notificações antigas, sem usuário, vão para o dono)
         telegramClient.sendMessage(channels.telegramChatFor(notification.getUserId()), notification.getMessage());
     }
 

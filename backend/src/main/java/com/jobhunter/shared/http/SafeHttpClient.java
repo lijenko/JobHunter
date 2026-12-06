@@ -13,20 +13,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 
-/**
- * Cliente HTTP com timeout, retry com backoff (408/5xx/rede), controle de taxa por domínio e proteção contra SSRF.
- *
- * <p>HTTP 429 NÃO é repetido: insistir logo em seguida só prolonga o bloqueio. O domínio entra em pausa
- * ({@link HostRateLimiter}) e a chamada lança {@link RateLimitedException} — o coletor guarda o que já obteve e
- * a fonte é adiada para depois da pausa.</p>
- */
 @Component
 public class SafeHttpClient {
-
     private static final Logger log = LoggerFactory.getLogger(SafeHttpClient.class);
     private static final int MAX_RETRIES = 3;
     private static final long BACKOFF_SECONDS = 5;
-    private static final int MAX_BODY_SIZE = 5 * 1024 * 1024; // 5 MB
+    private static final int MAX_BODY_SIZE = 5 * 1024 * 1024;
     private static final String BROWSER_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
 
@@ -45,10 +37,6 @@ public class SafeHttpClient {
         return get(url, false);
     }
 
-    /**
-     * @param browserLike quando true, usa user-agent de navegador (necessário para
-     *                    fontes HTML que bloqueiam bots, como LinkedIn e Vagas.com).
-     */
     public String get(String url, boolean browserLike) throws IOException, InterruptedException {
         URI uri = URI.create(url);
         validateUrl(uri);
@@ -65,9 +53,6 @@ public class SafeHttpClient {
         return send(request, url);
     }
 
-    /**
-     * POST com corpo JSON — usado por APIs como Workday que exigem POST para busca.
-     */
     public String postJson(String url, String jsonBody) throws IOException, InterruptedException {
         URI uri = URI.create(url);
         validateUrl(uri);
@@ -86,7 +71,7 @@ public class SafeHttpClient {
         String host = request.uri().getHost();
         IOException lastError = null;
         for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
-            rateLimiter.acquire(host); // em pausa por 429 → RateLimitedException sem fazer a requisição
+            rateLimiter.acquire(host);
             try {
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 int status = response.statusCode();
@@ -103,7 +88,6 @@ public class SafeHttpClient {
                             HostRateLimiter.parseRetryAfter(response.headers().firstValue("Retry-After").orElse(null)));
                     throw new RateLimitedException(HostRateLimiter.hostKey(host), until, false);
                 }
-                // Erros passíveis de retry: 408 e 5xx
                 if (status == 408 || status >= 500) {
                     lastError = new IOException("HTTP " + status + " em " + url);
                     log.warn("Tentativa {} falhou com HTTP {} para {}", attempt, status, url);
@@ -123,7 +107,6 @@ public class SafeHttpClient {
         throw lastError != null ? lastError : new IOException("Falha ao consultar " + url);
     }
 
-    /** Resposta 4xx definitiva (exceto 408/429): não adianta repetir. */
     public static class HttpStatusException extends IOException {
         private final int status;
 
@@ -137,9 +120,6 @@ public class SafeHttpClient {
         }
     }
 
-    /**
-     * Proteção SSRF: apenas HTTP/HTTPS e nenhum IP privado, loopback ou link-local.
-     */
     private void validateUrl(URI uri) throws IOException {
         String scheme = uri.getScheme();
         if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {

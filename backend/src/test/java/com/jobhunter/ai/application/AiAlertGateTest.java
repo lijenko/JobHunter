@@ -20,7 +20,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class AiAlertGateTest {
-
     private final AiGateway gateway = mock(AiGateway.class);
     private final JobRepository jobs = mock(JobRepository.class);
     private final CompanyRepository companies = mock(CompanyRepository.class);
@@ -48,7 +47,6 @@ class AiAlertGateTest {
         when(gateway.enabled()).thenReturn(true);
         assertThat(gate.shouldDefer(nova)).isTrue();
 
-        // Prazo esgotado, leitura automática desligada ou IA falhando: não espera
         assertThat(gate.shouldDefer(job(Instant.now().minus(Duration.ofMinutes(20))))).isFalse();
         when(gateway.properties()).thenReturn(props(false));
         assertThat(gate.shouldDefer(nova)).isFalse();
@@ -58,7 +56,6 @@ class AiAlertGateTest {
         nova.markAiFailure();
         assertThat(gate.shouldDefer(nova)).isFalse();
 
-        // Já lida para o conteúdo atual: não espera
         Job lida = job(Instant.now());
         lida.applyAiInsight("{\"techRole\":true,\"roleArea\":\"BACKEND\"}");
         assertThat(gate.shouldDefer(lida)).isFalse();
@@ -69,7 +66,7 @@ class AiAlertGateTest {
         gate.afterInsight(job(Instant.now().minus(Duration.ofHours(2))), null, List.of());
         verify(alerts, times(1)).alert(any(), any(), anyList());
         gate.afterInsight(job(Instant.now().minus(Duration.ofDays(3))), null, List.of());
-        verify(alerts, times(1)).alert(any(), any(), anyList()); // backlog antigo: sem alerta retroativo
+        verify(alerts, times(1)).alert(any(), any(), anyList());
     }
 
     @Test

@@ -9,9 +9,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Catálogo de empresas-alvo: nomes como chegam da coleta (variações, sufixos, pontuação) → prioridade/porte. */
 class CompanyClassifierTest {
-
     private final CompanyClassifier classifier =
             new CompanyClassifier(null, CompanyClassifier.load(new ClassPathResource(CompanyClassifier.RESOURCE)));
 
@@ -93,9 +91,9 @@ class CompanyClassifierTest {
 
     @Test
     void naoCasaPedacoDePalavraNemEmpresaForaDoCatalogo() {
-        assertThat(of("Stoque")).isEmpty();          // não é "Stone"
+        assertThat(of("Stoque")).isEmpty();
         assertThat(of("Evoluservices")).isEmpty();
-        assertThat(of("XPTO Sistemas")).isEmpty();   // não é "XP"
+        assertThat(of("XPTO Sistemas")).isEmpty();
         assertThat(of("Empresa Confidencial")).isEmpty();
         assertThat(of("")).isEmpty();
         assertThat(of(null)).isEmpty();
@@ -108,14 +106,13 @@ class CompanyClassifierTest {
         assertThat(itau.getPriority()).isEqualTo(1);
         assertThat(itau.getSizeTier()).isEqualTo("GRANDE");
         assertThat(itau.getSegment()).isEqualTo("Banco");
-        assertThat(classifier.apply(itau)).isFalse(); // idempotente
+        assertThat(classifier.apply(itau)).isFalse();
 
         Company qi = new Company("QI Tech", "qi-tech", "DISCOVERED", 3, null);
         classifier.apply(qi);
         assertThat(qi.getPriority()).isEqualTo(2);
         assertThat(CompanyClassifier.describe(qi)).isEqualTo("médio porte · Fintech · prioridade média");
 
-        // Classificada antes e removida do catálogo: volta ao padrão
         Company removida = new Company("Empresa Removida", "empresa-removida", "DISCOVERED", 1, null);
         removida.setSizeTier("GRANDE");
         removida.setSegment("Banco");
@@ -123,12 +120,10 @@ class CompanyClassifierTest {
         assertThat(removida.getPriority()).isEqualTo(3);
         assertThat(removida.getSizeTier()).isNull();
 
-        // Fora do catálogo e nunca classificada (ex.: Google do seed, prioridade 1): não mexe
         Company google = new Company("Google", "google", "TECH", 1, null);
         assertThat(classifier.apply(google)).isFalse();
         assertThat(google.getPriority()).isEqualTo(1);
 
-        // Agregadores nunca são classificados
         Company agregador = new Company("InfoJobs (busca)", "infojobs-busca", "AGGREGATOR", 2, null);
         assertThat(classifier.apply(agregador)).isFalse();
     }

@@ -15,10 +15,8 @@ import { RegisterPage } from './pages/RegisterPage'
 import { SettingsPage } from './pages/SettingsPage'
 
 export function App() {
-  // undefined = carregando; null = sem sessão
   const [me, setMe] = useState<Me | null | undefined>(undefined)
 
-  /** Recarrega a sessão; quem chama pode esperar (o login só navega depois de confirmar quem entrou). */
   const loadMe = useCallback(
     () =>
       api
@@ -51,7 +49,6 @@ export function App() {
   )
 }
 
-/** Já logado (inclusive logo após entrar): vai para onde a pessoa queria ir. */
 function LoginRoute({ me, onLogin }: { me: Me | null | undefined; onLogin: () => Promise<Me | null> }) {
   const [params] = useSearchParams()
   if (me) return <Navigate to={afterLoginPath(params.get('next'))} replace />

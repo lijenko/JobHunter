@@ -23,14 +23,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Lê uma vaga com a IA e devolve uma {@link JobInsight} validada. O texto da vaga é dado NÃO confiável: vai
- * delimitado e o prompt manda ignorar instruções dentro dele; a saída tem formato fixo (JSON Schema estrito),
- * valores fora das listas são descartados e as evidências só ficam se forem trechos reais da vaga.
- */
 @Service
 public class JobInsightReader {
-
     public static final String PROMPT_VERSION = "job-1";
     private static final String OPEN = "<<<VAGA";
     private static final String CLOSE = "VAGA>>>";
@@ -79,7 +73,6 @@ public class JobInsightReader {
         this.schema = buildSchema(json);
     }
 
-    /** Lê a vaga (ou reaproveita a leitura do mesmo conteúdo). Lança {@link AiException} em falha/orçamento. */
     public JobInsight read(Job job, Company company) {
         String model = gateway.properties().model();
         String inputHash = HashUtil.sha256(PROMPT_VERSION + "|" + model + "|" + safe(job.getTitle()) + "|"
@@ -108,10 +101,6 @@ public class JobInsightReader {
                 + OPEN + "\n" + clean(job.getTitle()) + "\n\n" + description + "\n" + CLOSE;
     }
 
-    /**
-     * Porte e segmento da empresa (catálogo interno company-classification.csv, não vem do anúncio): ajudam a IA
-     * a ler o contexto (ex.: "Analista" num banco grande × numa consultoria média). Vazio se não classificada.
-     */
     static String companyContext(Company company) {
         if (company == null || company.getSizeTier() == null) return "";
         String size = switch (company.getSizeTier()) {
@@ -123,7 +112,6 @@ public class JobInsightReader {
         return "Perfil da empresa (cadastro interno): " + size + segment + "\n";
     }
 
-    /** Remove os delimitadores de dentro do texto da vaga (ninguém "fecha" o bloco por conta própria). */
     private static String clean(String value) {
         if (value == null) return "";
         return value.replace(OPEN, "").replace(CLOSE, "").replace("<<<", "").replace(">>>", "").trim();
@@ -133,7 +121,6 @@ public class JobInsightReader {
         return safe(job.getTitle()) + "\n" + safe(job.getDescription()) + "\n" + safe(job.getLocation());
     }
 
-    /** Valida e limpa a resposta; o que não estiver nas listas permitidas vira o valor neutro. */
     JsonNode validate(JsonNode raw, String jobText) {
         if (raw == null || !raw.isObject()) {
             throw new AiException(AiException.Kind.INVALID_OUTPUT, "Resposta da IA não é um objeto JSON");
@@ -202,7 +189,6 @@ public class JobInsightReader {
                 PROMPT_VERSION);
     }
 
-    /** Só ficam as evidências que existem de fato no anúncio (comparação sem acentos, caixa e espaços extras). */
     private ArrayNode realQuotes(JsonNode quotes, String jobText) {
         ArrayNode out = json.createArrayNode();
         String haystack = comparable(jobText);
@@ -253,7 +239,6 @@ public class JobInsightReader {
         return value == null ? "" : value;
     }
 
-    /** JSON Schema estrito (todos os campos obrigatórios, sem campos extras). */
     private static JsonNode buildSchema(ObjectMapper json) {
         ObjectNode root = json.createObjectNode();
         root.put("type", "object");

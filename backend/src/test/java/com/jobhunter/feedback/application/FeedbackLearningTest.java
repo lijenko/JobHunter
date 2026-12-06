@@ -16,7 +16,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class FeedbackLearningTest {
-
     private final UUID user = UUID.randomUUID();
     private final UUID supportCompany = UUID.randomUUID();
     private final UserFeedbackRepository feedback = mock(UserFeedbackRepository.class);
@@ -57,7 +56,7 @@ class FeedbackLearningTest {
         Job b = job("INFRASTRUCTURE", "OPERATIONAL", UUID.randomUUID());
         label(b, UserFeedback.Label.IRRELEVANT, UserFeedback.Reason.OPERATIONAL);
         FeedbackLearning.Adjustment adj = adjust(nova);
-        assertThat(adj.points()).isEqualTo(-12); // -6 área + -6 operacional
+        assertThat(adj.points()).isEqualTo(-12);
         assertThat(adj.notes()).anyMatch(n -> n.contains("operacionais/de suporte"));
     }
 
@@ -67,20 +66,18 @@ class FeedbackLearningTest {
         Job b = job("DATA", null, UUID.randomUUID());
         label(a, UserFeedback.Label.IRRELEVANT, UserFeedback.Reason.CAREER);
         label(b, UserFeedback.Label.IRRELEVANT, UserFeedback.Reason.CAREER);
-        assertThat(adjust(a).points()).isZero(); // sem o próprio rótulo, sobra 1 sinal
+        assertThat(adjust(a).points()).isZero();
         assertThat(adjust(job("DATA", null, UUID.randomUUID())).points()).isEqualTo(-6);
     }
 
     @Test
     void motivoDecideOQueAprenderERelevantesCompensam() {
-        // Rejeitar por local não pune a área nem a empresa
         Job a = job("BACKEND", "ENGINEERING", supportCompany);
         Job b = job("BACKEND", "ENGINEERING", supportCompany);
         label(a, UserFeedback.Label.IRRELEVANT, UserFeedback.Reason.LOCATION);
         label(b, UserFeedback.Label.IRRELEVANT, UserFeedback.Reason.LOCATION);
         assertThat(adjust(job("BACKEND", "ENGINEERING", supportCompany)).points()).isZero();
 
-        // Rejeitar a empresa duas vezes pune só a empresa
         labels.clear();
         label(a, UserFeedback.Label.IRRELEVANT, UserFeedback.Reason.COMPANY);
         label(b, UserFeedback.Label.IRRELEVANT, UserFeedback.Reason.COMPANY);
@@ -88,7 +85,6 @@ class FeedbackLearningTest {
         assertThat(company.points()).isEqualTo(-6);
         assertThat(company.notes()).singleElement().asString().contains("empresa");
 
-        // Duas aprovações de backend/engenharia dão bônus limitado
         labels.clear();
         label(a, UserFeedback.Label.RELEVANT, null);
         label(b, UserFeedback.Label.RELEVANT, null);

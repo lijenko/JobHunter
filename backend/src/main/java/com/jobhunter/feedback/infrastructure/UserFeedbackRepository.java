@@ -9,7 +9,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface UserFeedbackRepository extends JpaRepository<UserFeedback, UUID> {
-
     Optional<UserFeedback> findByUserIdAndJobId(UUID userId, UUID jobId);
 
     List<UserFeedback> findByUserIdOrderByUpdatedAtDesc(UUID userId);

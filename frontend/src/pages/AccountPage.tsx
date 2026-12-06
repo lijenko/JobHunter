@@ -7,7 +7,6 @@ import { Card } from '../components/Card'
 const input =
   'w-full rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none'
 
-/** Minha conta: senha, exportação dos dados e exclusão (LGPD). */
 export function AccountPage({ me }: { me: Me }) {
   return (
     <div className="max-w-2xl space-y-5">

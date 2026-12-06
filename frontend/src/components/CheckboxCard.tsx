@@ -1,6 +1,5 @@
 import { useId } from 'react'
 
-/** Caixa de seleção com rótulo e descrição opcional, em formato de cartão clicável. */
 export function CheckboxCard({ checked, onChange, label, description, tone = 'default' }: {
   checked: boolean
   onChange: (checked: boolean) => void

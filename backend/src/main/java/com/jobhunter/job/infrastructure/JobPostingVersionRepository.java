@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.UUID;
 
 public interface JobPostingVersionRepository extends JpaRepository<JobPostingVersion, UUID> {
-
     List<JobPostingVersion> findByJobIdOrderByCapturedAtDesc(UUID jobId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

@@ -17,10 +17,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Retenção das vagas globais: só por idade; favoritas de qualquer usuário e vagas com candidatura ficam. */
 @DataJpaTest
 class JobRetentionQueryTest {
-
     @Autowired private JobRepository jobRepository;
     @Autowired private JobApplicationRepository applicationRepository;
     @Autowired private UserJobStateRepository stateRepository;
@@ -61,7 +59,6 @@ class JobRetentionQueryTest {
         assertThat(jobRepository.deleteExpired(cutoff, true)).isZero();
         assertThat(jobRepository.findById(favorita.getId())).isPresent();
 
-        // keep-favorites desligado: remove (e o estado do usuário vai junto, por cascata)
         assertThat(jobRepository.deleteExpired(cutoff, false)).isEqualTo(1);
         assertThat(jobRepository.findById(favorita.getId())).isEmpty();
     }

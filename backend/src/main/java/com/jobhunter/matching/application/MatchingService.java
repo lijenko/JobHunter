@@ -19,27 +19,15 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Score de compatibilidade multicritério (0-100), explicável e configurável.
- *
- * <p>Critérios e pesos padrão (job-hunter.matching.weights): técnica 30, carreira 25,
- * senioridade 15, remuneração 15, empresa 10, local/modelo 5. Cada critério vale de 0 a 1
- * e traz o detalhe e as evidências usadas. Informação ausente gera <b>incerteza</b> explícita
- * (valor neutro), nunca suposição. Penalidades (senior, estágio, termos negativos, área não-tech,
- * vaga exclusiva para grupo não elegível) são aplicadas depois.</p>
- */
 @Service
 public class MatchingService {
-
     public static final String SCORING_VERSION = "2.3";
 
-    /** Sinais de tecnologia (texto normalizado, sem acentos). */
     private static final Pattern TECH_SIGNALS = Pattern.compile(
             "\\b(tecnologia|technology|software|sistemas|programacao|programming|developer"
                     + "|dados|cloud|devops|engenharia de software|computacao|computer science|ti"
                     + "|infraestrutura|ciberseguranca|cybersecurity)\\b");
 
-    /** Programa de trainee estruturado (com ano ou "programa"). */
     private static final Pattern TRAINEE_PROGRAM = Pattern.compile(
             "(?i)(programa\\s+de\\s+trainee|trainee\\s+[\\p{L} ]{0,40}20\\d{2}|trainee\\s+program|graduate\\s+program)");
 
@@ -74,7 +62,6 @@ public class MatchingService {
     private final MatchProfileProvider profileProvider;
     private final ScoringWeights weights;
 
-    /** Usado em testes e quando não há perfil salvo: perfil vem do application.yml, pesos padrão. */
     public MatchingService(MatchProfileProperties profile) {
         this(fixedProfile(MatchProfile.fromProperties(profile)), ScoringWeights.DEFAULT);
     }
@@ -124,14 +111,11 @@ public class MatchingService {
         String nonTechTerm = firstWord(title, profile.nonTechKeywords());
         CareerClassifier.Classification cls = CareerClassifier.classify(title, description);
         CareerTrack track = cls.track();
-        // O título define a vaga: termo não-tech no título só é perdoado se o PRÓPRIO título indicar tecnologia
-        // (a descrição de uma obra pode citar "software"/AutoCAD sem a vaga ser de tecnologia).
         boolean titleDefinesTech = !cls.inferredFromDescription() && track.isTech();
         if (nonTechTerm != null && (!titleDefinesTech || (!techInDescription && !isStrongTechTrack(track)))) {
             track = CareerTrack.NON_TECH;
         }
 
-        // Leitura da IA (se houver, para o conteúdo atual da vaga): corrige área, nível e engenharia × suporte
         com.jobhunter.ai.domain.JobInsight ai = job.insight();
         OpportunityType opportunityType = cls.opportunityType();
         if (ai != null) {
@@ -162,10 +146,8 @@ public class MatchingService {
             }
         }
 
-        // 1. Compatibilidade técnica
         TechnicalEval tech = technical(combined, description, seniority, track, profile, uncertainties, ai);
 
-        // 2. Alinhamento de carreira (trilha DevSecOps)
         double boost = track.isTech() && track.alignment() >= 0.35 ? cls.devsecopsBoost() : 0;
         double careerValue = track.alignment() + boost;
         boolean structuredProgram = TRAINEE_PROGRAM.matcher(title).find();
@@ -202,7 +184,6 @@ public class MatchingService {
                     ? "leitura da IA" : labels(cls.engineeringSignals())) + ")");
         }
 
-        // 3. Senioridade
         double seniorityValue;
         String seniorityDetail;
         switch (seniority) {
@@ -239,7 +220,6 @@ public class MatchingService {
             risks.add("Exige inglês avançado/fluente: verifique se atende");
         }
 
-        // 4. Remuneração e benefícios
         SalaryParser.ParsedSalary salary = job.getSalaryMin() != null
                 ? new SalaryParser.ParsedSalary(job.getSalaryMin(), job.getSalaryMax(), SalaryParser.contractType(combined))
                 : SalaryParser.parse(job.getSalaryInfo(), combined);
@@ -271,7 +251,6 @@ public class MatchingService {
             compDetail += "; benefícios: " + job.getBenefits();
         }
 
-        // 5. Empresa
         double companyValue;
         String companyDetail;
         if (company == null) {
@@ -293,7 +272,6 @@ public class MatchingService {
             companyDetail = company.getName();
         }
 
-        // 6. Modelo de trabalho e localização
         LocationEval location = location(job, profile, uncertainties);
 
         List<Criterion> criteria = List.of(
@@ -309,7 +287,6 @@ public class MatchingService {
 
         double total = criteria.stream().mapToDouble(Criterion::points).sum();
 
-        // Penalidades
         String negative = firstWord(title, profile.negativeKeywords());
         if (negative != null) {
             total -= 80;
@@ -342,8 +319,6 @@ public class MatchingService {
             total -= 60;
             penalties.add("-60 Fora de tecnologia (leitura da IA)");
         }
-        // Vaga afirmativa: o score continua medindo compatibilidade; quem decide se o usuário é elegível
-        // (e se a vaga aparece) são as configurações dele, no filtro de preferências.
         java.util.Set<com.jobhunter.matching.domain.AffirmativeGroup> affirmative = java.util.EnumSet.noneOf(
                 com.jobhunter.matching.domain.AffirmativeGroup.class);
         affirmative.addAll(AffirmativeActionFilter.detect(title, description));
@@ -451,7 +426,6 @@ public class MatchingService {
             value = Math.max(value, 0.6);
         }
         if (ai != null && !ai.requiredSkills().isEmpty()) {
-            // Requisitos lidos pela IA: obrigatórios pesam mais que diferenciais; combina com o catálogo
             RequirementFit required = requirementFit(ai.requiredSkills(), byCanonical, custom, transferable);
             RequirementFit nice = requirementFit(ai.niceToHaveSkills(), byCanonical, custom, transferable);
             double aiValue = nice.total() == 0 ? required.ratio() : 0.75 * required.ratio() + 0.25 * nice.ratio();
@@ -479,7 +453,6 @@ public class MatchingService {
     private record RequirementFit(int total, double ratio, List<String> matched, List<String> missing) {
     }
 
-    /** Quanto do conjunto de requisitos o perfil cobre (pelo nível de domínio de cada skill). */
     private static RequirementFit requirementFit(List<String> requirements, Map<String, MatchProfile.ProfileSkill> byCanonical,
                                                  List<MatchProfile.ProfileSkill> custom, List<String> transferable) {
         List<String> matched = new ArrayList<>();
@@ -589,10 +562,6 @@ public class MatchingService {
         return sb.toString().trim();
     }
 
-    /**
-     * Mesma avaliação com um ajuste do usuário (ex.: aprendido com o feedback dele): nota limitada a 0–100 e o
-     * motivo registrado (positivo nos pontos positivos, negativo nas penalidades).
-     */
     public static MatchResult adjusted(MatchResult r, int delta, List<String> notes) {
         if (delta == 0) {
             return r;
@@ -631,7 +600,6 @@ public class MatchingService {
                 int years = Integer.parseInt(g);
                 if (years <= 20 && (max == null || years > max)) max = years;
             } catch (NumberFormatException ignored) {
-                // não numérico
             }
         }
         return max;
@@ -663,7 +631,6 @@ public class MatchingService {
         return Math.max(0, Math.min(1, v));
     }
 
-    /** "Itaú Unibanco · grande porte · Banco" (porte e segmento do catálogo de empresas-alvo, quando houver). */
     private static String companyLabel(Company company) {
         StringBuilder sb = new StringBuilder(company.getName());
         if (company.getSizeTier() != null) {
@@ -693,7 +660,6 @@ public class MatchingService {
     private record LocationEval(double value, String detail, List<String> risks) {
     }
 
-    /** Critério do score: peso em pontos, valor 0-1, pontos obtidos, detalhe e evidências da vaga. */
     public record Criterion(String key, String label, double weight, double value, int points, String detail,
                             List<String> evidence) {
     }

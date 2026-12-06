@@ -4,7 +4,6 @@ import { HashRouter } from 'react-router-dom'
 import { App } from './App'
 import './index.css'
 
-// HashRouter: rotas como /app/#/settings funcionam sem configuração extra no servidor.
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <HashRouter>

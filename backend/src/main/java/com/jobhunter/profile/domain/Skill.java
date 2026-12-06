@@ -15,7 +15,6 @@ import java.util.UUID;
 @Entity
 @Table(name = "skills")
 public class Skill {
-
     @Id
     private UUID id;
 
@@ -37,7 +36,6 @@ public class Skill {
     @Column(nullable = false, length = 20)
     private DataOrigin source;
 
-    /** Onde a skill foi comprovada (ex.: trecho do currículo ou projeto). */
     @Column(length = 500)
     private String evidence;
 

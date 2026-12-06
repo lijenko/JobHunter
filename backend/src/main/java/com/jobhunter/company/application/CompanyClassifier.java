@@ -20,19 +20,8 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * Classificação das empresas-alvo (prioridade, porte e segmento) lida de {@code company-classification.csv}.
- * <ul>
- *   <li>Prioridade ALTA → {@code companies.priority = 1}; MEDIA → 2 (critério "Empresa e crescimento" do score).</li>
- *   <li>Porte e segmento ficam em {@code size_tier} / {@code segment} e vão como contexto para a IA.</li>
- * </ul>
- * O nome é comparado sem acentos, maiúsculas e pontuação, por palavra inteira: "Itaú" encontra "Itaú Unibanco",
- * "T-Systems" encontra "T-Systems do", "Mercado Bitcoin" encontra "MB | Mercado Bitcoin". Com mais de um
- * candidato vence o termo mais longo (o mais específico).
- */
 @Service
 public class CompanyClassifier {
-
     private static final Logger log = LoggerFactory.getLogger(CompanyClassifier.class);
     static final String RESOURCE = "company-classification.csv";
 
@@ -61,7 +50,6 @@ public class CompanyClassifier {
         public String label() { return label; }
     }
 
-    /** Uma linha do catálogo. {@code terms} já normalizados (nome + apelidos). */
     public record Entry(String name, Tier tier, Size size, String segment, List<String> terms) {
     }
 
@@ -82,7 +70,6 @@ public class CompanyClassifier {
         return entries;
     }
 
-    /** Entrada do catálogo para o nome da empresa (a de termo mais longo, se várias casarem). */
     public Optional<Entry> classify(String companyName) {
         String haystack = " " + fold(companyName) + " ";
         if (haystack.isBlank()) return Optional.empty();
@@ -99,12 +86,6 @@ public class CompanyClassifier {
         return Optional.ofNullable(best);
     }
 
-    /**
-     * Aplica a classificação à empresa (não salva). Empresa que saiu do catálogo volta ao padrão (prioridade 3).
-     * Agregadores ("LinkedIn (busca)" etc.) nunca são classificados.
-     *
-     * @return true se algo mudou
-     */
     public boolean apply(Company company) {
         if (company == null || "AGGREGATOR".equalsIgnoreCase(company.getCategory())) {
             return false;
@@ -123,7 +104,6 @@ public class CompanyClassifier {
             return changed;
         }
         if (company.getSizeTier() != null) {
-            // Estava no catálogo e foi removida: volta ao padrão
             company.setSizeTier(null);
             company.setSegment(null);
             company.setPriority(3);
@@ -132,7 +112,6 @@ public class CompanyClassifier {
         return false;
     }
 
-    /** Reaplica o catálogo a todas as empresas do banco. @return quantas mudaram */
     @Transactional
     public int applyToAll() {
         int changed = 0;
@@ -147,7 +126,6 @@ public class CompanyClassifier {
         return changed;
     }
 
-    /** Texto do contexto da empresa para humanos e para a IA: "grande porte · Banco · prioridade alta". */
     public static String describe(Company company) {
         if (company == null || company.getSizeTier() == null) return null;
         StringBuilder sb = new StringBuilder();
@@ -164,7 +142,6 @@ public class CompanyClassifier {
         return sb.toString();
     }
 
-    /** Minúsculas, sem acentos; tudo que não for letra, número ou & vira espaço. */
     static String fold(String text) {
         if (text == null) return "";
         return Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
@@ -217,5 +194,4 @@ public class CompanyClassifier {
         }
     }
 }
-
 

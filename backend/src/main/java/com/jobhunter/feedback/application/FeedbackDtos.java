@@ -9,9 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** DTOs do feedback e das métricas de qualidade do ranking. */
 public final class FeedbackDtos {
-
     private FeedbackDtos() {
     }
 
@@ -32,16 +30,6 @@ public final class FeedbackDtos {
                              UserFeedback.Reason reason) {
     }
 
-    /**
-     * Qualidade do ranking atual sobre as vagas que o usuário rotulou.
-     *
-     * @param precisionAt5        fração de relevantes entre as 5 maiores notas (null se houver menos de 5 rótulos)
-     * @param pairwiseAccuracy    fração dos pares (relevante, irrelevante) em que a relevante tem nota maior
-     *                            (empate conta meio) — mais estável que Precision@k com poucos rótulos
-     * @param relevantHidden      relevantes que as regras atuais escondem (falsos negativos)
-     * @param irrelevantVisible   irrelevantes que aparecem (falsos positivos)
-     * @param stale               rótulos cuja vaga já foi removida (avaliados com a nota do momento do rótulo)
-     */
     public record RankingQuality(
             String scoringVersion,
             int labeled,

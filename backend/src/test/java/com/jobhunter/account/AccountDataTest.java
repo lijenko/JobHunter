@@ -40,7 +40,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** LGPD: exportar os dados da conta e excluí-la por completo, sem afetar outras contas nem as vagas globais. */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:accountdata;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "job-hunter.notifications.telegram.enabled=false",
@@ -48,7 +47,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.web.resources.static-locations=classpath:/static/"
 })
 class AccountDataTest {
-
     @TestConfiguration
     static class SyncAsync {
         @Bean(name = "taskExecutor")
@@ -121,7 +119,6 @@ class AccountDataTest {
         assertThat(me.path("termsAccepted").asBoolean()).isTrue();
         assertThat(me.path("termsAcceptedAt").isNull()).isFalse();
 
-        // Conta sem aceite (ex.: criada pelo Google ou antes dos termos) aceita pela API, só a versão vigente
         RequestPostProcessor jade = user("jade@lgpd.test");
         JsonNode before = call(get("/api/v1/me"), jade, 200);
         assertThat(before.path("termsAccepted").asBoolean()).isFalse();
@@ -130,7 +127,6 @@ class AccountDataTest {
                 .content("{\"version\":\"" + before.path("termsVersion").asText() + "\"}"), jade, 200);
         assertThat(after.path("termsAccepted").asBoolean()).isTrue();
 
-        // O dono não precisa aceitar; a versão vigente aparece para a tela de login
         assertThat(call(get("/api/v1/me"), user("dono@lgpd.test"), 200).path("termsAccepted").asBoolean()).isTrue();
         assertThat(call(get("/api/v1/auth/providers"), user("x@lgpd.test"), 200).path("termsVersion").asText())
                 .isEqualTo(before.path("termsVersion").asText());
@@ -155,7 +151,6 @@ class AccountDataTest {
                     .content("{\"label\":\"RELEVANT\"}"), who, 200);
         }
 
-        // Exportação: completa, para download, sem segredos
         mvc.perform(get("/api/v1/me/export").with(gabi))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("attachment")));
@@ -170,7 +165,6 @@ class AccountDataTest {
         assertThat(export.path("jobStates").get(0).path("favorite").asBoolean()).isTrue();
         assertThat(export.path("settings")).hasSize(1);
 
-        // Confirmações
         call(delete("/api/v1/me").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"confirmEmail\":\"outro@lgpd.test\",\"password\":\"senha-forte-123\"}"), gabi, 400);
         call(delete("/api/v1/me").contentType(MediaType.APPLICATION_JSON)
@@ -181,7 +175,6 @@ class AccountDataTest {
         call(delete("/api/v1/me").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"confirmEmail\":\"GABI@lgpd.test\",\"password\":\"senha-forte-123\"}"), gabi, 204);
 
-        // Nada da Gabi sobra
         for (String table : new String[] {"app_users WHERE id", "user_settings WHERE user_id", "candidate_profiles WHERE user_id",
                 "applications WHERE user_id", "user_feedback WHERE user_id", "user_job_states WHERE user_id",
                 "user_job_matches WHERE user_id", "job_matches WHERE user_id", "notifications WHERE user_id"}) {
@@ -190,16 +183,13 @@ class AccountDataTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE entity_id = ? AND details LIKE '%gabi%'",
                 Long.class, gabiId.toString())).isZero();
 
-        // Sessão antiga não recria a conta
         call(get("/api/v1/me"), gabi, 401);
         assertThat(count("SELECT COUNT(*) FROM app_users WHERE id = ?", gabiId)).isZero();
 
-        // O Hugo e a vaga global continuam
         assertThat(count("SELECT COUNT(*) FROM applications WHERE user_id = ?", hugoId)).isEqualTo(1);
         assertThat(call(get("/api/v1/jobs/" + vaga.getId()), hugo, 200).path("favorite").asBoolean()).isTrue();
         assertThat(jobs.findById(vaga.getId())).isPresent();
 
-        // Pode se cadastrar de novo com o mesmo e-mail (conta nova, vazia)
         register("gabi@lgpd.test");
         assertThat(call(get("/api/v1/me"), gabi, 200).path("id").asText()).isNotEqualTo(gabiId.toString());
     }

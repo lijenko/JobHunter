@@ -18,14 +18,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Aplica a leitura da IA às vagas: grava a {@link JobInsight}, reaplica os atributos globais (nível, trilha,
- * engenharia × suporte) e reavalia a vaga para todos os usuários. A chamada à IA acontece fora de transação.
- * Em segundo plano, lê as vagas pendentes das de maior nota para as de menor, dentro do orçamento diário.
- */
 @Service
 public class JobAiService {
-
     private static final Logger log = LoggerFactory.getLogger(JobAiService.class);
 
     private final JobRepository jobs;
@@ -56,7 +50,6 @@ public class JobAiService {
     public record Status(boolean enabled, String model, long analyzedJobs, long pendingJobs, AiGateway.Usage usage) {
     }
 
-    /** Lê a vaga com a IA (ou reaproveita a leitura do mesmo conteúdo) e aplica o resultado. */
     public JobInsight analyze(UUID jobId) {
         Job job = jobs.findById(jobId).orElseThrow(() -> new ResourceNotFoundException("Vaga não encontrada: " + jobId));
         Company company = company(job);
@@ -76,14 +69,12 @@ public class JobAiService {
         tx.executeWithoutResult(s -> {
             Job fresh = jobs.findById(jobId).orElseThrow();
             if (!java.util.Objects.equals(fresh.getContentHash(), job.getContentHash())) {
-                return; // o anúncio mudou durante a leitura: a próxima rodada lê de novo
+                return;
             }
             fresh.applyAiInsight(insightJson);
             evaluation.analyze(fresh, company);
             jobs.save(fresh);
-            // O nível/área lidos pela IA também valem para a amostra de salário (se a vaga divulga)
             salaryEstimator.sync(fresh, company != null ? company.getName() : null);
-            // Vaga nova cujo alerta esperava a leitura: avisa agora, com a nota já corrigida pela IA
             alertGate.afterInsight(fresh, company, personalization.evaluateForAllUsers(fresh, company));
         });
         return insight;

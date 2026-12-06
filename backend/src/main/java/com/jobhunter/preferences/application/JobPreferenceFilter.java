@@ -16,12 +16,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-/**
- * Aplica as {@link JobPreferences} a uma vaga: devolve as regras que a vaga não cumpre (vazio = visível).
- * Função pura, sem banco: usada na avaliação, na prévia das configurações e nos testes.
- */
 public final class JobPreferenceFilter {
-
     public enum Rule { SCORE, SENIORITY, WORK_MODE, LOCATION, AFFIRMATIVE, AREA, OPERATIONAL, KEYWORD, COMPANY }
 
     public record Rejection(Rule rule, String message) {
@@ -32,7 +27,6 @@ public final class JobPreferenceFilter {
             return rejections.isEmpty();
         }
 
-        /** Motivos legíveis, para mostrar por que a vaga está oculta. */
         public String reason() {
             String text = rejections.stream().map(Rejection::message).collect(Collectors.joining("; "));
             return text.length() > 1000 ? text.substring(0, 1000) : text;
@@ -45,7 +39,6 @@ public final class JobPreferenceFilter {
                     + "|uruguay|uruguai|peru|paraguay|paraguai");
     private static final Pattern BRAZIL = Pattern.compile("\\b(brasil|brazil)\\b");
     private static final Pattern REMOTE_HINT = Pattern.compile("remot|home ?office|anywhere");
-    /** Cidades "genéricas": não dizem onde a vaga fica. */
     private static final Pattern GENERIC_CITY = Pattern.compile(
             "^(brasil|brazil|remot\\w*|remote|anywhere|latam|america latina|home ?office|hibrid\\w*|hybrid"
                     + "|presencial|\\d+ (locations?|locais|localidades))$");
@@ -61,15 +54,10 @@ public final class JobPreferenceFilter {
     private JobPreferenceFilter() {
     }
 
-    /** Todas as regras, inclusive o score mínimo ({@code score} é o score DO USUÁRIO para esta vaga). */
     public static Result evaluate(Job job, String companyName, Integer score, JobPreferences p) {
         return evaluate(job, companyName, score, p, true);
     }
 
-    /**
-     * Só as regras que não dependem do score (nível, local, afirmativas, área, termos, empresa): pré-filtro
-     * barato antes de calcular o score do usuário.
-     */
     public static Result hardRules(Job job, String companyName, JobPreferences p) {
         return evaluate(job, companyName, null, p, false);
     }
@@ -172,7 +160,6 @@ public final class JobPreferenceFilter {
         }
     }
 
-    /** Primeiro trecho do local ("São Paulo, SP, Brasil" → "sao paulo"); null quando não diz a cidade. */
     static String city(String normalizedLocation) {
         if (normalizedLocation.isBlank()) return null;
         String first = CITY_SEPARATOR.split(normalizedLocation, 2)[0].trim();

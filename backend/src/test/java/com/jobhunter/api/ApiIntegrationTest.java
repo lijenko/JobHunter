@@ -33,10 +33,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Testes ponta a ponta da API (segurança, validação, serviços e banco), sem rede: o agendador de
- * coletas é substituído por um mock e a reavaliação assíncrona roda de forma síncrona.
- */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:apitest;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "job-hunter.notifications.telegram.enabled=false",
@@ -46,7 +42,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @WithMockUser(username = "owner@test")
 class ApiIntegrationTest {
-
     @TestConfiguration
     static class SyncAsync {
         @Bean(name = "taskExecutor")
@@ -61,7 +56,6 @@ class ApiIntegrationTest {
     @Autowired org.springframework.web.context.WebApplicationContext context;
     MockMvc mvc;
 
-    /** MockMvc com Spring Security e token CSRF em toda requisição (como o app faz). */
     @org.junit.jupiter.api.BeforeEach
     void setUpMvc() {
         mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context)
@@ -101,15 +95,12 @@ class ApiIntegrationTest {
         return accounts.owner().getId();
     }
 
-    /** Fixa a nota do dono para a vaga (testes que dependem de uma nota exata). */
     private void forceScore(Job job, int score) {
         var match = userMatches.findByUserIdAndJobId(owner(), job.getId())
                 .orElseGet(() -> new com.jobhunter.personalization.domain.UserJobMatch(owner(), job.getId()));
         match.update(score, 50, true, null, false, 1, 1, "2.0");
         userMatches.save(match);
     }
-
-    // ── Perfil e currículo ──
 
     @Test
     void perfilPodeSerEditadoEIncrementaVersao() throws Exception {
@@ -155,8 +146,6 @@ class ApiIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
-    // ── Candidaturas ──
-
     @Test
     void fluxoDeCandidaturaNoKanban() throws Exception {
         Job job = newJob("Desenvolvedor Java Júnior");
@@ -169,7 +158,6 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.jobMatchScore").isNumber()));
         String id = created.path("id").asText();
 
-        // Idempotente: a mesma vaga devolve a mesma candidatura
         mvc.perform(post("/api/v1/applications/from-job/" + job.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id));
@@ -225,8 +213,6 @@ class ApiIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
-    // ── Vagas ──
-
     @Test
     void descartarOcultaDaListagemERestaurarDevolve() throws Exception {
         Job job = newJob("Engenheiro de Software Júnior");
@@ -273,8 +259,6 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.interviewsInProgress").isNumber());
     }
 
-    // ── Configurações ──
-
     private static final String DEFAULT_SETTINGS = """
             {"seniorities":["TRAINEE","JUNIOR"],"includeUnknownSeniority":true,
              "workModes":["REMOTE","HYBRID","ONSITE"],"includeUnknownWorkMode":true,
@@ -292,7 +276,6 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk());
         Job job = newJob("Desenvolvedor Java Júnior");
 
-        // Prévia: só pleno → a vaga júnior ficaria oculta (nada é gravado)
         String soPleno = DEFAULT_SETTINGS.replace("\"seniorities\":[\"TRAINEE\",\"JUNIOR\"]", "\"seniorities\":[\"MID\"]")
                 .replace("\"includeUnknownSeniority\":true", "\"includeUnknownSeniority\":false");
         JsonNode preview = body(mvc.perform(post("/api/v1/settings/preview").contentType(MediaType.APPLICATION_JSON)
@@ -304,16 +287,13 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.preferences.seniorities[0]").value("MID"))).path("version").asInt();
 
-        // Reprovada no pré-filtro do usuário: não é materializada e some da lista dele (a vaga global continua)
         assertThat(userMatches.findByUserIdAndJobId(owner(), job.getId())).isEmpty();
         assertThat(jobs.findById(job.getId())).isPresent();
         assertThat(body(mvc.perform(get("/api/v1/jobs/recent?size=500"))).path("content").findValuesAsText("id"))
                 .doesNotContain(job.getId().toString());
-        // Sem avaliação gravada (reprovada no pré-filtro), o motivo vem das regras do usuário na hora
         assertThat(body(mvc.perform(get("/api/v1/jobs/" + job.getId()))).path("hiddenReason").asText())
                 .isEqualTo("Nível Júnior não selecionado");
 
-        // Voltar às regras anteriores devolve a vaga (o motivo de nível some)
         mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(DEFAULT_SETTINGS))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(version + 1));
@@ -345,13 +325,10 @@ class ApiIntegrationTest {
         mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON)
                         .content(DEFAULT_SETTINGS.replace("BLACK_BROWN", "OUTRO_GRUPO")))
                 .andExpect(status().isBadRequest());
-        // Grupos de vagas afirmativas são dado sensível: sem consentimento explícito, 400
         mvc.perform(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON)
                         .content(DEFAULT_SETTINGS.replace("\"sensitiveDataConsent\":true", "\"sensitiveDataConsent\":false")))
                 .andExpect(status().isBadRequest());
     }
-
-    // ── Feedback (conjunto rotulado) ──
 
     @Test
     void feedbackFormaConjuntoRotuladoEMedeQualidade() throws Exception {
@@ -368,7 +345,6 @@ class ApiIntegrationTest {
         mvc.perform(put("/api/v1/jobs/" + ruim.getId() + "/feedback").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"label\":\"IRRELEVANT\",\"reason\":\"OPERATIONAL\",\"freeText\":\"só chamados\"}"))
                 .andExpect(status().isOk());
-        // Rotular de novo substitui (um rótulo por vaga)
         mvc.perform(put("/api/v1/jobs/" + ruim.getId() + "/feedback").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"label\":\"IRRELEVANT\",\"reason\":\"CAREER\"}"))
                 .andExpect(status().isOk())

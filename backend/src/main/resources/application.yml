@@ -8,20 +8,17 @@ spring:
     driver-class-name: org.h2.Driver
   jpa:
     hibernate:
-      # Schema versionado pelo Flyway (db/migration). Hibernate não altera mais o banco.
       ddl-auto: none
     open-in-view: false
     properties:
-      # PostgreSQL põe NULL primeiro em DESC (H2 põe por último): vagas sem data/nota iriam para o topo.
       hibernate.order_by.default_null_ordering: last
   flyway:
     enabled: true
-    # Bancos criados antes do Flyway são marcados como V1 (baseline) e recebem só as migrações novas.
     baseline-on-migrate: true
     baseline-version: 1
   h2:
     console:
-      enabled: true
+      enabled: ${H2_CONSOLE_ENABLED:false}
       path: /h2-console
   servlet:
     multipart:
@@ -29,14 +26,11 @@ spring:
       max-request-size: 12MB
   task:
     scheduling:
-      # Tarefas agendadas em paralelo: a coleta (lenta, com esperas do LinkedIn) não pode travar a leitura da IA,
-      # o envio de notificações, o resumo diário e os lembretes. O padrão do Spring é 1 thread para tudo.
       pool:
         size: 4
       thread-name-prefix: agendador-
   web:
     resources:
-      # Frontend React (frontend/dist) tem precedência; o painel legado em classpath:/static é o fallback.
       static-locations: ${FRONTEND_DIST:file:../frontend/dist/},classpath:/static/
 
 server:
@@ -55,29 +49,22 @@ management:
 
 job-hunter:
   security:
-    # Usuário dono da instância (OWNER). A senha dele vem de ADMIN_PASSWORD (trocar a variável troca a senha);
-    # sem ela, uma senha aleatória é gerada e mostrada uma vez no log.
-    username: ${ADMIN_USERNAME:lijenko@admin.com}
+    username: ${ADMIN_USERNAME:admin@localhost}
     password: ${ADMIN_PASSWORD:}
   auth:
     registration-enabled: ${AUTH_REGISTRATION_ENABLED:true}
-    # Piloto fechado: com código, só cria conta quem tiver o convite
     invite-code: ${AUTH_INVITE_CODE:}
     min-password-length: 10
     reset-token-minutes: 30
-    # Sem e-mail transacional ainda: em DESENVOLVIMENTO o link de redefinição vai para o log
     log-reset-links: ${AUTH_LOG_RESET_LINKS:false}
     app-base-url: ${APP_BASE_URL:http://localhost:8080}
     max-attempts: 10
     attempt-window-minutes: 15
-    # Login com Google (vazio = desligado). Redirect URI: {APP_BASE_URL}/login/oauth2/code/google
     google-client-id: ${GOOGLE_CLIENT_ID:}
     google-client-secret: ${GOOGLE_CLIENT_SECRET:}
-  # Termos de uso / política de privacidade: quem opera o serviço e o canal do titular (LGPD art. 41)
   legal:
     operator-name: ${APP_OPERATOR_NAME:}
     contact-email: ${APP_CONTACT_EMAIL:}
-  # E-mail transacional (redefinição de senha e resumo diário de quem não usa Telegram). Vazio = desligado.
   mail:
     host: ${MAIL_HOST:}
     port: ${MAIL_PORT:587}
@@ -85,36 +72,29 @@ job-hunter:
     password: ${MAIL_PASSWORD:}
     from: ${MAIL_FROM:}
     starttls: ${MAIL_STARTTLS:true}
-  # Importação única do H2 antigo para o PostgreSQL (veja run.ps1 -MigrateFromH2). Vazio = desligado.
   migration:
     h2-source: ${MIGRATE_FROM_H2:}
     h2-username: ${MIGRATE_FROM_H2_USERNAME:sa}
     h2-password: ${MIGRATE_FROM_H2_PASSWORD:}
-    # true = apaga os dados do destino antes de importar (sem isso, destino com dados é ignorado)
     overwrite: ${MIGRATE_OVERWRITE:false}
   scheduler:
     dispatcher-delay-ms: 30000
   matching:
     minimum-notification-score: 60
-    # Pesos do score multicritério (somam 100; se não somarem, são normalizados).
     weights:
-      technical: 30      # compatibilidade técnica
-      career: 25         # alinhamento de carreira (trilha DevSecOps)
+      technical: 30
+      career: 25
       seniority: 15
-      compensation: 15   # remuneração e benefícios
-      company: 10        # empresa e oportunidades de crescimento
-      location: 5        # modelo de trabalho e localização
+      compensation: 15
+      company: 10
+      location: 5
   closure:
-    # Fontes com feed completo (Greenhouse, Lever, Ashby): vaga ausente numa coleta bem-sucedida = encerrada.
-    # Demais fontes (buscas): vaga não vista há N dias = provavelmente encerrada.
     stale-after-days: 21
-    worker-delay-ms: 21600000   # verificação de vagas inativas a cada 6 h
+    worker-delay-ms: 21600000
   salary:
     min-samples: 3
     lookback-days: 180
   ai:
-    # Camada de IA desacoplada (qualquer API compatível com OpenAI: OpenAI, Azure OpenAI, Ollama, LM Studio...).
-    # Desligada sem AI_ENABLED=true e AI_API_KEY: o sistema usa só as regras.
     enabled: ${AI_ENABLED:false}
     base-url: ${AI_BASE_URL:https://api.openai.com/v1}
     api-key: ${AI_API_KEY:}
@@ -122,32 +102,20 @@ job-hunter:
     timeout-seconds: 90
     max-input-chars: 12000
     max-output-tokens: 1500
-    # Controle de custo: limite diário de tokens (entrada + saída, todas as chamadas). 1 milhão ≈ US$ 0,20 no gpt-4o-mini.
     daily-token-budget: ${AI_DAILY_TOKEN_BUDGET:1000000}
-    # Leitura automática das vagas (uma vez por conteúdo), das de maior nota primeiro.
     auto-analyze: ${AI_AUTO_ANALYZE:true}
     auto-analyze-min-score: ${AI_AUTO_ANALYZE_MIN_SCORE:40}
     auto-analyze-max-per-run: ${AI_AUTO_ANALYZE_MAX_PER_RUN:10}
-    # Preço por milhão de tokens (US$), só para a estimativa de custo exibida. Confira na página da OpenAI.
     price-input-per-million: ${AI_PRICE_INPUT_PER_MILLION:0.15}
     price-output-per-million: ${AI_PRICE_OUTPUT_PER_MILLION:0.60}
   retention:
-    # Vagas são GLOBAIS: removidas só por idade (publicadas há mais de N dias; usa firstSeenAt quando a
-    # fonte não informa a data). Score mínimo e demais regras são de cada usuário (tela Configurações)
-    # e só ocultam a vaga para ele. Favoritas de qualquer usuário e vagas com candidatura nunca são
-    # removidas. Roda no startup e a cada worker-delay-ms.
     enabled: true
     max-age-days: 30
     keep-favorites: true
-    worker-delay-ms: 86400000   # 24h
+    worker-delay-ms: 86400000
   priority-search:
-    # Busca prioritária (URGÊNCIA): no startup, as fontes prioritárias são coletadas antes
-    # de todas as outras. Vagas de uma empresa-alvo com cargo de entrada (Trainee, Graduate
-    # Program, Early Career, New Grad, SDE I, Software Engineer I, Analyst/Engineer Junior),
-    # de tecnologia e com score ≥ min-score geram alerta "🚨 URGÊNCIA" no Telegram.
-    # Os padrões de título ficam em PrioritySearchProperties / PrioritySearchMatcher.
     enabled: true
-    min-score: 60   # urgência também exige score ≥ 60 e vaga de tecnologia
+    min-score: 60
     max-age-days: 30
     companies:
       - Santander
@@ -165,7 +133,6 @@ job-hunter:
       - Microsoft
       - Amazon
       - AWS
-      # Top tech brasileiras (lista Flywheelos)
       - iFood
       - QuintoAndar
       - Quinto Andar
@@ -184,15 +151,12 @@ job-hunter:
       - Wellhub
       - Gympass
   notifications:
-    # Worker envia notificações pendentes a cada 15 minutos.
-    # Vagas já notificadas nunca são reenviadas (flag notified + status DELIVERED).
     worker-delay-ms: 900000
     telegram:
       enabled: true
       bot-token: ${TELEGRAM_BOT_TOKEN:}
       chat-id: ${TELEGRAM_CHAT_ID:}
   profile:
-    # Valores iniciais do perfil. Após o primeiro start o perfil fica no banco e é editado pela tela "Perfil".
     desired-roles:
       - DevSecOps
       - DevOps
@@ -216,13 +180,11 @@ job-hunter:
       - Desenvolvedor
       - Engenheiro de Software
       - Engenharia de Software
-      # Cargos de entrada com nome de "analista" (ex.: "Analista de Sistemas Jr")
       - Analista de Sistemas
       - Analista de Desenvolvimento
       - Analista Desenvolvedor
       - Analista de Programação
       - Analista de Programacao
-      # IA generativa
       - Gen AI
       - GenAI
       - IA Generativa
@@ -277,8 +239,6 @@ job-hunter:
       - Estagiária
       - Intern
       - Internship
-    # Áreas não-tech: vagas (inclusive trainee) com esses termos no título são
-    # penalizadas, exceto se a descrição indicar tecnologia
     non-tech-keywords:
       - Gerente
       - Gerência
@@ -375,4 +335,3 @@ job-hunter:
 logging:
   level:
     com.jobhunter: INFO
-

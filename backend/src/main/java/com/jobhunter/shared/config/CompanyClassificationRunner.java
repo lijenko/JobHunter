@@ -8,13 +8,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 
-/**
- * Aplica o catálogo de empresas-alvo (company-classification.csv) a todas as empresas no startup,
- * ANTES do re-score (RescoreRunner, ordem 4) — assim a nova prioridade já entra no score de todas as vagas.
- */
 @Configuration
 public class CompanyClassificationRunner {
-
     private static final Logger log = LoggerFactory.getLogger(CompanyClassificationRunner.class);
 
     @Bean

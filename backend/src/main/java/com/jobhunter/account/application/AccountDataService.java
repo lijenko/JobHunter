@@ -17,15 +17,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Direitos do titular (LGPD art. 18): exportar todos os dados da conta e excluir a conta.
- *
- * <p>As vagas são públicas e globais (não são dados do usuário) e continuam; o que é dele — perfil, currículos,
- * configurações, candidaturas, rótulos, estados, avaliações e notificações — sai junto com a conta.
- */
 @Service
 public class AccountDataService {
-
     private static final Logger log = LoggerFactory.getLogger(AccountDataService.class);
     private static final String PROFILE_IDS = "(SELECT id FROM candidate_profiles WHERE user_id = ?)";
     private static final String APPLICATION_IDS = "(SELECT id FROM applications WHERE user_id = ?)";
@@ -45,7 +38,6 @@ public class AccountDataService {
         this.audit = audit;
     }
 
-    /** Tudo o que a conta guarda, legível (sem hash de senha nem identificador do Google). */
     @Transactional(readOnly = true)
     public Map<String, Object> export(AppUser user) {
         UUID id = user.getId();
@@ -81,10 +73,6 @@ public class AccountDataService {
         return data;
     }
 
-    /**
-     * Exclui a conta e todos os dados dela. Exige digitar o e-mail e, se a conta tiver senha, a senha atual.
-     * O dono da instância não pode se excluir (a instância ficaria sem administrador).
-     */
     @Transactional
     public void delete(AppUser user, String confirmEmail, String password) {
         if (user.getRole() == AppUser.Role.OWNER) {
@@ -114,7 +102,6 @@ public class AccountDataService {
         rows += jdbc.update("DELETE FROM user_job_states WHERE user_id = ?", id);
         rows += jdbc.update("DELETE FROM password_reset_tokens WHERE user_id = ?", id);
         rows += jdbc.update("DELETE FROM user_settings WHERE user_id = ?", id);
-        // O registro de auditoria fica (sem o e-mail): prova que a exclusão foi feita a pedido do titular
         jdbc.update("UPDATE audit_log SET details = NULL WHERE entity_type = 'AppUser' AND entity_id = ?", id.toString());
         rows += jdbc.update("DELETE FROM app_users WHERE id = ?", id);
 
@@ -131,7 +118,6 @@ public class AccountDataService {
         return jdbc.queryForList(sql, args).stream().map(AccountDataService::clean).toList();
     }
 
-    /** Chaves em minúsculas (o H2 devolve em maiúsculas) e sem binários. */
     private static Map<String, Object> clean(Map<String, Object> row) {
         Map<String, Object> out = new LinkedHashMap<>();
         row.forEach((k, v) -> {

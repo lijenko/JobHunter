@@ -18,19 +18,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Decide, POR USUÁRIO, se uma vaga avaliada vira notificação e a coloca na fila (outbox).
- *
- * <p>Regras: vaga visível pelas regras do usuário e não descartada; nunca notificada a ele; score dele
- * ≥ {@code minimum-notification-score}; publicada nos últimos 14 dias (30 para urgentes) quando a data é
- * conhecida; a mesma vaga (empresa + título) não chegou a ele por outra fonte; ele tem canal configurado e
- * notificações ligadas. Cada notificação tem chave única usuário + canal + vaga.</p>
- */
 @Service
 public class JobAlertService {
-
     private static final Logger log = LoggerFactory.getLogger(JobAlertService.class);
-    /** Janela de novidade alinhada ao filtro f_TPR das buscas (14 dias). */
     private static final Duration NOTIFY_MAX_AGE = Duration.ofDays(14);
 
     private final NotificationRepository notifications;
@@ -55,7 +45,6 @@ public class JobAlertService {
         this.minimumNotificationScore = minimumNotificationScore;
     }
 
-    /** @return quantas notificações foram enfileiradas */
     public int alert(Job job, Company company, List<Outcome> outcomes) {
         int queued = 0;
         for (Outcome outcome : outcomes) {
@@ -98,12 +87,6 @@ public class JobAlertService {
         return true;
     }
 
-    /**
-     * A MESMA vaga já chegou ao usuário por outra fonte: mesma empresa, mesmo título (sem acentos nem
-     * pontuação) e mesma cidade (ou cidade não informada). Vagas diferentes da mesma empresa — "Desenvolvedor
-     * Java Júnior" e "Desenvolvedor React Júnior" — são avisadas separadamente. Não se aplica à "empresa" de
-     * um agregador, onde o mesmo título é de empresas diferentes.
-     */
     private boolean alreadyNotifiedSamePosting(UUID userId, Job job, Company company) {
         if (job.getTitle() == null || (company != null && "AGGREGATOR".equalsIgnoreCase(company.getCategory()))) {
             return false;

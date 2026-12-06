@@ -14,7 +14,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface UserJobMatchRepository extends JpaRepository<UserJobMatch, UserJobKey> {
-
     Optional<UserJobMatch> findByUserIdAndJobId(UUID userId, UUID jobId);
 
     List<UserJobMatch> findByUserIdAndJobIdIn(UUID userId, Collection<UUID> jobIds);

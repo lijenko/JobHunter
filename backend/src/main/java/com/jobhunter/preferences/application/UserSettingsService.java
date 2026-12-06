@@ -34,13 +34,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * Configurações de vagas, uma por usuário. A avaliação de cada usuário usa as regras dele
- * ({@link #preferencesFor(UUID)}, em cache); a API usa as do usuário autenticado.
- */
 @Service
 public class UserSettingsService {
-
     private final UserSettingsRepository settings;
     private final AccountService accounts;
     private final JobRepository jobs;
@@ -75,12 +70,10 @@ public class UserSettingsService {
         this.audit = audit;
     }
 
-    /** Regras de um usuário (em cache). */
     public JobPreferences preferencesFor(UUID userId) {
         return cache.computeIfAbsent(userId, id -> getOrCreate(id).toPreferences());
     }
 
-    /** Regras do dono da instância. */
     public JobPreferences ownerPreferences() {
         return preferencesFor(accounts.owner().getId());
     }
@@ -93,7 +86,6 @@ public class UserSettingsService {
         cache.remove(userId);
     }
 
-    /** Chat do Telegram e se o usuário quer receber notificações. */
     @Transactional
     public UserSettings channelFor(UUID userId) {
         return getOrCreate(userId);
@@ -128,10 +120,6 @@ public class UserSettingsService {
         return view(s);
     }
 
-    /**
-     * Simula as regras propostas sobre as vagas já guardadas, com o score DESTE usuário (o salvo, ou
-     * calculado na hora para vagas que ele ainda não tinha avaliado). Não grava nada.
-     */
     @Transactional(readOnly = true)
     public Preview preview(SettingsDtos.SettingsRequest request) {
         AppUser user = accounts.current();
@@ -186,7 +174,6 @@ public class UserSettingsService {
         return settings.findByUserId(userId).orElseGet(() -> create(userId));
     }
 
-    /** Cria numa transação própria; se outra thread criou antes (startup, 1º acesso), relê o registro dela. */
     private UserSettings create(UUID userId) {
         boolean owner = userId.equals(accounts.owner().getId());
         try {

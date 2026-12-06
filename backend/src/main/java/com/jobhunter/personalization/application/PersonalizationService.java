@@ -40,28 +40,13 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * Avaliação POR USUÁRIO das vagas globais.
- *
- * <ol>
- *   <li><b>Pré-filtro barato</b> com as regras do usuário que não dependem do score (nível, local, área,
- *       afirmativas, termos, empresa). Reprovou e o usuário não marcou a vaga: nada é calculado nem gravado.</li>
- *   <li><b>Score</b> com o perfil do usuário e regra de score mínimo.</li>
- *   <li><b>Materialização</b> em {@code user_job_matches} (visível ou oculta com o motivo, urgência).</li>
- * </ol>
- * Assim não existe uma linha para cada par usuário × vaga — só para candidatas ou vagas marcadas
- * (favorita, descarte, candidatura). Histórico detalhado ({@code job_matches}) é gravado quando o resultado muda.
- */
 @Service
 public class PersonalizationService {
-
     private static final Logger log = LoggerFactory.getLogger(PersonalizationService.class);
 
-    /** O que importa para cada usuário: perfil e regras. */
     public record UserContext(AppUser user, MatchProfile profile, JobPreferences preferences) {
     }
 
-    /** Resultado da avaliação de uma vaga para um usuário ({@code result} nulo = reprovada no pré-filtro). */
     public record Outcome(UserContext context, MatchingService.MatchResult result, UserJobMatch match,
                           UserJobState state, boolean changed) {
         public boolean visible() {
@@ -116,7 +101,6 @@ public class PersonalizationService {
         return users.findById(userId).map(this::context);
     }
 
-    /** Avalia uma vaga (nova ou alterada) para todos os usuários ativos e grava o histórico do que mudou. */
     @Transactional
     public List<Outcome> evaluateForAllUsers(Job job, Company company) {
         List<Outcome> outcomes = new ArrayList<>();
@@ -131,10 +115,6 @@ public class PersonalizationService {
         return outcomes;
     }
 
-    /**
-     * Urgentes já avaliadas, visíveis e ainda não notificadas a algum usuário: reavalia só para esses
-     * usuários (para ter os motivos do alerta).
-     */
     @Transactional
     public List<Outcome> evaluateUrgentPending(Job job, Company company) {
         List<Outcome> outcomes = new ArrayList<>();
@@ -151,7 +131,6 @@ public class PersonalizationService {
         return outcomes;
     }
 
-    /** Reavalia uma vaga para um usuário (ex.: depois de favoritar, descartar ou criar candidatura). */
     @Transactional
     public Outcome evaluateForUser(UUID userId, Job job) {
         UserContext ctx = context(userId).orElseThrow();
@@ -163,11 +142,6 @@ public class PersonalizationService {
                 true);
     }
 
-    /**
-     * Reavalia todas as vagas guardadas para um usuário (perfil ou regras mudaram). Não notifica.
-     *
-     * @return quantas avaliações mudaram
-     */
     @Transactional
     public int recomputeUser(UUID userId) {
         profilesInvalidate(userId);
@@ -197,10 +171,6 @@ public class PersonalizationService {
         return changed;
     }
 
-    /**
-     * Reavalia todas as vagas para todos os usuários ativos. Transacional aqui: a chamada a
-     * {@link #recomputeUser} é interna (não passa pelo proxy) e remover avaliações exige transação.
-     */
     @Transactional
     public int recomputeAll() {
         int total = 0;
@@ -223,7 +193,6 @@ public class PersonalizationService {
 
         JobPreferenceFilter.Result hard = JobPreferenceFilter.hardRules(job, companyName, ctx.preferences());
         if (!hard.passes() && !pinned) {
-            // Fora das regras do usuário e sem marcação: não materializa (remove a avaliação antiga, se houver)
             if (existing != null) {
                 matches.deleteOne(userId, job.getId());
                 return new Outcome(ctx, null, null, state, true);
@@ -232,7 +201,6 @@ public class PersonalizationService {
         }
 
         MatchingService.MatchResult result = matching.score(job, company, ctx.profile());
-        // O que o usuário ensinou com 👍/👎 (padrões repetidos, ajuste limitado e explicado)
         FeedbackLearning.Adjustment learnedAdjustment = learning.adjustmentFor(userId, job);
         result = MatchingService.adjusted(result, learnedAdjustment.points(), learnedAdjustment.notes());
         JobPreferenceFilter.Result full = JobPreferenceFilter.evaluate(job, companyName, result.score(), ctx.preferences());
@@ -253,7 +221,6 @@ public class PersonalizationService {
         return new Outcome(ctx, result, match, state, created || changed);
     }
 
-    /** Grava no histórico quando o resultado detalhado mudou (hash do resultado + versões). */
     void recordHistory(UUID userId, Job job, MatchingService.MatchResult result, int profileVersion) {
         String breakdown;
         try {

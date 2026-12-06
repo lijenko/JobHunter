@@ -7,14 +7,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
-/**
- * Entrega o link de redefinição: por e-mail quando há SMTP ({@code MAIL_HOST}); sem e-mail, em desenvolvimento
- * ({@code job-hunter.auth.log-reset-links: true}) o link vai para o log; em produção nada é registrado (o link dá
- * acesso à conta). Assíncrono: o tempo de resposta não revela se o e-mail tem conta.
- */
 @Component
 public class LoggingPasswordResetNotifier implements PasswordResetNotifier {
-
     private static final Logger log = LoggerFactory.getLogger(LoggingPasswordResetNotifier.class);
 
     private final AuthProperties properties;

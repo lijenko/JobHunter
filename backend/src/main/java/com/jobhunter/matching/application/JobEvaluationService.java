@@ -25,18 +25,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * Avaliação das vagas em duas partes:
- * <ul>
- *   <li><b>Global</b> ({@link #analyze}): atributos da vaga iguais para todos — salário interpretado, trilha
- *       profissional e engenharia × operacional. Gravados em {@code jobs}.</li>
- *   <li><b>Por usuário</b>: score, visibilidade, motivo e urgência — {@link PersonalizationService}.</li>
- * </ul>
- * Mudanças de perfil ou de configurações reavaliam só o usuário afetado; o startup reaplica tudo.
- */
 @Service
 public class JobEvaluationService {
-
     private static final Logger log = LoggerFactory.getLogger(JobEvaluationService.class);
 
     private final JobRepository jobRepository;
@@ -57,19 +47,16 @@ public class JobEvaluationService {
         this.jobRepository = jobRepository;
         this.companyRepository = companyRepository;
         this.matchingService = matchingService;
-        // Trilha e tipo de oportunidade não dependem das skills: perfil neutro só com as listas globais de termos
         this.neutralProfile = new MatchProfile(0, java.util.List.of(), java.util.List.of(), java.util.List.of(),
                 defaults.negativeKeywords(), defaults.nonTechKeywords(), null, false, null);
         this.normalizer = normalizer;
         this.personalization = personalization;
     }
 
-    /** Atributos globais da vaga (não salva): salário, nível, trilha e engenharia × operacional. */
     public void analyze(Job job, Company company) {
         applySalary(job);
         com.jobhunter.ai.domain.JobInsight ai = job.insight();
         if (ai != null) {
-            // Os filtros de cada usuário usam o nível da vaga: aplica o nível lido pela IA (ex.: "Specialist I" = pleno)
             job.setSeniority(ai.effectiveSeniority(job.getSeniority()));
         }
         MatchingService.MatchResult result = matchingService.score(job, company, neutralProfile);
@@ -77,12 +64,10 @@ public class JobEvaluationService {
         job.setOpportunityType(result.opportunityType());
     }
 
-    /** Vaga de tecnologia (as fora de tecnologia não são guardadas). */
     public static boolean isTech(Job job) {
         return !CareerTrack.NON_TECH.name().equals(job.getCareerTrack());
     }
 
-    /** Salário mensal e tipo de contrato interpretados a partir do texto já extraído. */
     public static void applySalary(Job job) {
         String text = (job.getTitle() == null ? "" : job.getTitle()) + "\n"
                 + (job.getDescription() == null ? "" : job.getDescription())
@@ -94,10 +79,6 @@ public class JobEvaluationService {
                 : parsed.contractType().name());
     }
 
-    /**
-     * Reaplica as regras globais (senioridade, salário, trilha) a todas as vagas e reavalia todos os usuários.
-     * Não gera notificações retroativas. Pedidos simultâneos são enfileirados.
-     */
     public int reevaluateAll(String reason) {
         pending.set(true);
         int total = 0;
@@ -126,7 +107,6 @@ public class JobEvaluationService {
             String trackBefore = job.getCareerTrack();
             String typeBefore = job.getOpportunityType();
             Integer salaryBefore = job.getSalaryMin();
-            // Regras de senioridade evoluem (ex.: Jovem Aprendiz = estágio): reaplica às vagas existentes
             job.setSeniority(normalizer.detectSeniority(job.getTitle(), job.getDescription()));
             analyze(job, companies.get(job.getCompanyId()));
             if (seniorityBefore != job.getSeniority() || !Objects.equals(trackBefore, job.getCareerTrack())

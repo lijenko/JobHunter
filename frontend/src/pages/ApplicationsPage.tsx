@@ -9,7 +9,6 @@ import { fromLocalInput, moveCard, removeCard, replaceCard, toLocalInput } from 
 const input =
   'w-full rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none'
 
-/** Kanban de candidaturas: arrastar entre colunas (ou escolher a etapa), detalhes, notas e histórico. */
 export function ApplicationsPage() {
   const [board, setBoard] = useState<BoardColumn[] | null>(null)
   const [statuses, setStatuses] = useState<StatusOption[]>([])

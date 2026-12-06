@@ -11,18 +11,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Detecta vagas afirmativas/exclusivas e para quais grupos ({@link AffirmativeGroup}) elas são.
- * Quem decide se o usuário é elegível são as configurações dele ({@link #isEligible}).
- *
- * <p>O título é avaliado inteiro. Na descrição, só os trechos logo após termos de exclusividade
- * ("exclusiva", "afirmativa", "destinada", "reservada") que se referem à própria vaga contam —
- * frases genéricas de diversidade ("pessoas com deficiência são bem-vindas", "todas as vagas também
- * são destinadas a PcD") não tornam a vaga exclusiva.</p>
- */
 public final class AffirmativeActionFilter {
-
-    /** Elegibilidade padrão (antes das configurações por usuário): pessoas negras (pretas e pardas). */
     public static final Set<AffirmativeGroup> DEFAULT_ELIGIBLE = EnumSet.of(AffirmativeGroup.BLACK_BROWN);
 
     private static final Map<AffirmativeGroup, Pattern> GROUPS = new EnumMap<>(AffirmativeGroup.class);
@@ -43,13 +32,8 @@ public final class AffirmativeActionFilter {
             "\\b(exclusiv\\w*|afirmativ\\w*|affirmative|destinad\\w*|reservad\\w*)\\b");
     private static final Pattern NOT_EXCLUSIVE = Pattern.compile(
             "\\b(tambem|also|inclusive|preferencial\\w*|preferably|preference)\\b");
-    /**
-     * No título, "Preferencialmente para mulheres/PcD" direciona a vaga ao grupo (o processo prioriza essas
-     * pessoas): conta como afirmativa. Só "também/inclusive" deixa claro que é aberta a todos.
-     */
     private static final Pattern TITLE_OPEN_TO_ALL = Pattern.compile("\\b(tambem|also|inclusive)\\b");
     private static final Pattern NEGATION = Pattern.compile("\\b(nao|not|or not|ou nao)\\b");
-    /** Referência à vaga em si (singular) — "vagas/oportunidades" no plural são declarações gerais. */
     private static final Pattern VACANCY_CONTEXT = Pattern.compile(
             "\\b(vaga|processo seletivo|selecao|oportunidade|posicao|cargo|position|role|job|opening)\\b");
     private static final int DESCRIPTION_WINDOW = 90;
@@ -57,7 +41,6 @@ public final class AffirmativeActionFilter {
     private AffirmativeActionFilter() {
     }
 
-    /** Grupos para os quais a vaga é exclusiva/afirmativa; vazio = vaga aberta a todos. */
     public static Set<AffirmativeGroup> detect(String title, String description) {
         Set<AffirmativeGroup> groups = EnumSet.noneOf(AffirmativeGroup.class);
         String normalizedTitle = normalize(title);
@@ -74,13 +57,9 @@ public final class AffirmativeActionFilter {
                 continue;
             }
             String lead = before + " " + window.substring(0, group);
-            // "também destinada a PCD", "preferencialmente", "exclusivas ou não" = vaga aberta a todos
             if (NOT_EXCLUSIVE.matcher(lead).find() || NEGATION.matcher(window.substring(0, group)).find()) {
                 continue;
             }
-            // A exclusividade precisa se referir a ESTA vaga ("vaga exclusiva", "processo seletivo
-            // afirmativo") — não a benefícios ("auxílio destinado a pais de filhos com deficiência")
-            // nem a declarações gerais da empresa ("contamos com oportunidades afirmativas para...")
             if (!VACANCY_CONTEXT.matcher(lead).find()) {
                 continue;
             }
@@ -89,11 +68,6 @@ public final class AffirmativeActionFilter {
         return groups;
     }
 
-    /**
-     * O usuário pode se candidatar? "Mulheres" restringe junto com os demais grupos ("mulheres negras",
-     * "mulheres PcD" exigem ser mulher); entre os outros grupos basta pertencer a um deles
-     * ("pessoas negras e pessoas com deficiência").
-     */
     public static boolean isEligible(Set<AffirmativeGroup> vacancyGroups, Set<AffirmativeGroup> eligible) {
         if (vacancyGroups.isEmpty()) {
             return true;
@@ -106,7 +80,6 @@ public final class AffirmativeActionFilter {
         return others.isEmpty() || others.stream().anyMatch(eligible::contains);
     }
 
-    /** Compatibilidade: elegibilidade padrão (pessoas negras). */
     public static boolean isRestrictedToIneligibleGroup(String title, String description) {
         return !isEligible(detect(title, description), DEFAULT_ELIGIBLE);
     }
@@ -121,7 +94,6 @@ public final class AffirmativeActionFilter {
         return found;
     }
 
-    /** Trecho a partir do marcador, limitado ao fim da frase e a DESCRIPTION_WINDOW caracteres. */
     private static String sentenceWindow(String text, int start, int markerEnd) {
         int end = Math.min(text.length(), markerEnd + DESCRIPTION_WINDOW);
         for (int i = markerEnd; i < end; i++) {
