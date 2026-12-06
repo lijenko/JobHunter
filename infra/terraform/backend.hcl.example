@@ -1,0 +1,6 @@
+bucket         = "meu-bucket-de-state"
+key            = "jobhunter/terraform.tfstate"
+region         = "sa-east-1"
+encrypt        = true
+use_lockfile   = true
+
