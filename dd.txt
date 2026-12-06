@@ -1,4 +1,0 @@
-﻿STATS={"notificationsDelivered":12,"openJobs":545,"notificationsFailed":0,"totalJobs":545,"notificationsPending":0}
---- IT DEVELOPER I ---
-IT Developer I | Santander | score=55 | pub=
-IT Developer I (Full Stack) | Santander | score=75 | pub=2026-07-23T00:00:00Z

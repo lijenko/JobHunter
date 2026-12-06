@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Seed inicial: empresas com fontes estruturadas (Greenhouse/Lever) e
+ * Seed inicial: empresas com fontes estruturadas (Greenhouse, Ashby, Workday) e
  * fontes agregadoras (Gupy, LinkedIn, Vagas.com) com buscas por palavra-chave.
  * Idempotente: cria somente o que ainda não existe.
  */
@@ -37,15 +37,25 @@ public class DataSeeder {
     private static final String OTRAINEE_CONFIG =
             "regex:otrainee\\.com\\.br/\\d{4}/\\d{2}/\\d{2}/|details|location=Brasil|title=slug";
 
+    /** InfoJobs: links de vaga, descrição na página da vaga, local padrão e até 3 páginas (parâmetro "Page"). */
+    private static final String INFOJOBS_CONFIG = "/vaga-de-|details|location=Brasil|pages=3|pageParam=Page";
+
     /**
      * Fontes que deixaram de funcionar e são desativadas (conferido em 24/11/2026):
      * <ul>
      *   <li>"Nubank Greenhouse": o quadro responde 200 com zero vagas (o Nubank saiu do Greenhouse). As vagas
      *       do Nubank continuam vindo das buscas do LinkedIn (inclusive a prioritária).</li>
-     *   <li>"CloudWalk Lever": HTTP 404 desde 29/10/2026 (a CloudWalk saiu do Lever).</li>
+     *   <li>"CloudWalk Lever": HTTP 404 desde 29/10/2026 (a CloudWalk saiu do Lever; agora é lida no próprio
+     *       site dela, fonte "CloudWalk: site de carreiras").</li>
+     *   <li>"Gupy: … (empresa)" de BTG, C6, Inter, XP e PicPay: sempre zero vagas, porque essas empresas não
+     *       publicam na Gupy. BTG, C6, Inter e XP têm quadro no Greenhouse; o Nubank, no Ashby; o PicPay usa
+     *       Oracle Cloud (sem coletor) e fica com uma busca no LinkedIn.</li>
      * </ul>
      */
-    private static final java.util.Set<String> RETIRED_SOURCES = java.util.Set.of("Nubank Greenhouse", "CloudWalk Lever");
+    private static final java.util.Set<String> RETIRED_SOURCES = java.util.Set.of(
+            "Nubank Greenhouse", "CloudWalk Lever",
+            "Gupy: BTG Pactual (empresa)", "Gupy: C6 Bank (empresa)", "Gupy: Banco Inter (empresa)",
+            "Gupy: XP Inc (empresa)", "Gupy: PicPay (empresa)");
 
     @Bean
     CommandLineRunner seedData(CompanyRepository companyRepository, JobSourceRepository sourceRepository) {
@@ -53,18 +63,31 @@ public class DataSeeder {
             // ── Empresas com página de carreira estruturada ──────────────────
             Company nubank = ensureCompany(companyRepository, "Nubank", "nubank", "FINTECH", 1,
                     "https://international.nubank.com.br/careers/");
+            // O Nubank saiu do Greenhouse (quadro vazio) e publica no Ashby
+            ensureSource(sourceRepository, nubank, "Nubank Ashby", SourceType.ASHBY,
+                    "https://api.ashbyhq.com/posting-api/job-board/nubank");
 
             Company quintoAndar = ensureCompany(companyRepository, "QuintoAndar", "quintoandar", "TECH", 1,
                     "https://carreiras.quintoandar.com.br/");
             ensureSource(sourceRepository, quintoAndar, "QuintoAndar Greenhouse", SourceType.GREENHOUSE,
                     "https://boards-api.greenhouse.io/v1/boards/quintoandar/jobs?content=true");
 
-            ensureCompany(companyRepository, "CloudWalk", "cloudwalk", "FINTECH", 2, "https://cloudwalk.io/jobs");
+            // A CloudWalk saiu do Lever e lista as vagas no próprio site (/jobs/{vaga}). A página de cada vaga é
+            // montada no navegador (404 para acesso direto), então não há descrição: só o título do cartão.
+            Company cloudwalk = ensureCompany(companyRepository, "CloudWalk", "cloudwalk", "FINTECH", 2, "https://cloudwalk.io/jobs");
+            ensureSourceWithConfig(sourceRepository, cloudwalk, "CloudWalk: site de carreiras", SourceType.HTML,
+                    "https://www.cloudwalk.io/jobs", "regex:cloudwalk\\.io/jobs/[^/?#]+|location=Brasil");
 
             Company wellhub = ensureCompany(companyRepository, "Wellhub (Gympass)", "wellhub", "TECH", 2,
                     "https://wellhub.com/en/careers/");
             ensureSource(sourceRepository, wellhub, "Gympass Greenhouse", SourceType.GREENHOUSE,
                     "https://boards-api.greenhouse.io/v1/boards/gympass/jobs?content=true");
+
+            // Flash (benefícios e RH): quadro público no Lever (conferido em 02/12/2026; o "flash" do Greenhouse
+            // é outra empresa, da República Dominicana)
+            Company flash = ensureCompany(companyRepository, "Flash", "flash", "TECH", 1, "https://flashapp.com.br/carreiras");
+            ensureSource(sourceRepository, flash, "Flash Lever", SourceType.LEVER,
+                    "https://api.lever.co/v0/postings/flashapp?mode=json");
 
             // ── Agregadores: buscas por palavra-chave em todo o mercado ──────
             Company gupy = ensureCompany(companyRepository, "Gupy (busca)", "gupy-busca", "AGGREGATOR", 2,
@@ -114,10 +137,11 @@ public class DataSeeder {
             // ── InfoJobs e oTrainee (HTML genérico) ──────────────────────────
             Company infojobs = ensureCompany(companyRepository, "InfoJobs (busca)", "infojobs-busca", "AGGREGATOR", 2,
                     "https://www.infojobs.com.br/");
+            // InfoJobs pagina com o parâmetro "Page" (com P maiúsculo); a coleta para quando a página não traz vagas novas
             ensureSourceWithConfig(sourceRepository, infojobs, "InfoJobs: desenvolvedor junior", SourceType.HTML,
-                    "https://www.infojobs.com.br/empregos.aspx?palabra=desenvolvedor+junior", "/vaga-de-|details|location=Brasil");
+                    "https://www.infojobs.com.br/empregos.aspx?palabra=desenvolvedor+junior", INFOJOBS_CONFIG);
             ensureSourceWithConfig(sourceRepository, infojobs, "InfoJobs: trainee tecnologia", SourceType.HTML,
-                    "https://www.infojobs.com.br/empregos.aspx?palabra=trainee+tecnologia", "/vaga-de-|details|location=Brasil");
+                    "https://www.infojobs.com.br/empregos.aspx?palabra=trainee+tecnologia", INFOJOBS_CONFIG);
 
             Company otrainee = ensureCompany(companyRepository, "oTrainee (busca)", "otrainee-busca", "AGGREGATOR", 2,
                     "https://otrainee.com.br/");
@@ -205,7 +229,7 @@ public class DataSeeder {
             ensureSource(sourceRepository, vagas, "Vagas.com: trainee (ampla)", SourceType.VAGAS_COM,
                     "https://www.vagas.com.br/vagas-de-trainee");
             ensureSourceWithConfig(sourceRepository, infojobs, "InfoJobs: trainee (ampla)", SourceType.HTML,
-                    "https://www.infojobs.com.br/empregos.aspx?palabra=trainee", "/vaga-de-");
+                    "https://www.infojobs.com.br/empregos.aspx?palabra=trainee", "/vaga-de-|pages=3|pageParam=Page");
 
             // ── Bancos alvo: empresas prioritárias com buscas dedicadas ──────
             Company itau = ensureCompany(companyRepository, "Itaú Unibanco", "itau-unibanco", "BANK", 1,
@@ -233,22 +257,26 @@ public class DataSeeder {
 
             Company btg = ensureCompany(companyRepository, "BTG Pactual", "btg-pactual", "BANK", 1,
                     "https://carreiras.btgpactual.com/");
-            ensureSource(sourceRepository, btg, "Gupy: BTG Pactual (empresa)", SourceType.GUPY,
-                    "https://employability-portal.gupy.io/api/v1/jobs?term=BTG%20Pactual&limit=100&offset=0");
+            // BTG não publica na Gupy (a busca por empresa vinha vazia): quadro completo no Greenhouse
+            ensureSource(sourceRepository, btg, "BTG Pactual Greenhouse", SourceType.GREENHOUSE,
+                    "https://boards-api.greenhouse.io/v1/boards/btgpactual/jobs?content=true");
             ensureSource(sourceRepository, linkedin, "LinkedIn: BTG tecnologia junior BR (14 dias)", SourceType.LINKEDIN,
                     "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=btg%20pactual%20tecnologia&location=Brazil&f_TPR=r1209600&start=0");
 
             Company c6 = ensureCompany(companyRepository, "C6 Bank", "c6-bank", "BANK", 1,
                     "https://carreiras.c6bank.com.br/");
-            ensureSource(sourceRepository, c6, "Gupy: C6 Bank (empresa)", SourceType.GUPY,
-                    "https://employability-portal.gupy.io/api/v1/jobs?term=C6%20Bank&limit=100&offset=0");
+            ensureSource(sourceRepository, c6, "C6 Bank Greenhouse", SourceType.GREENHOUSE,
+                    "https://boards-api.greenhouse.io/v1/boards/c6bank/jobs?content=true");
             ensureSource(sourceRepository, linkedin, "LinkedIn: C6 Bank junior BR (14 dias)", SourceType.LINKEDIN,
                     "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=c6%20bank%20junior&location=Brazil&f_TPR=r1209600&start=0");
 
             Company inter = ensureCompany(companyRepository, "Banco Inter", "banco-inter", "BANK", 1,
                     "https://carreiras.bancointer.com.br/");
-            ensureSource(sourceRepository, inter, "Gupy: Banco Inter (empresa)", SourceType.GUPY,
-                    "https://employability-portal.gupy.io/api/v1/jobs?term=Banco%20Inter&limit=100&offset=0");
+            // O quadro fica na empresa "Inter" (slug "inter"), a mesma dos anúncios do LinkedIn: ligado a
+            // "Banco Inter" as vagas apareceriam duas vezes, uma em cada empresa
+            Company interBoard = ensurePriorityCompany(companyRepository, "Inter", "inter", "BANK", "https://carreiras.inter.co/");
+            ensureSource(sourceRepository, interBoard, "Inter Greenhouse", SourceType.GREENHOUSE,
+                    "https://boards-api.greenhouse.io/v1/boards/inter/jobs?content=true");
             ensureSource(sourceRepository, linkedin, "LinkedIn: Banco Inter tecnologia junior BR (14 dias)", SourceType.LINKEDIN,
                     "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=banco%20inter%20tecnologia&location=Brazil&f_TPR=r1209600&start=0");
 
@@ -308,15 +336,18 @@ public class DataSeeder {
             // Digitais/fintechs grandes que faltavam
             Company xp = ensureCompany(companyRepository, "XP Inc.", "xp-inc", "FINTECH", 1,
                     "https://www.xpinc.com/carreiras/");
-            ensureSource(sourceRepository, xp, "Gupy: XP Inc (empresa)", SourceType.GUPY,
-                    "https://employability-portal.gupy.io/api/v1/jobs?term=XP%20Inc&limit=100&offset=0");
+            // Mesmo motivo do Inter: os anúncios do LinkedIn ("XP Inc.") caem na empresa "XP" (slug "xp")
+            Company xpBoard = ensurePriorityCompany(companyRepository, "XP", "xp", "FINTECH", "https://www.xpinc.com/carreiras/");
+            ensureSource(sourceRepository, xpBoard, "XP Inc Greenhouse", SourceType.GREENHOUSE,
+                    "https://boards-api.greenhouse.io/v1/boards/xpinc/jobs?content=true");
             ensureSource(sourceRepository, linkedin, "LinkedIn: XP tecnologia junior BR (14 dias)", SourceType.LINKEDIN,
                     "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=xp%20inc%20tecnologia&location=Brazil&f_TPR=r1209600&start=0");
 
             Company picpay = ensureCompany(companyRepository, "PicPay", "picpay", "FINTECH", 1,
                     "https://picpay.com/carreiras");
-            ensureSource(sourceRepository, picpay, "Gupy: PicPay (empresa)", SourceType.GUPY,
-                    "https://employability-portal.gupy.io/api/v1/jobs?term=PicPay&limit=100&offset=0");
+            // PicPay não publica na Gupy; o site de carreiras usa Oracle Cloud (sem coletor): fica com o LinkedIn
+            ensureSource(sourceRepository, linkedin, "LinkedIn: PicPay tecnologia BR (14 dias)", SourceType.LINKEDIN,
+                    "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=picpay%20tecnologia&location=Brazil&f_TPR=r1209600&start=0");
 
             Company pagbank = ensureCompany(companyRepository, "PagBank (PagSeguro)", "pagbank", "FINTECH", 1,
                     "https://pagseguro.gupy.io/");
@@ -326,6 +357,12 @@ public class DataSeeder {
             // Nubank: o quadro do Greenhouse ficou vazio (fonte aposentada); a cobertura vem do LinkedIn
             ensureSource(sourceRepository, linkedin, "LinkedIn: Nubank BR (14 dias)", SourceType.LINKEDIN,
                     "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=nubank&location=Brazil&f_TPR=r1209600&start=0");
+
+            // Top tech brasileiras sem quadro público em ATS (Greenhouse/Ashby/Lever conferidos em 02/12/2026):
+            // UMA busca combinada no LinkedIn, para não aumentar o volume de requisições (429). Nomes genéricos
+            // (Enter, Decade, Alice) ficam de fora da busca; as vagas deles chegam pelas buscas por cargo.
+            ensureSource(sourceRepository, linkedin, "LinkedIn: top tech brasileiras (14 dias)", SourceType.LINKEDIN,
+                    linkedInSearch("(Tractian OR Neospace OR Rivio OR A5X OR Mombak OR iFood OR InfinitePay)"));
 
             // Buscas trainee para os bancões restantes
             ensureSource(sourceRepository, gupy, "Gupy: trainee nubank", SourceType.GUPY,
@@ -464,6 +501,7 @@ public class DataSeeder {
 
     /** Fontes já existentes que também entram na busca prioritária. */
     private static final java.util.Set<String> EXISTING_PRIORITY_SOURCES = java.util.Set.of(
+            "Nubank Ashby",
             "Santander Workday: tecnologia",
             "Santander Workday: desenvolvedor",
             "Gupy: trainee itau",

@@ -146,10 +146,18 @@ public class CollectionService {
         int newJobs = 0;
         int updatedJobs = 0;
 
+        // Ids dos anúncios presentes nesta coleta (para reconhecer republicações: veja ingest)
+        java.util.Set<String> idsInThisRun = new java.util.HashSet<>();
+        for (ExternalJob externalJob : result.jobs()) {
+            if (externalJob.externalId() != null) {
+                idsInThisRun.add(externalJob.externalId());
+            }
+        }
+
         for (ExternalJob externalJob : result.jobs()) {
             try {
                 Company company = resolveCompany(externalJob, sourceCompany);
-                boolean[] outcome = ingest(externalJob, source, company);
+                boolean[] outcome = ingest(externalJob, source, company, idsInThisRun);
                 if (outcome[0]) newJobs++;
                 if (outcome[1]) updatedJobs++;
             } catch (Exception e) {
@@ -219,10 +227,21 @@ public class CollectionService {
         return company != null && "AGGREGATOR".equalsIgnoreCase(company.getCategory());
     }
 
+    /** A vaga guardada veio do mesmo tipo de fonte (mesmo site) que a coleta atual. */
+    private boolean sameSourceType(JobSource source, Job job) {
+        if (source.getId().equals(job.getSourceId())) {
+            return true;
+        }
+        return sourceRepository.findById(job.getSourceId())
+                .map(origin -> origin.getSourceType() == source.getSourceType())
+                .orElse(false);
+    }
+
     /**
      * @return [isNew, isUpdated]
      */
-    private boolean[] ingest(ExternalJob externalJob, JobSource source, Company company) {
+    private boolean[] ingest(ExternalJob externalJob, JobSource source, Company company,
+                             java.util.Set<String> idsInThisRun) {
         String normalizedTitle = normalizer.normalizeTitle(externalJob.title());
         String normalizedLocation = normalizer.normalizeLocation(externalJob.location());
         String companySlug = company != null ? company.getSlug() : source.getCompanyId().toString();
@@ -268,7 +287,8 @@ public class CollectionService {
             String titleKey = normalizer.dedupKey(externalJob.title());
             existing = jobRepository.findByCompanyId(companyId).stream()
                     .filter(j -> normalizer.dedupKey(j.getTitle()).equals(titleKey))
-                    .filter(j -> normalizer.sameCityOrUnknown(j.getLocation(), externalJob.location()))
+                    .filter(j -> normalizer.samePlace(j.getTitle(), j.getLocation(),
+                            externalJob.title(), externalJob.location()))
                     .findFirst();
         }
 
@@ -283,6 +303,25 @@ public class CollectionService {
             if (job.getApplyUrl() != null && job.getApplyUrl().contains("linkedin.com")
                     && externalJob.applyUrl() != null && !externalJob.applyUrl().contains("linkedin.com")) {
                 job.setApplyUrl(externalJob.applyUrl()); // prefere o link direto do ATS
+            }
+
+            // Republicação: a empresa publica de novo a MESMA vaga com outro id (ex.: "… | REF#309348" depois de
+            // "… | REF#308181") e depois tira a antiga do ar. Quando o anúncio guardado não veio nesta coleta e o
+            // que chegou é mais novo, a vaga passa a apontar para ele, cujo link continua válido. Com os dois
+            // anúncios na mesma coleta nada muda, então eles não ficam se alternando.
+            if (hasExternalId && job.getExternalId() != null && !externalJob.externalId().equals(job.getExternalId())
+                    && !idsInThisRun.contains(job.getExternalId())
+                    && externalJob.publishedAt() != null && job.getPublishedAt() != null
+                    && externalJob.publishedAt().isAfter(job.getPublishedAt())
+                    && sameSourceType(source, job)) {
+                job.repointTo(source.getId(), externalJob.externalId());
+                job.setPublishedAt(externalJob.publishedAt());
+                if (externalJob.applyUrl() != null) {
+                    job.setApplyUrl(externalJob.applyUrl());
+                }
+                if (externalJob.sourceUrl() != null) {
+                    job.setSourceUrl(externalJob.sourceUrl());
+                }
             }
 
             // Origem do conteúdo: o MESMO anúncio — mesmo id externo vindo da própria fonte ou, sem id externo, o
@@ -321,6 +360,18 @@ public class CollectionService {
                 changed = true;
                 reevaluate = true;
                 log.info("Vaga alterada pela fonte (versão anterior guardada): {}", job.getTitle());
+            } else if (!hasDescription && sameSource && job.getDescription() == null
+                    && externalJob.title() != null && !externalJob.title().equals(job.getTitle())) {
+                // Mesmo anúncio, sem descrição dos dois lados (fonte que só informa o título, ou descrição ainda
+                // não lida): a única coisa que pode mudar é o título
+                versionRepository.save(JobPostingVersion.snapshotOf(job));
+                job.setTitle(externalJob.title());
+                job.setNormalizedTitle(normalizedTitle);
+                job.setContentHash(contentHash);
+                refreshDerivedFields(job, null, true);
+                changed = true;
+                reevaluate = true;
+                log.info("Título alterado pela fonte (versão anterior guardada): {}", job.getTitle());
             }
 
             // A vaga pode ter sido reconhecida pelo id externo com outro nome de empresa no anúncio
@@ -382,7 +433,8 @@ public class CollectionService {
 
     /** Fontes que devolvem o quadro COMPLETO da empresa: vaga ausente numa coleta bem-sucedida foi encerrada. */
     private static final java.util.Set<com.jobhunter.source.domain.SourceType> FULL_FEED_SOURCES = java.util.EnumSet.of(
-            com.jobhunter.source.domain.SourceType.GREENHOUSE, com.jobhunter.source.domain.SourceType.LEVER);
+            com.jobhunter.source.domain.SourceType.GREENHOUSE, com.jobhunter.source.domain.SourceType.LEVER,
+            com.jobhunter.source.domain.SourceType.ASHBY);
 
     private int closeMissing(JobSource source, java.util.List<ExternalJob> collected, Instant now) {
         if (!FULL_FEED_SOURCES.contains(source.getSourceType())) {

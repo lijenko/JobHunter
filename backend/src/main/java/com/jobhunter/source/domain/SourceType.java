@@ -9,7 +9,8 @@ public enum SourceType {
     WORKDAY,
     JSON_API,
     RSS,
-    HTML;
+    HTML,
+    ASHBY;
 
     /**
      * O id externo da vaga vale para o SITE inteiro (não só para uma busca ou um quadro): a mesma vaga aparece

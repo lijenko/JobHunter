@@ -116,5 +116,60 @@ class HtmlCollectorTest {
                 .isEqualTo("Analista De Sistemas Jr");
         assertThat(HtmlCollector.slugTitle("https://site.com/")).isNull();
     }
+
+    @Test
+    void tituloVemDoElementoDeTituloDoCartaoQuandoNaoHaPaginaDeDetalhe() throws Exception {
+        // Formato real do site de carreiras da CloudWalk (a página da vaga responde 404 a acesso direto)
+        when(http.get(eq(LIST_URL), anyBoolean())).thenReturn("""
+                <html><body><a href="/jobs">work with us</a>
+                <a href="/jobs/backend-engineer-authentication-AbC123"><div class="jobs-webflow_cardBody__QG4Jj">
+                <p class="jobs-webflow_cardTitle__Ysnik">Backend Engineer – Authentication</p>
+                <div><p class="jobs-webflow_cardMeta__SWzdL">Brasil, BRA · Full time</p><span class="jobs-webflow_tag__eXoaI">Technology</span></div>
+                </div><span class="jobs-webflow_apply__tYjx_">Apply</span></a></body></html>
+                """);
+
+        ExternalJob job = single(source("regex:trainees\\.example\\.com/jobs/[^/?#]+|location=Brasil"));
+
+        assertThat(job.title()).isEqualTo("Backend Engineer – Authentication");
+        assertThat(job.description()).isNull();
+        assertThat(job.applyUrl()).isEqualTo("https://trainees.example.com/jobs/backend-engineer-authentication-AbC123");
+        verify(http, times(1)).get(org.mockito.ArgumentMatchers.anyString(), anyBoolean());
+    }
+
+    private static String infoJobsPage(String... ids) {
+        StringBuilder html = new StringBuilder("<html><body>");
+        for (String id : ids) {
+            html.append("<a href=\"/vaga-de-desenvolvedor-junior__").append(id).append(".aspx\">")
+                    .append("<h2>Desenvolvedor Júnior ").append(id).append("</h2></a>");
+        }
+        return html.append("</body></html>").toString();
+    }
+
+    @Test
+    void leAsPaginasSeguintesAteNaoHaverVagasNovas() throws Exception {
+        String search = "https://trainees.example.com/empregos.aspx?palabra=dev";
+        when(http.get(eq(search), anyBoolean())).thenReturn(infoJobsPage("1", "2"));
+        when(http.get(eq(search + "&Page=2"), anyBoolean())).thenReturn(infoJobsPage("3"));
+        // Além da última página o site devolve a listagem sem vagas
+        when(http.get(eq(search + "&Page=3"), anyBoolean())).thenReturn(infoJobsPage());
+        JobSource source = new JobSource(UUID.randomUUID(), "InfoJobs: dev", SourceType.HTML, search, 900);
+        source.setConfiguration("/vaga-de-|pages=5|pageParam=Page");
+
+        CollectionResult result = collector.collect(source);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.jobs()).extracting(ExternalJob::title)
+                .containsExactly("Desenvolvedor Júnior 1", "Desenvolvedor Júnior 2", "Desenvolvedor Júnior 3");
+        verify(http, times(0)).get(eq(search + "&Page=4"), anyBoolean());
+    }
+
+    @Test
+    void semParametroDePaginaLeSoAPrimeira() throws Exception {
+        when(http.get(eq(LIST_URL), anyBoolean())).thenReturn(infoJobsPage("1", "2"));
+        JobSource source = source("/vaga-de-|pages=5");
+
+        assertThat(collector.collect(source).jobs()).hasSize(2);
+        verify(http, times(1)).get(org.mockito.ArgumentMatchers.anyString(), anyBoolean());
+    }
 }
 

@@ -64,7 +64,7 @@ public class DuplicateJobCleanup {
             int sameJob = merger.merge(jobRepository.findAll().stream()
                     .filter(j -> !aggregators.contains(j.getCompanyId()))
                     .collect(Collectors.groupingBy(j -> j.getCompanyId() + "|" + normalizer.dedupKey(j.getTitle())
-                            + "|" + normalizer.cityKey(j.getLocation()))), BEST_VERSION_FIRST);
+                            + "|" + normalizer.placeKey(j.getTitle(), j.getLocation()))), BEST_VERSION_FIRST);
 
             int sameLink = merger.merge(jobRepository.findAll().stream()
                     .filter(j -> j.getExternalId() == null && j.getApplyUrl() != null)

@@ -356,4 +356,80 @@ class CollectionServiceIngestTest {
         assertThat(jobs.findBySourceIdAndExternalId(greenhouse.getId(), "301").orElseThrow().getStatus())
                 .isEqualTo(JobStatus.CLOSED);
     }
+
+    private ExternalJob posting(String id, String title, int daysAgo) {
+        return new ExternalJob(id, title, JAVA_DESCRIPTION, "São Paulo, SP", "https://example.com/vaga/" + id,
+                "https://example.com/vaga/" + id, Instant.now().minus(Duration.ofDays(daysAgo)), "Empresa Repost");
+    }
+
+    @Test
+    void republicacaoComNovoCodigoNaoCriaOutraVagaEPassaAApontarParaOAnuncioNovo() {
+        collector.jobs.add(posting("li-501", "Desenvolvedor Java Júnior - Trabalho Remoto | REF#308181", 5));
+        collectionService.collectSource(linkedin);
+
+        // A empresa republica a mesma vaga com outro código e tira a antiga do ar
+        collector.jobs.clear();
+        collector.jobs.add(posting("li-502", "Desenvolvedor Java Júnior - Trabalho Remoto | REF#309348", 1));
+        collectionService.collectSource(linkedin);
+
+        Job job = only();
+        assertThat(job.getExternalId()).isEqualTo("li-502");
+        assertThat(job.getApplyUrl()).isEqualTo("https://example.com/vaga/li-502");
+    }
+
+    @Test
+    void doisAnunciosComCodigosDiferentesNaMesmaColetaViramUmaVagaSemAlternar() {
+        collector.jobs.add(posting("li-601", "8385 - Desenvolvedor Java Júnior", 5));
+        collector.jobs.add(posting("li-602", "8390 - Desenvolvedor Java Júnior", 1));
+
+        collectionService.collectSource(linkedin);
+        collectionService.collectSource(linkedin);
+
+        Job job = only();
+        assertThat(job.getExternalId()).isEqualTo("li-601");
+        assertThat(versions.findByJobIdOrderByCapturedAtDesc(job.getId())).isEmpty();
+    }
+
+    private ExternalJob postingIn(String id, String title, String location) {
+        return new ExternalJob(id, title, JAVA_DESCRIPTION, location, "https://example.com/vaga/" + id,
+                "https://example.com/vaga/" + id, Instant.now().minus(Duration.ofDays(1)), "Empresa Remota");
+    }
+
+    @Test
+    void vagaRemotaAnunciadaEmVariasCidadesEUmaVagaSo() {
+        // Caso real (BairesDev): a mesma vaga remota publicada em três locais, cada anúncio com um código
+        collector.jobs.add(postingIn("li-701", "Desenvolvedor Java Júnior - Trabalho Remoto | REF#309100", "São Paulo, SP"));
+        collector.jobs.add(postingIn("li-702", "Desenvolvedor Java Júnior - Trabalho Remoto | REF#309101", "Rio de Janeiro e Região"));
+        collector.jobs.add(postingIn("li-703", "Desenvolvedor Java Júnior - Trabalho Remoto | REF#309102", "Curitiba, PR"));
+        // Presencial em cidades diferentes continua sendo uma vaga por cidade
+        collector.jobs.add(postingIn("li-711", "Analista de QA Júnior", "São Paulo, SP"));
+        collector.jobs.add(postingIn("li-712", "Analista de QA Júnior", "Curitiba, PR"));
+
+        collectionService.collectSource(linkedin);
+
+        assertThat(jobs.findAll()).extracting(Job::getExternalId)
+                .containsExactlyInAnyOrder("li-701", "li-711", "li-712");
+    }
+
+    @Test
+    void anuncioSemDescricaoTemOTituloAtualizadoQuandoMuda() {
+        JobSource site = sources.save(new JobSource(linkedin.getCompanyId(), "Site de carreiras", SourceType.HTML,
+                "https://example.com/jobs", 900));
+        String url = "https://example.com/jobs/backend-engineer-authentication-AbC123";
+        // Fonte que só informa o título: primeiro veio o texto inteiro do cartão
+        collector.jobs.add(new ExternalJob(null, "Backend Engineer Authentication Brasil, BRA Full Time Technology Apply",
+                null, "Brasil", url, url, null, null));
+        collectionService.collectSource(site);
+        collector.jobs.clear();
+        collector.jobs.add(new ExternalJob(null, "Backend Engineer – Authentication", null, "Brasil", url, url, null, null));
+        collectionService.collectSource(site);
+
+        Job job = only();
+        assertThat(job.getTitle()).isEqualTo("Backend Engineer – Authentication");
+        assertThat(versions.findByJobIdOrderByCapturedAtDesc(job.getId())).hasSize(1);
+
+        // Repetir a coleta com o mesmo título não grava outra versão
+        collectionService.collectSource(site);
+        assertThat(versions.findByJobIdOrderByCapturedAtDesc(job.getId())).hasSize(1);
+    }
 }
