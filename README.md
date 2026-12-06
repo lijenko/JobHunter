@@ -1,168 +1,129 @@
-# HeadHunter AI (Job Hunter)
+# Job Hunter
 
-> Headhunter pessoal (e base de um SaaS): coleta vagas de tecnologia em várias fontes, avalia a compatibilidade
-> com o perfil e o objetivo de carreira de **cada usuário** (ex.: evolução para **DevSecOps**), mostra um radar
-> diário das melhores vagas, avisa no Telegram e acompanha as candidaturas.
+[![CI](https://github.com/lijenko/JobHunter/actions/workflows/ci.yml/badge.svg)](https://github.com/lijenko/JobHunter/actions/workflows/ci.yml)
 
-📘 **Documentação completa:** [`HeadHunter AI.md`](HeadHunter%20AI.md) (arquitetura, regras do score, filtros,
-API, modelo de dados, segurança, operação e roadmap). Plano de evolução: [`Plano_Evolucao_HeadHunter_AI_SaaS.md`](Plano_Evolucao_HeadHunter_AI_SaaS.md).
+Aplicação que coleta vagas de tecnologia em várias fontes, calcula a aderência de cada vaga ao perfil do usuário e
+avisa pelo Telegram quando aparece algo relevante. Também acompanha as candidaturas em um Kanban.
 
----
+Projeto pessoal, usado no dia a dia para a minha própria busca de emprego, e laboratório de práticas DevSecOps
+(pipeline com gates de segurança e infraestrutura AWS em Terraform).
 
-## ✨ O que ele faz
+## Funcionalidades
 
-| Funcionalidade | Resumo |
+- Coleta a cada 15 minutos de LinkedIn, Gupy, Greenhouse, Ashby, Workday, Vagas.com, InfoJobs e páginas de carreira,
+  com deduplicação entre fontes, histórico de versões e encerramento automático de vagas.
+- Score de 0 a 100 por usuário com seis critérios (técnica, carreira, senioridade, remuneração, empresa e local) e a
+  explicação de cada nota.
+- Radar diário, alertas no Telegram, resumo diário por Telegram ou e-mail.
+- Leitura opcional das vagas e do currículo por LLM (API compatível com OpenAI), com cache e orçamento diário de tokens.
+- Estimativa salarial a partir de vagas comparáveis que divulgaram salário.
+- Multiusuário com isolamento de dados, login com senha (BCrypt) ou Google, CSRF, limite de tentativas,
+  exportação e exclusão de conta (LGPD).
+
+## Stack
+
+| Camada | Tecnologias |
 |---|---|
-| **Coleta automática** | Cerca de 100 buscas/quadros: LinkedIn, Gupy, Greenhouse, Lever, Workday, Vagas.com, InfoJobs, oTrainee — cada fonte a cada 15 min. Vagas são globais; a avaliação é por usuário |
-| **Multiusuário** | Cadastro e login (e-mail + senha, Google opcional), perfil, regras, favoritos, descartes, candidaturas e notificações separados por conta |
-| **Meu radar** | As 10 melhores vagas para você: coletadas hoje, publicadas hoje ou da semana; esconde as que você já abriu |
-| **Score explicável (0–100)** | 6 critérios com pesos (técnica 30, carreira 25, senioridade 15, remuneração 15, empresa 10, local 5), evidências, competências atendidas/ausentes, riscos e incertezas — tela "Por que esta vaga?" |
-| **Score DevSecOps (0–100)** | Quanto a vaga aproxima de DevOps/SRE/Platform/Cloud/AppSec; vagas operacionais (suporte, help desk) valem metade |
-| **Configurações de vagas** | Nível, modalidade, cidades (com Grande SP), remoto Brasil/exterior, vagas afirmativas (com consentimento — LGPD), áreas, operacionais, score mínimo, termos e empresas excluídos — com prévia ao vivo |
-| **Telegram** | Alertas por usuário sem repetição (nem entre fontes); **🚨 URGÊNCIA** para vagas de entrada em empresas-alvo; **resumo diário** no horário escolhido (Telegram ou e-mail) |
-| **IA (opcional, OpenAI)** | Lê cada vaga uma vez e corrige área, nível real, suporte × engenharia, bolsa de pesquisa e vaga afirmativa na nota; sugere o perfil a partir do currículo (só com evidência literal, você confirma); requisitos lidos pesam na compatibilidade técnica; alertas esperam a leitura (até 15 min). Cache, orçamento diário de tokens e volta às regras sem chave |
-| **Feedback e qualidade** | 👍/👎 com motivo em cada vaga, métricas do ranking (Precision@5/10/20) e **aprendizado**: padrões repetidos (2+ sinais) ajustam a nota entre −15 e +8, com o motivo visível; a vaga rotulada não influencia a própria nota |
-| **Estimativa salarial** | Vaga sem salário divulgado recebe faixa de mercado, faixa mais provável, pretensão sugerida e confiança, calculadas com vagas comparáveis que divulgaram salário (mesmo nível e área; senão mesmo nível em tecnologia), com as fontes listadas. Sem 3 amostras: "estimativa indisponível". Aparece no alerta, no resumo, nas listas e no detalhe |
-| **Perfil e currículo** | Tela de perfil: currículo PDF/DOCX/TXT com tecnologias detectadas (só entram as que você confirmar), skills com nível, experiências |
-| **Kanban de candidaturas** | Tela com arrastar e soltar, próximo passo com lembrete, notas, histórico. Nunca se candidata por você |
-| **LGPD** | Termos de uso e política de privacidade com aceite por versão, consentimento para dado sensível, exportar todos os dados da conta e excluir a conta (tela Minha conta) |
+| Backend | Java 21, Spring Boot 3.5 (Web, Data JPA, Security, OAuth2 Client), Flyway, Jsoup, PDFBox |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS |
+| Banco | PostgreSQL 17 (H2 em arquivo para desenvolvimento) |
+| Testes | JUnit 5, MockMvc, Vitest, Testing Library |
+| Entrega | Docker multi-stage, GitHub Actions, Terraform (AWS ECS Fargate, RDS, ALB, WAF) |
 
----
+## Executando
 
-## 🚀 Como executar
-
-Requisitos: **Java 21**; **Node.js 20.19+/22.12+** para o app React (opcional). O Maven fica em `.tools/`.
+Requisitos: Java 21 e Node.js 22.
 
 ```powershell
-Copy-Item .env.example .env   # preencha ADMIN_USERNAME, ADMIN_PASSWORD, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
-.\run.ps1                     # carrega o .env, gera o frontend e sobe o backend
+Copy-Item .env.example .env   # preencha ADMIN_PASSWORD e, se quiser alertas, TELEGRAM_*
+.\run.ps1                     # gera o frontend e sobe o backend em http://localhost:8080/app/
 ```
 
-> Se o Windows bloquear scripts: `powershell -ExecutionPolicy Bypass -File .\run.ps1`
+Com Docker (aplicação + PostgreSQL):
 
-| Endereço | O quê |
-|---|---|
-| `http://localhost:8080/app/#/login` | Login / cadastro (o dono entra com `ADMIN_USERNAME` / `ADMIN_PASSWORD`) |
-| `http://localhost:8080/app/#/radar` | Meu radar, vagas, detalhe, candidaturas, perfil, configurações e minha conta (React) |
-| `http://localhost:8080/` | Painel clássico (métricas de qualidade, administração) |
-| `http://localhost:8080/api/v1/...` | API REST (sessão + token CSRF, ou HTTP Basic) |
+```bash
+cp .env.example .env          # defina DB_PASSWORD e ADMIN_PASSWORD
+docker compose up -d --build
+```
 
-> Sem `ADMIN_PASSWORD`, uma senha aleatória é gerada a cada execução e aparece no log. Nunca versione o `.env`.
+Variáveis disponíveis em [`.env.example`](.env.example).
 
-### PostgreSQL (recomendado) e migração do H2
+## Pipeline DevSecOps
 
-Sem `DB_URL` o app usa o H2 local (`backend\data\jobhunter.mv.db`). Para usar PostgreSQL:
+Todo push e pull request passa pelo workflow [`ci.yml`](.github/workflows/ci.yml). O job **Quality gate** só fica
+verde se todas as etapas passarem e é o check obrigatório da branch `main` (ruleset em
+[`.github/rulesets/main.json`](.github/rulesets/main.json)). Com ele vermelho, o merge fica bloqueado.
+
+```mermaid
+flowchart LR
+    PR[Push / PR] --> B[Backend<br/>testes]
+    PR --> F[Frontend<br/>tipos, testes, build]
+    PR --> S[SAST<br/>Semgrep]
+    PR --> G[Segredos<br/>gitleaks]
+    PR --> D[SCA<br/>Dependency Review<br/>Trivy fs, npm audit]
+    PR --> I[IaC<br/>terraform validate<br/>Checkov, Trivy config]
+    B --> IMG[Imagem Docker<br/>Trivy image]
+    F --> IMG
+    IMG --> Z[DAST<br/>OWASP ZAP baseline]
+    B & F & S & G & D & I & IMG & Z --> Q{Quality gate}
+    Q -->|verde| M[Merge na main]
+    Q -->|vermelho| X[Merge bloqueado]
+```
+
+| Etapa | Ferramenta | Quando falha | OWASP Top 10 (2025) |
+|---|---|---|---|
+| SAST | Semgrep (`p/java`, `p/typescript`, `p/react`, `p/owasp-top-ten`, `p/dockerfile`) | Achado de severidade ERROR | A01 Controle de acesso, A05 Injeção, A04 Falhas criptográficas |
+| Segredos | gitleaks (histórico completo) | Qualquer credencial no código ou no histórico | A04 Falhas criptográficas, A07 Falhas de autenticação |
+| SCA | Dependency Review (PR), Trivy fs, npm audit | Dependência com CVE alta ou crítica com correção disponível | A03 Cadeia de suprimentos de software |
+| SCA agendado | OWASP Dependency-Check ([`dependency-check.yml`](.github/workflows/dependency-check.yml)) | CVSS ≥ 7 (semanal e a cada mudança no `pom.xml`) | A03 Cadeia de suprimentos de software |
+| Atualizações | Dependabot agrupado por ecossistema | — | A03 Cadeia de suprimentos de software |
+| Contêiner | Trivy na imagem final | CVE alta ou crítica corrigível no SO ou nas bibliotecas | A03 Cadeia de suprimentos, A02 Configuração incorreta |
+| DAST | OWASP ZAP baseline na aplicação rodando | Falta de CSP, X-Frame-Options ou X-Content-Type-Options ([`.zap/rules.tsv`](.zap/rules.tsv)) | A02 Configuração incorreta, A05 Injeção (XSS) |
+| IaC | `terraform validate`, Checkov, Trivy config | Recurso sem criptografia, público ou sem logs | A02 Configuração incorreta, A09 Falhas de log e alerta |
+
+Controles na própria aplicação: CSRF com cookie e header, sessão com cookie `HttpOnly` e `SameSite=Strict`, BCrypt,
+limite de tentativas de login, Content-Security-Policy no app React, `Referrer-Policy` e `Permissions-Policy`,
+console do H2 desligado por padrão.
+
+Para ativar a proteção da `main` (requer o GitHub CLI autenticado):
+
+```bash
+gh api repos/lijenko/JobHunter/rulesets --method POST --input .github/rulesets/main.json
+```
+
+O Dependency-Check fica bem mais rápido com uma chave gratuita da NVD no secret `NVD_API_KEY`.
+
+## Infraestrutura (AWS)
+
+[`infra/terraform`](infra/terraform) descreve o ambiente de produção:
+
+```mermaid
+flowchart LR
+    U[Usuário] -->|HTTPS| WAF[AWS WAF] --> ALB[ALB<br/>subnets públicas]
+    ALB --> ECS[ECS Fargate<br/>subnets privadas]
+    ECS --> RDS[(RDS PostgreSQL<br/>criptografado)]
+    ECS -->|NAT| NET[Portais de vagas,<br/>Telegram, OpenAI]
+    ECS -.-> SM[Secrets Manager]
+    ECS -.-> CW[CloudWatch Logs<br/>KMS]
+```
+
+- VPC com subnets públicas (só o ALB) e privadas (tasks e banco), flow logs e security groups encadeados.
+- ALB com TLS 1.3, redirecionamento de HTTP para HTTPS, logs de acesso e WAF com regras gerenciadas e rate limit no login.
+- ECS Fargate com sistema de arquivos somente leitura, usuário sem privilégios e segredos injetados do Secrets Manager.
+- RDS PostgreSQL privado, criptografado com KMS, SSL obrigatório, senha gerenciada pela AWS, backups e deletion protection.
+- ECR com tags imutáveis e scan no push.
+
+```bash
+cd infra/terraform
+cp backend.hcl.example backend.hcl && cp terraform.tfvars.example terraform.tfvars
+terraform init -backend-config=backend.hcl
+terraform plan
+```
+
+## Testes
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\setup-postgres.ps1   # pede a senha do usuário postgres; grava DB_* no .env
-powershell -ExecutionPolicy Bypass -File .\run.ps1 -MigrateFromH2       # uma vez: copia os dados do H2 e sobe
+cd backend;  mvn test                      # JUnit, MockMvc, H2 em memória, sem rede
+cd frontend; npm run typecheck; npm test   # TypeScript e Vitest
 ```
 
-A importação lê de uma **cópia** do H2 (guardada em `backend\data\backup\`), roda numa transação única, confere a
-contagem de cada tabela e não faz nada se o PostgreSQL já tiver dados (use `-Overwrite` para substituir).
-Depois disso, basta `.\run.ps1`.
-
-### Docker (app + PostgreSQL)
-
-```powershell
-# no .env: DB_PASSWORD (vira a senha do Postgres), ADMIN_*, TELEGRAM_*, MAIL_*...
-docker compose up -d --build        # http://localhost:8080/app/#/login
-```
-
-A imagem (multi-stage: Node 22 → Maven/JDK 21 → JRE 21 Alpine, usuário sem privilégios, healthcheck em
-`/actuator/health`) serve o frontend e o backend. Para importar um H2 antigo uma vez: deixe o arquivo em
-`backend\data\jobhunter.mv.db` e rode com `MIGRATE_FROM_H2=/app/data/jobhunter.mv.db`.
-
-CI (GitHub Actions): testes do backend e do frontend, build, `npm audit`, build da imagem com varredura Trivy e
-varredura de segredos (gitleaks); Dependabot para Maven, npm, Actions e Docker.
-### Telegram
-
-No `.env`: `TELEGRAM_BOT_TOKEN` (BotFather) e `TELEGRAM_CHAT_ID` (chat do dono). Cada usuário informa o próprio chat
-em Configurações. Vagas **visíveis** pelas regras do usuário, com score ≥ 60 e publicadas nos últimos 14 dias geram
-alerta; o resumo diário traz as 5 melhores vagas novas que ele ainda não abriu.
-
-### Outras variáveis
-
-`APP_BASE_URL`, `AUTH_REGISTRATION_ENABLED`, `AUTH_INVITE_CODE` (cadastro só com convite), `MAIL_HOST`/`MAIL_PORT`/`
-MAIL_USERNAME`/`MAIL_PASSWORD`/`MAIL_FROM` (e-mail transacional: redefinição de senha e resumo diário de quem não usa Telegram), `AI_ENABLED`/`AI_API_KEY`/`AI_MODEL`/`AI_DAILY_TOKEN_BUDGET` (IA), `APP_OPERATOR_NAME`/`APP_CONTACT_EMAIL` (operador e contato do titular nos termos),
-`AUTH_LOG_RESET_LINKS` (sem e-mail: link de redefinição no log, só em desenvolvimento), `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
-(login com Google). Veja [`.env.example`](.env.example).
-
----
-
-## 🏛️ Arquitetura (resumo)
-
-Monólito modular **Java 21 + Spring Boot 3.3** + frontend **React 19 + TypeScript + Tailwind 4 (Vite)**.
-
-```
-Fontes ──► collection ──► job (vagas GLOBAIS: normalização, dedup, versões, encerramento)
-                               │
-                               ▼
-               matching (análise global: trilha, senioridade, salário, DevSecOps)
-                               │
-                               ▼
-     personalization (POR USUÁRIO: pré-filtro → score com o perfil dele → regras dele)
-        ◄── profile · preferences · account/auth
-                               │
-        ┌──────────────┬───────┴────────┬──────────────┐
-        ▼              ▼                ▼              ▼
-  notification     tracking         feedback      API + React
-  (alertas,        (Kanban)         (👍/👎 e       (radar, detalhe,
-   resumo diário)                    métricas)     perfil, config.)
-
-Banco: PostgreSQL (perfil `postgres`) ou H2 em arquivo; schema versionado pelo Flyway (V1–V6).
-```
-
-Detalhes de cada módulo, regras e rotinas: [`HeadHunter AI.md`](HeadHunter%20AI.md), seções 3 a 18.
-
----
-
-## 📡 API (principais rotas)
-
-| Recurso | Rotas |
-|---|---|
-| Autenticação | `POST /login` (form `username`/`password`), `POST /logout`, `GET /api/v1/auth/providers`, `/auth/csrf`, `POST /auth/register`, `/auth/password/forgot`, `/auth/password/reset`, `GET /api/v1/me`, `POST /me/password`, `GET /me/export`, `DELETE /me`, `POST /me/terms` |
-| Radar e vagas | `GET /api/v1/jobs/radar?window=COLLECTED_TODAY\|PUBLISHED_TODAY\|WEEK&unseenOnly=`, `GET /jobs`, `/jobs/recent?days=7`, `/jobs/search?q=`, `/jobs/{id}`, `/jobs/{id}/detail`, `/evaluation`, `/matches`, `/versions`; `POST/DELETE /jobs/{id}/favorite`, `/discard`; `POST /jobs/{id}/seen`, `/apply-click`; filtro `visibility=VISIBLE\|ARCHIVED\|DISCARDED\|ALL` |
-| Feedback | `PUT/DELETE /api/v1/jobs/{id}/feedback`, `GET /api/v1/feedback`, `/feedback/labels?jobIds=`, `/feedback/reasons`, `/feedback/quality` |
-| Configurações | `GET/PUT /api/v1/settings` (regras, consentimento, Telegram, notificações, resumo diário), `POST /settings/preview`, `GET /settings/options` |
-| Perfil | `GET/PUT /api/v1/profile`, `/profile/skills[/bulk\|/{id}]`, `/profile/experiences[/{id}]`, `POST /profile/resumes` (multipart), `GET/DELETE /profile/resumes/{id}`, `POST /profile/reevaluate` |
-| Candidaturas | `GET /api/v1/applications`, `/board`, `/statuses`; `POST /applications`, `/applications/from-job/{jobId}`; `GET/PUT/DELETE /applications/{id}`; `POST /{id}/status`, `/{id}/notes`; `GET /{id}/events` |
-| Administração (OWNER) | `GET /api/v1/companies`, `POST /admin/companies`, `GET/POST /admin/sources`, `POST /admin/sources/{id}/collect`, `GET /admin/sources/{id}/runs`, `GET/POST /admin/jobs/purge`, `GET /api/v1/stats`, `/actuator/health` |
-
-Referência completa com campos, validações e exemplos: [`HeadHunter AI.md`](HeadHunter%20AI.md#16-api-rest).
-
----
-
-## 🧪 Testes
-
-```powershell
-cd backend;  ..\.tools\apache-maven-3.9.9\bin\mvn.cmd test    # 209 testes (JUnit, MockMvc, H2 em memória, sem rede)
-cd frontend; npm.cmd run typecheck; npm.cmd test              # tipos + 24 testes Vitest
-```
-
-Inclui isolamento entre contas (`MultiUserIsolationTest`), login/CSRF/limite de tentativas (`AuthIntegrationTest`),
-radar e resumo diário (`RadarAndDigestTest`), exportação/exclusão de conta (`AccountDataTest`) e a importação H2 → PostgreSQL (`H2DataImporterTest`).
-
----
-
-## 🗺️ Estado e próximos passos
-
-- ✅ Coleta multi-fonte, dedup, versões, encerramento, score 2.1, DevSecOps, URGÊNCIA, Telegram
-- ✅ Multiusuário: vagas globais + avaliação/estado por usuário, isolamento, consentimento LGPD
-- ✅ Login real (senha com BCrypt, Google opcional, CSRF, limite de tentativas), cadastro com convite opcional
-- ✅ PostgreSQL com importação do H2
-- ✅ App React: radar, vagas, detalhe "Por que esta vaga?", perfil/currículo, configurações; resumo diário
-- ✅ Feedback 👍/👎 e métricas de qualidade do ranking
-- ✅ Kanban no React; exportar e excluir conta (LGPD)
-- ✅ Camada de IA: leitura de vagas e de currículo (OpenAI ou compatível), com cache, orçamento diário e custo visível em Minha conta
-- ✅ E-mail transacional por SMTP (redefinição de senha; resumo diário para quem não usa Telegram)
-- ✅ Termos de uso e política de privacidade (modelo: revisar com assessoria jurídica antes de abrir ao público), aceite por versão
-- ✅ Docker (imagem + compose com PostgreSQL) e CI no GitHub Actions
-- ⏳ Cobrança
-
-Roadmap detalhado: [`HeadHunter AI.md`](HeadHunter%20AI.md#25-roadmap).
-
-## 📁 Stack
-
-Java 21 · Spring Boot 3.3 (Web, Data JPA, Security, OAuth2 Client, Validation, Actuator) · Flyway · PostgreSQL/H2 ·
-Jsoup · PDFBox · React 19 · TypeScript 5.9 · Vite 8 · Tailwind CSS 4 · JUnit 5 · Vitest · Maven
