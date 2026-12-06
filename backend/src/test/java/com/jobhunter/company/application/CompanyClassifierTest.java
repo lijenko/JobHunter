@@ -66,6 +66,32 @@ class CompanyClassifierTest {
     }
 
     @Test
+    void topTechBrasileirasSaoPrioridadeAlta() {
+        Map<String, String> expected = Map.ofEntries(
+                Map.entry("Nubank", "Nubank"),
+                Map.entry("Nu Pagamentos S.A.", "Nubank"),
+                Map.entry("iFood", "iFood"),
+                Map.entry("QuintoAndar", "QuintoAndar"),
+                Map.entry("PicPay", "PicPay"),
+                Map.entry("CloudWalk", "CloudWalk"),
+                Map.entry("InfinitePay", "CloudWalk"),
+                Map.entry("TRACTIAN", "Tractian"),
+                Map.entry("Enter", "Enter"),
+                Map.entry("NeoSpace", "Neospace"),
+                Map.entry("Decade", "Decade"),
+                Map.entry("Rivio", "Rivio"),
+                Map.entry("A5X", "A5X"),
+                Map.entry("Alice Saúde", "Alice"),
+                Map.entry("Mombak", "Mombak"),
+                Map.entry("Flash Benefícios", "Flash"),
+                Map.entry("Wellhub (Gympass)", "Wellhub"));
+        expected.forEach((dbName, catalogName) -> assertThat(of(dbName)).as(dbName).get().satisfies(e -> {
+            assertThat(e.name()).isEqualTo(catalogName);
+            assertThat(e.tier()).isEqualTo(CompanyClassifier.Tier.ALTA);
+        }));
+    }
+
+    @Test
     void naoCasaPedacoDePalavraNemEmpresaForaDoCatalogo() {
         assertThat(of("Stoque")).isEmpty();          // não é "Stone"
         assertThat(of("Evoluservices")).isEmpty();
@@ -97,10 +123,10 @@ class CompanyClassifierTest {
         assertThat(removida.getPriority()).isEqualTo(3);
         assertThat(removida.getSizeTier()).isNull();
 
-        // Fora do catálogo e nunca classificada (ex.: Nubank do seed, prioridade 1): não mexe
-        Company nubank = new Company("Nubank", "nubank", "FINTECH", 1, null);
-        assertThat(classifier.apply(nubank)).isFalse();
-        assertThat(nubank.getPriority()).isEqualTo(1);
+        // Fora do catálogo e nunca classificada (ex.: Google do seed, prioridade 1): não mexe
+        Company google = new Company("Google", "google", "TECH", 1, null);
+        assertThat(classifier.apply(google)).isFalse();
+        assertThat(google.getPriority()).isEqualTo(1);
 
         // Agregadores nunca são classificados
         Company agregador = new Company("InfoJobs (busca)", "infojobs-busca", "AGGREGATOR", 2, null);

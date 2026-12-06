@@ -112,7 +112,7 @@ public class JobAlertService {
         return notifications.findNotifiedJobsOfCompany(userId, job.getCompanyId()).stream()
                 .filter(other -> !other.getId().equals(job.getId()))
                 .anyMatch(other -> normalizer.dedupKey(other.getTitle()).equals(titleKey)
-                        && normalizer.sameCityOrUnknown(other.getLocation(), job.getLocation()));
+                        && normalizer.samePlace(other.getTitle(), other.getLocation(), job.getTitle(), job.getLocation()));
     }
 
     private void enqueue(Job job, Company company, Outcome outcome) {

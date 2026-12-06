@@ -128,19 +128,24 @@ public class JobNormalizer {
         return stripAccents(location).toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", "-");
     }
 
-    private static final Pattern CITY_SEPARATOR = Pattern.compile("[,;|\u2014\u2013]| - ");
+    private static final Pattern CITY_SEPARATOR = Pattern.compile("[,;|\u2014\u2013]| - | / ");
     private static final Pattern GENERIC_CITY = Pattern.compile(
             "^(brasil|brazil|remot\\w*|remote|anywhere|latam|home ?office|hibrid\\w*|hybrid|presencial"
                     + "|\\d+ (locations?|locais|localidades))$");
 
     /**
      * Cidade do local para comparar vagas entre fontes ("São Paulo, SP, Brasil" e "Sao Paulo, Brazil" →
-     * "sao paulo"). Vazio quando o local não diz a cidade ("Brasil", "Remoto", "2 Locations").
+     * "sao paulo"). Vazio quando o local não diz a cidade ("Brasil", "Remoto", "2 Locations"). A região
+     * metropolitana do LinkedIn ("Porto Alegre e Região", "Greater São Paulo Area") vale como a cidade, e o
+     * formato do Vagas.com ("Rio de Janeiro / RJ …") também é reconhecido.
      */
     public String cityKey(String location) {
         if (location == null || location.isBlank()) return "";
         String first = CITY_SEPARATOR.split(stripAccents(location).toLowerCase(Locale.ROOT).trim(), 2)[0]
-                .replaceAll("\\s+", " ").trim();
+                .replaceAll("\\s+", " ").trim()
+                .replaceAll(" e regiao$", "")
+                .replaceAll("^greater (.+?) area$", "$1")
+                .trim();
         return GENERIC_CITY.matcher(first).matches() ? "" : first;
     }
 
@@ -152,12 +157,69 @@ public class JobNormalizer {
     }
 
     /**
-     * Chave de deduplicação entre fontes: título bruto sem acentos, pontuação
-     * ou espaços extras. "IT Developer I- Full Stack " e "IT Developer I - Full Stack"
-     * geram a mesma chave, mas "Developer I" e "Developer II" continuam distintos.
+     * Marca de MODALIDADE remota no título: "Trabalho Remoto", "Remote Work", "100% remoto", "home office" ou
+     * "Remoto" isolado entre separadores ("… - Remoto | REF#1", "(Remoto)"). "Remoto" como parte do nome do
+     * cargo ("Analista de Suporte Remoto", "Sensoriamento Remoto") não é modalidade.
+     */
+    private static final Pattern REMOTE_MODE_IN_TITLE = Pattern.compile(
+            "(?i)\\b(?:trabalho|work|vaga|modelo|regime)\\s+remot(?:o|a|e)\\b"
+                    + "|\\b100\\s*%\\s*remot(?:o|a|e)\\b"
+                    + "|\\bremote\\s+(?:work|job|position|role|first)\\b"
+                    + "|\\bhome\\s?office\\b|\\banywhere\\b"
+                    + "|(?:^|[-\u2013\u2014|(\\[,/])\\s*remot(?:o|a|e)\\s*(?:$|[-\u2013\u2014|)\\],/])");
+
+    /**
+     * Vaga anunciada como remota no TÍTULO (marca de modalidade) ou no LOCAL ("Remoto", "Campinas — Remoto").
+     * A descrição não conta: "suporte remoto a clientes" não faz a vaga ser remota.
+     */
+    public boolean remoteByTitleOrLocation(String title, String location) {
+        return (title != null && REMOTE_MODE_IN_TITLE.matcher(title).find())
+                || (location != null && REMOTE_PATTERN.matcher(location).find());
+    }
+
+    /**
+     * Mesmo lugar para fins de deduplicação: mesma cidade (ou cidade não informada) ou os dois anúncios são de
+     * vaga remota — empresas publicam a MESMA vaga remota em várias cidades ("Brasil", "São Paulo, SP",
+     * "Rio de Janeiro e Região"), e a cidade do anúncio não distingue a vaga.
+     */
+    public boolean samePlace(String titleA, String locationA, String titleB, String locationB) {
+        return sameCityOrUnknown(locationA, locationB)
+                || (remoteByTitleOrLocation(titleA, locationA) && remoteByTitleOrLocation(titleB, locationB));
+    }
+
+    /** Chave do lugar para agrupar cópias: "(remoto)" para vaga anunciada como remota, senão a cidade. */
+    public String placeKey(String title, String location) {
+        return remoteByTitleOrLocation(title, location) ? "(remoto)" : cityKey(location);
+    }
+
+    /**
+     * Código de referência do ANÚNCIO, não da vaga: empresas republicam a mesma vaga trocando só o código.
+     * <ul>
+     *   <li>"… | REF#308181" (BairesDev);</li>
+     *   <li>número de requisição no início: "8385 - Tech Lead .NET", "22408-Arquiteto Devops", "03104/2026 - …";</li>
+     *   <li>número de requisição no fim: "Software Quality Analyst II - 12049".</li>
+     * </ul>
+     * Anos ("Trainee - 2027") e níveis ("Developer II", "B1") não são códigos e continuam no título.
+     */
+    private static final Pattern REFERENCE_CODE = Pattern.compile(
+            "(?i)\\bref\\s*[#:.\\-]?\\s*\\d{3,}\\b"
+                    + "|^\\s*(?!(?:19|20)\\d{2}\\s*[-\u2013\u2014:|])\\d{3,}(?:/\\d{2,4})?\\s*[-\u2013\u2014:|]\\s*"
+                    + "|\\s*[-\u2013\u2014|]\\s*(?!(?:19|20)\\d{2}\\s*$)\\d{4,}\\s*$");
+
+    /**
+     * Chave de deduplicação entre fontes: título bruto sem acentos, pontuação,
+     * espaços extras nem código de referência do anúncio. "IT Developer I- Full Stack " e
+     * "IT Developer I - Full Stack" geram a mesma chave, assim como "Dev Java | REF#301101" e
+     * "Dev Java | REF#306445"; "Developer I" e "Developer II" continuam distintos.
      */
     public String dedupKey(String title) {
         if (title == null) return "";
+        String key = plainKey(REFERENCE_CODE.matcher(title).replaceAll(" "));
+        // Título que é só um código: mantém como está
+        return key.isEmpty() ? plainKey(title) : key;
+    }
+
+    private String plainKey(String title) {
         return stripAccents(title).toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9]+", " ")
                 .trim();

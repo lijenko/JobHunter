@@ -53,6 +53,8 @@ public class HtmlCollector implements JobCollector {
     private static final int ENRICHED_CACHE_SIZE = 5000;
     private static final int MIN_TITLE_CHARS = 8;
     private static final int MAX_TITLE_CHARS = 200;
+    private static final int MAX_PAGES = 10;
+    private static final long PAGE_DELAY_MS = 800;
 
     /**
      * Páginas de vaga já lidas → título encontrado nelas ("" quando a página não tem). Evita gastar a cota de
@@ -82,22 +84,43 @@ public class HtmlCollector implements JobCollector {
         Instant startedAt = Instant.now();
         try {
             Config config = Config.parse(source.getConfiguration());
-            String html = httpClient.get(source.getEndpointUrl(), true);
-            Document doc = Jsoup.parse(html, source.getEndpointUrl());
 
-            // Deduplica por URL dentro da própria página
+            // Deduplica por URL entre os links da página e entre as páginas da listagem
             Map<String, ExternalJob> byUrl = new LinkedHashMap<>();
-            for (Element link : doc.select("a[href]")) {
-                String href = link.absUrl("href");
-                if (href.isBlank() || !config.matches(href)) {
-                    continue;
+            for (int page = 1; page <= config.pages(); page++) {
+                String pageUrl = config.pageUrl(source.getEndpointUrl(), page);
+                String html;
+                try {
+                    html = httpClient.get(pageUrl, true);
+                } catch (java.io.IOException e) {
+                    if (page == 1) {
+                        throw e;
+                    }
+                    // Página posterior indisponível: fica com o que já foi coletado
+                    log.warn("HTML: página {} de '{}' falhou ({}); seguindo com {} vagas",
+                            page, source.getName(), e.getMessage(), byUrl.size());
+                    break;
                 }
-                String title = cardTitle(link, href, config);
-                if (!validTitle(title)) {
-                    continue;
+                Document doc = Jsoup.parse(html, pageUrl);
+                int before = byUrl.size();
+                for (Element link : doc.select("a[href]")) {
+                    String href = link.absUrl("href");
+                    if (href.isBlank() || !config.matches(href)) {
+                        continue;
+                    }
+                    String title = cardTitle(link, href, config);
+                    if (!validTitle(title)) {
+                        continue;
+                    }
+                    byUrl.putIfAbsent(href, new ExternalJob(null, title.trim(), null, config.defaultLocation(),
+                            href, href, null, null));
                 }
-                byUrl.putIfAbsent(href, new ExternalJob(null, title.trim(), null, config.defaultLocation(),
-                        href, href, null, null));
+                if (byUrl.size() == before) {
+                    break; // página sem links novos: fim da listagem
+                }
+                if (page < config.pages()) {
+                    Thread.sleep(PAGE_DELAY_MS);
+                }
             }
 
             List<ExternalJob> jobs = config.fetchDetails()
@@ -188,7 +211,8 @@ public class HtmlCollector implements JobCollector {
                 return fromSlug;
             }
         }
-        Element heading = link.selectFirst("h1, h2, h3, h4, h5, h6");
+        // Cabeçalho ou elemento marcado como título dentro do link (ex.: <p class="…cardTitle…"> na CloudWalk)
+        Element heading = link.selectFirst("h1, h2, h3, h4, h5, h6, [class*=title]");
         return firstNonBlank(link.attr("title"), heading != null ? heading.text() : null, link.text());
     }
 
@@ -237,9 +261,13 @@ public class HtmlCollector implements JobCollector {
         return null;
     }
 
-    /** Configuração da fonte: "filtro|details|location=Brasil|title=slug" ou "regex:...|details". */
+    /**
+     * Configuração da fonte: "filtro|details|location=Brasil|title=slug|pages=3|pageParam=Page" ou
+     * "regex:...|details". A paginação só vale com os dois parâmetros: {@code pages=N} (máximo 10) e
+     * {@code pageParam=nome} (nome do parâmetro de página do site; no InfoJobs é "Page").
+     */
     private record Config(String contains, Pattern regex, boolean fetchDetails, String defaultLocation,
-                          boolean titleFromSlug) {
+                          boolean titleFromSlug, int pages, String pageParam) {
 
         static Config parse(String configuration) {
             String contains = "vaga";
@@ -247,6 +275,8 @@ public class HtmlCollector implements JobCollector {
             boolean details = false;
             String location = null;
             boolean titleFromSlug = false;
+            int pages = 1;
+            String pageParam = null;
 
             if (configuration != null && !configuration.isBlank()) {
                 String[] parts = configuration.split("\\|");
@@ -259,6 +289,14 @@ public class HtmlCollector implements JobCollector {
                         details = true;
                     } else if (part.equalsIgnoreCase("title=slug")) {
                         titleFromSlug = true;
+                    } else if (part.toLowerCase().startsWith("pages=")) {
+                        try {
+                            pages = Math.max(1, Math.min(MAX_PAGES, Integer.parseInt(part.substring("pages=".length()).trim())));
+                        } catch (NumberFormatException e) {
+                            pages = 1;
+                        }
+                    } else if (part.toLowerCase().startsWith("pageparam=")) {
+                        pageParam = part.substring("pageparam=".length()).trim();
                     } else if (part.toLowerCase().startsWith("location=")) {
                         location = part.substring("location=".length()).trim();
                     } else if (part.toLowerCase().startsWith("regex:")) {
@@ -269,7 +307,18 @@ public class HtmlCollector implements JobCollector {
                     }
                 }
             }
-            return new Config(contains, regex, details, location, titleFromSlug);
+            if (pageParam == null || pageParam.isBlank()) {
+                pages = 1; // sem o nome do parâmetro não há como pedir a página seguinte
+            }
+            return new Config(contains, regex, details, location, titleFromSlug, pages, pageParam);
+        }
+
+        /** URL da página N da listagem (a primeira é o próprio endpoint). */
+        String pageUrl(String endpoint, int page) {
+            if (page <= 1) {
+                return endpoint;
+            }
+            return endpoint + (endpoint.contains("?") ? "&" : "?") + pageParam + "=" + page;
         }
 
         boolean matches(String href) {

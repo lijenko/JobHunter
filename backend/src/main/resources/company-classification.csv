@@ -89,4 +89,21 @@ MEDIA;MEDIO;Educação;Vitru Educação;Vitru
 MEDIA;MEDIO;Tecnologia;Zenvia;
 MEDIA;MEDIO;Tecnologia e varejo;Yandeh;
 MEDIA;MEDIO;Software fiscal;Webmania;
+#
+# ── 3. Top tech brasileiras (lista Flywheelos) — prioridade ALTA ─────────────────────────────────────────────
+#   iFood e QuintoAndar já estão na seção 1. "Nu" sozinho não é apelido (casaria "Nu Skin" etc.).
+ALTA;GRANDE;Banco digital;Nubank;Nu Pagamentos|Nu Holdings
+ALTA;GRANDE;Banco digital;PicPay;
+ALTA;GRANDE;Fintech;CloudWalk;InfinitePay|Cloud Walk
+ALTA;GRANDE;Benefícios corporativos;Wellhub;Gympass
+ALTA;MEDIO;IA industrial;Tractian;
+ALTA;MEDIO;IA jurídica;Enter;Enter AI|Enter IA
+ALTA;MEDIO;IA para bancos;Neospace;
+ALTA;MEDIO;IA e investimentos;Decade;
+ALTA;MEDIO;IA para saúde;Rivio;
+ALTA;MEDIO;Mercado financeiro;A5X;
+ALTA;MEDIO;Healthtech;Alice;Alice Saúde
+ALTA;MEDIO;Clima e reflorestamento;Mombak;
+ALTA;MEDIO;Benefícios e RH;Flash;Flash Benefícios|Flash App
+
 

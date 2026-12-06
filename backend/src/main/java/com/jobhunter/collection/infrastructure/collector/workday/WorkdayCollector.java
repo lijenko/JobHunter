@@ -40,10 +40,14 @@ public class WorkdayCollector implements JobCollector {
     private static final int DETAIL_CACHE_SIZE = 1000;
     private static final long DETAIL_DELAY_MS = 150;
 
-    private record CachedDetail(String description, Instant fetchedAt) {
+    private record CachedDetail(String description, String location, Instant fetchedAt) {
     }
 
-    /** Descrições já lidas (por URL de detalhe), relidas depois de {@link #DETAIL_TTL}. */
+    /** O que o detalhe da vaga informa: descrição e local (qualquer um pode faltar). */
+    record Detail(String description, String location) {
+    }
+
+    /** Detalhes já lidos (por URL de detalhe), relidos depois de {@link #DETAIL_TTL}. */
     private final Map<String, CachedDetail> details = java.util.Collections.synchronizedMap(
             new java.util.LinkedHashMap<>(16, 0.75f, true) {
                 @Override
@@ -116,8 +120,13 @@ public class WorkdayCollector implements JobCollector {
                             : null;
                     Instant publishedAt = parsePostedOn(node.path("postedOn").asText(null));
                     String applyUrl = publicBase + externalPath;
-                    String description = description(cxsBase, externalPath);
-                    byPath.put(externalPath, new ExternalJob(externalId, title, description, location,
+                    Detail detail = detail(cxsBase, externalPath);
+                    if (location == null || location.isBlank()) {
+                        // Há instalações (Accenture) cuja listagem não traz locationsText: sem o local do detalhe a
+                        // vaga entrava sem cidade nem país, e vagas no exterior não eram reconhecidas
+                        location = detail.location();
+                    }
+                    byPath.put(externalPath, new ExternalJob(externalId, title, detail.description(), location,
                             applyUrl, applyUrl, publishedAt, null));
                 }
                 boolean lastPage = received < PAGE_SIZE || byPath.size() == before
@@ -137,43 +146,66 @@ public class WorkdayCollector implements JobCollector {
         }
     }
 
-    /** Descrição da vaga, do cache quando lida há menos de 24 h. Falhas não ficam em cache (nova tentativa na próxima coleta). */
-    private String description(String cxsBase, String externalPath) {
+    /** Detalhe da vaga, do cache quando lido há menos de 24 h. Falhas não ficam em cache (nova tentativa na próxima coleta). */
+    private Detail detail(String cxsBase, String externalPath) {
         String key = cxsBase + externalPath;
         CachedDetail cached = details.get(key);
         if (cached != null && cached.fetchedAt().isAfter(Instant.now().minus(DETAIL_TTL))) {
-            return cached.description();
+            return new Detail(cached.description(), cached.location());
         }
-        String description = fetchDescription(cxsBase, externalPath);
-        if (description != null) {
-            details.put(key, new CachedDetail(description, Instant.now()));
+        Detail detail = fetchDetail(cxsBase, externalPath);
+        if (detail.description() != null) {
+            details.put(key, new CachedDetail(detail.description(), detail.location(), Instant.now()));
         }
         try {
             Thread.sleep(DETAIL_DELAY_MS); // até 300 vagas por coleta: não dispara tudo de uma vez
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        return description;
+        return detail;
     }
 
     /**
      * Busca o detalhe da vaga (GET no cxs) para obter a descrição —
-     * essencial para o score identificar se é vaga de tecnologia.
+     * essencial para o score identificar se é vaga de tecnologia — e o local.
      * Falhas são toleradas (vaga fica sem descrição).
      */
-    private String fetchDescription(String cxsBase, String externalPath) {
+    private Detail fetchDetail(String cxsBase, String externalPath) {
         try {
             String detailUrl = cxsBase + externalPath;
             String body = httpClient.get(detailUrl, true);
-            JsonNode root = objectMapper.readTree(body);
-            String html = root.path("jobPostingInfo").path("jobDescription").asText(null);
-            if (html == null || html.isBlank()) return null;
-            String text = org.jsoup.Jsoup.parse(html).text();
-            return text.isBlank() ? null : text;
+            return parseDetail(objectMapper.readTree(body));
         } catch (Exception e) {
-            log.debug("Sem descrição Workday para {}: {}", externalPath, e.getMessage());
-            return null;
+            log.debug("Sem detalhe Workday para {}: {}", externalPath, e.getMessage());
+            return new Detail(null, null);
         }
+    }
+
+    /** Descrição (HTML → texto) e local ("cidade, país") a partir da resposta de detalhe do cxs. */
+    static Detail parseDetail(JsonNode root) {
+        JsonNode info = root.path("jobPostingInfo");
+        String description = null;
+        String html = info.path("jobDescription").asText(null);
+        if (html != null && !html.isBlank()) {
+            String text = org.jsoup.Jsoup.parse(html).text();
+            description = text.isBlank() ? null : text;
+        }
+        return new Detail(description, detailLocation(info));
+    }
+
+    /** "São Paulo - Sao Paulo, Brazil": o país entra no local para o filtro de vagas no exterior. */
+    private static String detailLocation(JsonNode info) {
+        String location = info.path("location").asText(null);
+        String country = info.path("country").path("descriptor").asText(null);
+        boolean hasLocation = location != null && !location.isBlank();
+        boolean hasCountry = country != null && !country.isBlank();
+        if (!hasLocation) {
+            return hasCountry ? country.trim() : null;
+        }
+        if (!hasCountry || location.toLowerCase(java.util.Locale.ROOT).contains(country.toLowerCase(java.util.Locale.ROOT))) {
+            return location.trim();
+        }
+        return location.trim() + ", " + country.trim();
     }
 
     /**
