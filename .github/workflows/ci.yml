@@ -67,7 +67,7 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v5
-      - name: RelatÃ³rio completo
+      - name: Relatório completo
         run: >
           semgrep scan --metrics off
           --config p/java --config p/typescript --config p/react
@@ -89,6 +89,9 @@ jobs:
     name: Segredos (gitleaks)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v5
         with:
@@ -98,7 +101,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   sca:
-    name: SCA (dependÃªncias)
+    name: SCA (dependências)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -121,7 +124,7 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: '1'
-      - name: npm audit (produÃ§Ã£o)
+      - name: npm audit (produção)
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=high
 
@@ -175,6 +178,7 @@ jobs:
           image-ref: ${{ env.IMAGE }}
           severity: CRITICAL,HIGH
           ignore-unfixed: true
+          trivyignores: .trivyignore
           exit-code: '1'
       - run: docker save ${{ env.IMAGE }} | gzip > image.tar.gz
       - uses: actions/upload-artifact@v7
@@ -193,7 +197,7 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: image
-      - name: Sobe a aplicaÃ§Ã£o
+      - name: Sobe a aplicação
         run: |
           gunzip -c image.tar.gz | docker load
           docker run -d --name app -p 8080:8080 \
