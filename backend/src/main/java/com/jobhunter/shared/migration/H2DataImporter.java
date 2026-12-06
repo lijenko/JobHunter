@@ -52,7 +52,7 @@ public class H2DataImporter {
             if (overwrite) {
                 for (String table : order.reversed()) {
                     try (Statement st = target.createStatement()) {
-                        st.executeUpdate("DELETE FROM " + quote(target, targetTables.get(table)));
+                        st.executeUpdate("DELETE FROM " + quote(target, targetTables.get(table))); // nosemgrep: identificadores vindos do metadata do banco, escapados por quote()
                     }
                 }
             }
@@ -109,8 +109,8 @@ public class H2DataImporter {
 
         long rows = 0;
         try (Statement read = source.createStatement();
-             ResultSet rs = read.executeQuery(select.toString());
-             PreparedStatement write = target.prepareStatement(insert.toString())) {
+             ResultSet rs = read.executeQuery(select.toString()); // nosemgrep: identificadores vindos do metadata do banco, escapados por quote()
+             PreparedStatement write = target.prepareStatement(insert.toString())) { // nosemgrep: identificadores vindos do metadata do banco, escapados por quote()
             while (rs.next()) {
                 for (int i = 0; i < shared.size(); i++) {
                     Column column = targetColumns.get(shared.get(i));
@@ -187,7 +187,7 @@ public class H2DataImporter {
                 }
             }
             for (String column : sequenced) {
-                try (PreparedStatement set = target.prepareStatement(
+                try (PreparedStatement set = target.prepareStatement( // nosemgrep: identificadores vindos do metadata do banco, escapados por quote()
                         "SELECT setval(pg_get_serial_sequence(?, ?), COALESCE((SELECT MAX("
                                 + quote(target, column) + ") FROM " + quote(target, actual) + "), 0) + 1, false)")) {
                     set.setString(1, quote(target, actual));
@@ -269,7 +269,7 @@ public class H2DataImporter {
 
     private static long count(Connection connection, String table) throws SQLException {
         try (Statement st = connection.createStatement();
-             ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM " + quote(connection, table))) {
+             ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM " + quote(connection, table))) { // nosemgrep: identificadores vindos do metadata do banco, escapados por quote()
             rs.next();
             return rs.getLong(1);
         }

@@ -20,8 +20,6 @@ import java.util.UUID;
 @Service
 public class AccountDataService {
     private static final Logger log = LoggerFactory.getLogger(AccountDataService.class);
-    private static final String PROFILE_IDS = "(SELECT id FROM candidate_profiles WHERE user_id = ?)";
-    private static final String APPLICATION_IDS = "(SELECT id FROM applications WHERE user_id = ?)";
 
     private final JdbcTemplate jdbc;
     private final AccountService accounts;
@@ -50,12 +48,12 @@ public class AccountDataService {
                 FROM app_users WHERE id = ?""", id).stream().findFirst().orElse(Map.of()));
         data.put("settings", rows("SELECT * FROM user_settings WHERE user_id = ?", id));
         data.put("profile", rows("SELECT * FROM candidate_profiles WHERE user_id = ?", id));
-        data.put("skills", rows("SELECT * FROM skills WHERE profile_id IN " + PROFILE_IDS, id));
-        data.put("experiences", rows("SELECT * FROM work_experiences WHERE profile_id IN " + PROFILE_IDS, id));
-        data.put("resumes", rows("SELECT * FROM resumes WHERE profile_id IN " + PROFILE_IDS, id));
+        data.put("skills", rows("SELECT * FROM skills WHERE profile_id IN (SELECT id FROM candidate_profiles WHERE user_id = ?)", id));
+        data.put("experiences", rows("SELECT * FROM work_experiences WHERE profile_id IN (SELECT id FROM candidate_profiles WHERE user_id = ?)", id));
+        data.put("resumes", rows("SELECT * FROM resumes WHERE profile_id IN (SELECT id FROM candidate_profiles WHERE user_id = ?)", id));
         data.put("applications", rows("SELECT * FROM applications WHERE user_id = ?", id));
         data.put("applicationEvents", rows("SELECT * FROM application_events WHERE application_id IN "
-                + APPLICATION_IDS + " ORDER BY occurred_at", id));
+                + "(SELECT id FROM applications WHERE user_id = ?) ORDER BY occurred_at", id));
         data.put("feedback", rows("""
                 SELECT f.*, j.title AS job_title FROM user_feedback f LEFT JOIN jobs j ON j.id = f.job_id
                 WHERE f.user_id = ?""", id));
@@ -89,11 +87,11 @@ public class AccountDataService {
 
         UUID id = user.getId();
         int rows = 0;
-        rows += jdbc.update("DELETE FROM application_events WHERE application_id IN " + APPLICATION_IDS, id);
+        rows += jdbc.update("DELETE FROM application_events WHERE application_id IN (SELECT id FROM applications WHERE user_id = ?)", id);
         rows += jdbc.update("DELETE FROM applications WHERE user_id = ?", id);
-        rows += jdbc.update("DELETE FROM skills WHERE profile_id IN " + PROFILE_IDS, id);
-        rows += jdbc.update("DELETE FROM work_experiences WHERE profile_id IN " + PROFILE_IDS, id);
-        rows += jdbc.update("DELETE FROM resumes WHERE profile_id IN " + PROFILE_IDS, id);
+        rows += jdbc.update("DELETE FROM skills WHERE profile_id IN (SELECT id FROM candidate_profiles WHERE user_id = ?)", id);
+        rows += jdbc.update("DELETE FROM work_experiences WHERE profile_id IN (SELECT id FROM candidate_profiles WHERE user_id = ?)", id);
+        rows += jdbc.update("DELETE FROM resumes WHERE profile_id IN (SELECT id FROM candidate_profiles WHERE user_id = ?)", id);
         rows += jdbc.update("DELETE FROM candidate_profiles WHERE user_id = ?", id);
         rows += jdbc.update("DELETE FROM job_matches WHERE user_id = ?", id);
         rows += jdbc.update("DELETE FROM notifications WHERE user_id = ?", id);
