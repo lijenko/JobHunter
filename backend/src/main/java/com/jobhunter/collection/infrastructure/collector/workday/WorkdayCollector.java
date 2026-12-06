@@ -18,23 +18,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Coletor para Workday (usado por Santander, Itaú e outros bancos).
- * Endpoint esperado (API cxs consumida pelo próprio site de carreiras):
- * https://{tenant}.wd{n}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs
- * O campo configuration da fonte define o searchText da busca.
- *
- * <p>A busca é paginada ({@value #PAGE_SIZE} por página, até {@value #MAX_PAGES} páginas): antes só as 20
- * primeiras vagas eram lidas. A descrição de cada vaga (uma requisição por vaga) fica em cache por 24 h,
- * para que mais páginas não multipliquem as requisições a cada coleta.</p>
- */
 @Component
 public class WorkdayCollector implements JobCollector {
-
     private static final Logger log = LoggerFactory.getLogger(WorkdayCollector.class);
 
     static final int PAGE_SIZE = 20;
-    /** 15 páginas = 300 vagas: a busca "tecnologia" do Santander tinha 284 em 24/11/2026. */
     static final int MAX_PAGES = 15;
     private static final java.time.Duration DETAIL_TTL = java.time.Duration.ofHours(24);
     private static final int DETAIL_CACHE_SIZE = 1000;
@@ -43,11 +31,9 @@ public class WorkdayCollector implements JobCollector {
     private record CachedDetail(String description, String location, Instant fetchedAt) {
     }
 
-    /** O que o detalhe da vaga informa: descrição e local (qualquer um pode faltar). */
     record Detail(String description, String location) {
     }
 
-    /** Detalhes já lidos (por URL de detalhe), relidos depois de {@link #DETAIL_TTL}. */
     private final Map<String, CachedDetail> details = java.util.Collections.synchronizedMap(
             new java.util.LinkedHashMap<>(16, 0.75f, true) {
                 @Override
@@ -77,7 +63,6 @@ public class WorkdayCollector implements JobCollector {
             String publicBase = derivePublicBase(source.getEndpointUrl());
             String cxsBase = source.getEndpointUrl().replaceAll("/jobs$", "");
 
-            // Por caminho da vaga: a mesma vaga pode reaparecer entre páginas se o quadro mudar durante a coleta
             Map<String, ExternalJob> byPath = new java.util.LinkedHashMap<>();
             int total = -1;
             for (int page = 0; page < MAX_PAGES; page++) {
@@ -95,13 +80,11 @@ public class WorkdayCollector implements JobCollector {
                     if (page == 0) {
                         throw e;
                     }
-                    // Página posterior indisponível: fica com o que já foi coletado
                     log.warn("Workday: página {} de '{}' falhou ({}); seguindo com {} vagas",
                             page + 1, source.getName(), e.getMessage(), byPath.size());
                     break;
                 }
                 if (page == 0) {
-                    // O total só é confiável na primeira página (algumas instalações devolvem 0 nas seguintes)
                     total = root.path("total").asInt(-1);
                 }
                 JsonNode postings = root.path("jobPostings");
@@ -122,8 +105,6 @@ public class WorkdayCollector implements JobCollector {
                     String applyUrl = publicBase + externalPath;
                     Detail detail = detail(cxsBase, externalPath);
                     if (location == null || location.isBlank()) {
-                        // Há instalações (Accenture) cuja listagem não traz locationsText: sem o local do detalhe a
-                        // vaga entrava sem cidade nem país, e vagas no exterior não eram reconhecidas
                         location = detail.location();
                     }
                     byPath.put(externalPath, new ExternalJob(externalId, title, detail.description(), location,
@@ -146,7 +127,6 @@ public class WorkdayCollector implements JobCollector {
         }
     }
 
-    /** Detalhe da vaga, do cache quando lido há menos de 24 h. Falhas não ficam em cache (nova tentativa na próxima coleta). */
     private Detail detail(String cxsBase, String externalPath) {
         String key = cxsBase + externalPath;
         CachedDetail cached = details.get(key);
@@ -158,18 +138,13 @@ public class WorkdayCollector implements JobCollector {
             details.put(key, new CachedDetail(detail.description(), detail.location(), Instant.now()));
         }
         try {
-            Thread.sleep(DETAIL_DELAY_MS); // até 300 vagas por coleta: não dispara tudo de uma vez
+            Thread.sleep(DETAIL_DELAY_MS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
         return detail;
     }
 
-    /**
-     * Busca o detalhe da vaga (GET no cxs) para obter a descrição —
-     * essencial para o score identificar se é vaga de tecnologia — e o local.
-     * Falhas são toleradas (vaga fica sem descrição).
-     */
     private Detail fetchDetail(String cxsBase, String externalPath) {
         try {
             String detailUrl = cxsBase + externalPath;
@@ -181,7 +156,6 @@ public class WorkdayCollector implements JobCollector {
         }
     }
 
-    /** Descrição (HTML → texto) e local ("cidade, país") a partir da resposta de detalhe do cxs. */
     static Detail parseDetail(JsonNode root) {
         JsonNode info = root.path("jobPostingInfo");
         String description = null;
@@ -193,7 +167,6 @@ public class WorkdayCollector implements JobCollector {
         return new Detail(description, detailLocation(info));
     }
 
-    /** "São Paulo - Sao Paulo, Brazil": o país entra no local para o filtro de vagas no exterior. */
     private static String detailLocation(JsonNode info) {
         String location = info.path("location").asText(null);
         String country = info.path("country").path("descriptor").asText(null);
@@ -208,11 +181,6 @@ public class WorkdayCollector implements JobCollector {
         return location.trim() + ", " + country.trim();
     }
 
-    /**
-     * Converte "Posted Today" / "Posted Yesterday" / "Posted 3 Days Ago" /
-     * "Posted 30+ Days Ago" em data aproximada. Vagas "30+" viram 31 dias
-     * (e são bloqueadas pela regra de notificação de 14 dias).
-     */
     private Instant parsePostedOn(String postedOn) {
         if (postedOn == null || postedOn.isBlank()) return null;
         String lower = postedOn.toLowerCase();
@@ -225,20 +193,15 @@ public class WorkdayCollector implements JobCollector {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)(\\+)?\\s*(days?|dias?)").matcher(lower);
         if (m.find()) {
             long days = Long.parseLong(m.group(1));
-            if (m.group(2) != null) days++; // "30+" → 31
+            if (m.group(2) != null) days++;
             return Instant.now().minus(java.time.Duration.ofDays(days));
         }
         return null;
     }
 
-    /**
-     * Converte a URL da API cxs para a base pública do site de vagas:
-     * https://host/wday/cxs/{tenant}/{site}/jobs → https://host/{site}
-     */
     private String derivePublicBase(String cxsUrl) {
         URI uri = URI.create(cxsUrl);
         String[] segments = uri.getPath().split("/");
-        // /wday/cxs/{tenant}/{site}/jobs → segments: ["", "wday", "cxs", tenant, site, "jobs"]
         String site = segments.length >= 5 ? segments[4] : "";
         return uri.getScheme() + "://" + uri.getHost() + "/" + site;
     }

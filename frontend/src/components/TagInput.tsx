@@ -1,6 +1,5 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 
-/** Lista de termos editável: Enter ou vírgula adiciona; × remove. */
 export function TagInput({ label, values, onChange, placeholder, max = 30 }: {
   label: string
   values: string[]

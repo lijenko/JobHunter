@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MatchingServiceTest {
-
     private final MatchProfileProperties profile = new MatchProfileProperties(
             List.of("Java", "Spring Boot", "AWS", "Docker", "PostgreSQL"),
             List.of("Software Engineer", "Backend"),
@@ -52,7 +51,6 @@ class MatchingServiceTest {
         Job negras = job("Software Engineer I - Vaga afirmativa para pessoas negras",
                 "Java, Spring Boot, AWS, Docker e PostgreSQL", Seniority.JUNIOR, WorkMode.REMOTE);
 
-        // Visibilidade fica com as configurações do usuário; o score mede só a compatibilidade
         MatchingService.MatchResult result = service.score(pcd, company);
         assertTrue(result.score() >= 75);
         assertTrue(result.risks().stream().anyMatch(r -> r.contains("Pessoas com deficiência")));
@@ -110,8 +108,6 @@ class MatchingServiceTest {
 
     @Test
     void structuredTraineeProgramShouldReachNotificationThreshold() {
-        // Vaga real não notificada: "Trainee Ambev 2026" (oTrainee) — sem descrição
-        // técnica, mas é um programa de trainee estruturado com salário divulgado.
         Job job = job("Remuneração de R$ 9.500 – Trainee Ambev 2026 abre inscrições!",
                 "Programa de trainee com duração de 24 meses. Modelo presencial.",
                 Seniority.TRAINEE, WorkMode.ONSITE);
@@ -137,7 +133,6 @@ class MatchingServiceTest {
 
     @Test
     void tituloNaoTechVenceMesmoComSoftwareNaDescricao() {
-        // Caso real: "Engenheiro Civil de Obras Trainee" (Cyrela) aparecia com 68 por citar software/Excel
         MatchingService civil = new MatchingService(new MatchProfileProperties(
                 List.of("Java", "AWS"), List.of("Software Engineer"), List.of("São Paulo"), List.of("Senior"),
                 List.of("Civil", "Obras")));
@@ -165,7 +160,6 @@ class MatchingServiceTest {
 
     @Test
     void cargoDeSuporteNoTituloEhOperacional() {
-        // Caso real: "IT Analyst I (Suporte)" no topo do radar com 79
         Job suporte = job("IT Analyst I (Suporte)",
                 "Atuar no suporte aos usuários, instalação de softwares e configuração de notebooks. Conhecimento em Windows e redes.",
                 Seniority.JUNIOR, WorkMode.ONSITE);

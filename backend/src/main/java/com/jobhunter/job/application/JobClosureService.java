@@ -13,15 +13,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * Detecta vagas provavelmente encerradas em fontes de busca (LinkedIn, Workday, Vagas.com...), que não
- * devolvem o quadro completo da empresa: vaga não vista há {@code job-hunter.closure.stale-after-days}
- * dias é marcada como encerrada. Se voltar a aparecer, é reaberta como REPUBLISHED.
- * Fontes com feed completo (Greenhouse, Lever) são encerradas na própria coleta.
- */
 @Service
 public class JobClosureService {
-
     private static final Logger log = LoggerFactory.getLogger(JobClosureService.class);
 
     private final JobRepository jobRepository;

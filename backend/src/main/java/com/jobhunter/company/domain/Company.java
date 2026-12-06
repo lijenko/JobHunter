@@ -8,7 +8,6 @@ import java.util.UUID;
 @Entity
 @Table(name = "companies")
 public class Company {
-
     @Id
     private UUID id;
 
@@ -30,11 +29,9 @@ public class Company {
     @Column(nullable = false)
     private boolean active = true;
 
-    /** Porte da empresa-alvo: GRANDE ou MEDIO (null = não classificada). */
     @Column(name = "size_tier", length = 20)
     private String sizeTier;
 
-    /** Segmento de atuação (ex.: "Banco", "Fintech", "Consultoria e tecnologia"). */
     @Column(length = 100)
     private String segment;
 

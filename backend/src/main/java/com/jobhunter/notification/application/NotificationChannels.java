@@ -8,10 +8,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.UUID;
 
-/** Para onde vão as notificações de cada usuário. Hoje: Telegram (chat próprio; o dono herda TELEGRAM_CHAT_ID). */
 @Component
 public class NotificationChannels {
-
     public static final String TELEGRAM = "TELEGRAM";
     public static final String EMAIL = "EMAIL";
 
@@ -28,18 +26,15 @@ public class NotificationChannels {
         this.mail = mail;
     }
 
-    /** Usuário quer receber e tem para onde receber. */
     public boolean canNotify(UUID userId) {
         UserSettings s = settings.channelFor(userId);
         return s.isNotificationsEnabled() && hasChannel(userId);
     }
 
-    /** Há canal configurado (independe de o usuário querer alertas imediatos — usado pelo resumo diário). */
     public boolean hasChannel(UUID userId) {
         return telegram.isEnabled() && telegramChatFor(userId) != null;
     }
 
-    /** Canal do resumo diário: Telegram se o usuário tiver; senão e-mail (se houver SMTP); senão nenhum. */
     public String digestChannel(UUID userId) {
         if (hasChannel(userId)) {
             return TELEGRAM;
@@ -47,7 +42,6 @@ public class NotificationChannels {
         return mail.isEnabled() ? EMAIL : null;
     }
 
-    /** Chat do usuário; nulo se ele não configurou (o dono usa TELEGRAM_CHAT_ID como padrão). */
     public String telegramChatFor(UUID userId) {
         UUID target = userId == null ? accounts.owner().getId() : userId;
         String chat = settings.channelFor(target).getTelegramChatId();

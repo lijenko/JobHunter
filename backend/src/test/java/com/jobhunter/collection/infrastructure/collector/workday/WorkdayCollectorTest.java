@@ -6,14 +6,12 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class WorkdayCollectorTest {
-
     private final ObjectMapper mapper = new ObjectMapper();
 
     private WorkdayCollector.Detail parse(String json) throws Exception {
         return WorkdayCollector.parseDetail(mapper.readTree(json));
     }
 
-    /** Campos conferidos no detalhe do Workday da Accenture em 24/11/2026 (a listagem dela não traz locationsText). */
     @Test
     void detalheInformaDescricaoELocalComPais() throws Exception {
         WorkdayCollector.Detail detail = parse("""

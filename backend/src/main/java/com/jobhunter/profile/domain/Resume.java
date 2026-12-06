@@ -8,11 +8,9 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Currículo importado. Guarda apenas o texto extraído (o arquivo original não é armazenado). */
 @Entity
 @Table(name = "resumes")
 public class Resume {
-
     @Id
     private UUID id;
 

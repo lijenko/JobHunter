@@ -10,19 +10,13 @@ import org.springframework.util.StringUtils;
 
 import java.util.function.Supplier;
 
-/**
- * CSRF para SPA (padrão da documentação do Spring Security): o token vai num cookie legível pelo JS
- * (XSRF-TOKEN) e volta no cabeçalho X-XSRF-TOKEN; formulários HTML usam o token mascarado (BREACH).
- */
 public final class SpaCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
-
     private final CsrfTokenRequestHandler plain = new CsrfTokenRequestAttributeHandler();
     private final CsrfTokenRequestHandler xor = new XorCsrfTokenRequestAttributeHandler();
 
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response, Supplier<CsrfToken> csrfToken) {
         xor.handle(request, response, csrfToken);
-        // Gera o cookie já na primeira resposta
         csrfToken.get();
     }
 

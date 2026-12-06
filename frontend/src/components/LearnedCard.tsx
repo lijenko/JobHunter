@@ -3,7 +3,6 @@ import { api } from '../api/client'
 import type { LearnedFeature } from '../api/types'
 import { Card } from './Card'
 
-/** O que o ranking aprendeu com os 👍/👎 — transparente: quantos sinais e quantos pontos cada padrão vale. */
 export function LearnedCard() {
   const [items, setItems] = useState<LearnedFeature[] | null>(null)
 

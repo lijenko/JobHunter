@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class JobNormalizerTest {
-
     private final JobNormalizer normalizer = new JobNormalizer();
 
     @Test
@@ -19,7 +18,6 @@ class JobNormalizerTest {
 
     @Test
     void shouldNormalizeGenderNeutralAndAbbreviatedTitles() {
-        // Vaga real que não era reconhecida: "Engenheiro(a) de Software I" (Alura)
         assertEquals("Software Engineer", normalizer.normalizeTitle("Engenheiro(a) de Software I"));
         assertEquals("Software Engineer", normalizer.normalizeTitle("Desenvolvedor(a) Java"));
         assertEquals("Software Engineer", normalizer.normalizeTitle("SDE-I"));
@@ -62,7 +60,6 @@ class JobNormalizerTest {
                 "Programa para jovens. Trilha trainee de tecnologia."));
         assertEquals(Seniority.INTERN, normalizer.detectSeniority("Programa Aprendiz - Vagas para todo o Brasil", null));
         assertEquals(Seniority.INTERN, normalizer.detectSeniority("Assistente de TI", "Vaga de Jovem Aprendiz."));
-        // "aprendizagem" na descrição não é contrato de aprendiz
         assertEquals(Seniority.JUNIOR, normalizer.detectSeniority("Desenvolvedor Júnior",
                 "Cultura de aprendizagem contínua."));
         assertEquals(Seniority.UNKNOWN, normalizer.detectSeniority("Desenvolvedor",
@@ -77,7 +74,6 @@ class JobNormalizerTest {
 
     @Test
     void shouldDetectRomanNumeralLevels() {
-        // Bug reportado: nível III é senior, não júnior
         assertEquals(Seniority.SENIOR,
                 normalizer.detectSeniority("Pessoa Desenvolvedora Backend Java/Kotlin III (Tech Operações)", null));
         assertEquals(Seniority.SENIOR, normalizer.detectSeniority("Software Engineer IV", null));
@@ -103,7 +99,6 @@ class JobNormalizerTest {
 
     @Test
     void dedupKeyShouldMatchSameJobAcrossSources() {
-        // Workday: "IT Developer I- Full Stack " | LinkedIn: "IT Developer I - Full Stack"
         assertEquals(normalizer.dedupKey("IT Developer I- Full Stack "),
                 normalizer.dedupKey("IT Developer I - Full Stack"));
     }

@@ -8,11 +8,9 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Versão anterior de uma vaga, gravada quando a própria fonte altera título, descrição ou local. */
 @Entity
 @Table(name = "job_posting_versions")
 public class JobPostingVersion {
-
     @Id
     private UUID id;
 

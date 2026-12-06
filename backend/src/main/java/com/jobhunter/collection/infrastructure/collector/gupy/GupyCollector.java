@@ -28,22 +28,8 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Coletor da busca pública da Gupy (agregador: cada vaga pertence a uma empresa diferente).
- *
- * <p>A antiga API JSON ({@code employability-portal.gupy.io/api/v1/jobs}, {@code portal.api.gupy.io/api/job})
- * passou a responder 404. A página pública de busca {@code https://portal.gupy.io/job-search/term={termo}}
- * (robots.txt permite) é renderizada no servidor e traz os mesmos dados em {@code __NEXT_DATA__}
- * ({@code props.pageProps.initialJobList}), 12 vagas por página ({@code &page=N}).</p>
- *
- * <p>Endpoints antigos cadastrados nas fontes são convertidos automaticamente para a página de busca
- * (parâmetro {@code jobName}, {@code name} ou {@code term}). Respostas JSON no formato antigo continuam
- * aceitas. Quantidade de páginas: {@code pages=N} na configuração da fonte (padrão 10 = 120 vagas, máximo 20);
- * a coleta para antes quando a busca não tem mais resultados, então só as buscas grandes usam todas.</p>
- */
 @Component
 public class GupyCollector implements JobCollector {
-
     private static final Logger log = LoggerFactory.getLogger(GupyCollector.class);
 
     static final String PORTAL_SEARCH = "https://portal.gupy.io/job-search/term=";
@@ -91,7 +77,6 @@ public class GupyCollector implements JobCollector {
                     if (byKey.isEmpty()) {
                         throw e;
                     }
-                    // Página posterior indisponível: fica com o que já foi coletado
                     log.warn("Gupy: página {} de '{}' falhou ({}); seguindo com {} vagas",
                             page, source.getName(), e.getMessage(), byKey.size());
                     break;
@@ -120,7 +105,6 @@ public class GupyCollector implements JobCollector {
     record Page(List<ExternalJob> jobs, boolean hasMore) {
     }
 
-    /** Converte endpoints da antiga API JSON para a página pública de busca; outros URLs passam direto. */
     static String toPortalUrl(String endpoint) {
         URI uri = URI.create(endpoint);
         String host = uri.getHost() == null ? "" : uri.getHost();
@@ -137,7 +121,6 @@ public class GupyCollector implements JobCollector {
         return endpoint;
     }
 
-    /** Lê a lista de vagas da página (__NEXT_DATA__) ou de uma resposta JSON no formato antigo. */
     static Page parse(String body, ObjectMapper objectMapper) throws IOException {
         JsonNode list;
         String trimmed = body.stripLeading();

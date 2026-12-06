@@ -14,14 +14,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * Guarda as amostras de salário divulgado e estima o salário das vagas que não divulgam
- * ({@link SalaryEstimation}). As amostras ficam em memória por alguns minutos (estimar é barato e frequente:
- * alertas, listas, detalhe).
- */
 @Service
 public class SalaryEstimator {
-
     private static final Logger log = LoggerFactory.getLogger(SalaryEstimator.class);
     private static final Duration CACHE_TTL = Duration.ofMinutes(5);
 
@@ -39,7 +33,6 @@ public class SalaryEstimator {
         this.lookback = Duration.ofDays(Math.max(30, lookbackDays));
     }
 
-    /** Mantém a amostra da vaga em dia: grava/atualiza se ela divulga salário, remove se deixou de divulgar. */
     @Transactional
     public void sync(Job job, String companyName) {
         if (job.getSalaryMin() != null) {
@@ -59,7 +52,6 @@ public class SalaryEstimator {
         }
     }
 
-    /** Salário divulgado, estimativa por vagas comparáveis ou "indisponível" com o motivo. */
     public SalaryEstimation.Estimate estimate(Job job) {
         if (job.getSalaryMin() != null) {
             int max = job.getSalaryMax() != null ? job.getSalaryMax() : job.getSalaryMin();
@@ -84,7 +76,6 @@ public class SalaryEstimator {
         return current;
     }
 
-    /** Amostras mais antigas que a janela não servem mais para estimar. */
     @Scheduled(cron = "0 30 4 * * *", zone = "America/Sao_Paulo")
     @Transactional
     public void purgeOld() {

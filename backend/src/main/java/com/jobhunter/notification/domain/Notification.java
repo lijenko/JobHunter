@@ -8,7 +8,6 @@ import java.util.UUID;
 @Entity
 @Table(name = "notifications")
 public class Notification {
-
     @Id
     private UUID id;
 
@@ -35,17 +34,14 @@ public class Notification {
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
-    /** Destinatário (nulo em notificações antigas, de antes do multiusuário = dono). */
     private UUID userId;
 
     @Column(length = 20)
     private String channel;
 
-    /** NEW (nova vaga) ou URGENT (busca prioritária). */
     @Column(length = 20)
     private String kind;
 
-    /** Usuário + canal + vaga: impede a mesma notificação duas vezes (índice único). */
     @Column(length = 200, unique = true)
     private String dedupeKey;
 
@@ -67,7 +63,6 @@ public class Notification {
         return userId + ":" + channel + ":" + jobId;
     }
 
-    /** Resumo diário (várias vagas): uma por usuário, canal e dia. */
     public static Notification digest(UUID userId, String channel, java.time.LocalDate day, String message) {
         Notification n = new Notification();
         n.id = UUID.randomUUID();
@@ -89,7 +84,6 @@ public class Notification {
     public String getKind() { return kind; }
     public String getDedupeKey() { return dedupeKey; }
 
-    /** Retry com backoff: 30s, 2min, 10min, 1h */
     private static final long[] BACKOFF_SECONDS = {30, 120, 600, 3600};
 
     public void markDelivered() {

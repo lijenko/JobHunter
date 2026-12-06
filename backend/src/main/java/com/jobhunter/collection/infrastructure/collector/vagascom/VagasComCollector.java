@@ -17,16 +17,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Coletor para o site Vagas.com.br (HTML estático, sem necessidade de JavaScript).
- * Endpoint esperado: https://www.vagas.com.br/vagas-de-{termo}
- *
- * <p>A busca é paginada com {@code ?pagina=N} (40 vagas por página). Quantidade de páginas: {@code pages=N}
- * na configuração da fonte (padrão 3, máximo 10); a coleta para quando uma página não traz vagas novas.</p>
- */
 @Component
 public class VagasComCollector implements JobCollector {
-
     private static final Logger log = LoggerFactory.getLogger(VagasComCollector.class);
     private static final String BASE_URL = "https://www.vagas.com.br";
     private static final int DEFAULT_PAGES = 3;
@@ -59,7 +51,6 @@ public class VagasComCollector implements JobCollector {
                     if (byKey.isEmpty()) {
                         throw e;
                     }
-                    // Página posterior indisponível: fica com o que já foi coletado
                     log.warn("Vagas.com: página {} de '{}' falhou ({}); seguindo com {} vagas",
                             page, source.getName(), e.getMessage(), byKey.size());
                     break;
@@ -70,7 +61,7 @@ public class VagasComCollector implements JobCollector {
                     byKey.putIfAbsent(job.externalId() != null ? job.externalId() : job.applyUrl(), job);
                 }
                 if (byKey.size() == before) {
-                    break; // página vazia ou repetida: fim dos resultados
+                    break;
                 }
                 if (page < pages) {
                     Thread.sleep(PAGE_DELAY_MS);
@@ -88,7 +79,6 @@ public class VagasComCollector implements JobCollector {
         }
     }
 
-    /** URL da página N da busca (a primeira é o próprio endpoint). */
     static String pageUrl(String endpoint, int page) {
         if (page <= 1) {
             return endpoint;
@@ -106,7 +96,6 @@ public class VagasComCollector implements JobCollector {
         return DEFAULT_PAGES;
     }
 
-    /** Vagas de uma página de resultados. */
     static List<ExternalJob> parse(String html) {
         Document doc = Jsoup.parse(html);
         List<ExternalJob> jobs = new ArrayList<>();
@@ -136,7 +125,6 @@ public class VagasComCollector implements JobCollector {
         return jobs;
     }
 
-    /** Extrai o identificador do path, ex.: /vagas/v2559xxx/desenvolvedor-junior */
     private static String extractId(String href) {
         if (href == null) return null;
         String[] parts = href.split("/");

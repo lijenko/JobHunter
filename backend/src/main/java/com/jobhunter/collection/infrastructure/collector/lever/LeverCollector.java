@@ -16,13 +16,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Coletor para postings públicos do Lever.
- * Endpoint esperado: https://api.lever.co/v0/postings/{company}?mode=json
- */
 @Component
 public class LeverCollector implements JobCollector {
-
     private static final Logger log = LoggerFactory.getLogger(LeverCollector.class);
 
     private final SafeHttpClient httpClient;

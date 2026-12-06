@@ -10,7 +10,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface JobMatchRepository extends JpaRepository<JobMatch, UUID> {
-
     Optional<JobMatch> findFirstByUserIdAndJobIdOrderByCreatedAtDesc(UUID userId, UUID jobId);
 
     List<JobMatch> findByUserIdAndJobIdOrderByCreatedAtDesc(UUID userId, UUID jobId);

@@ -36,7 +36,6 @@ export function SettingsPage() {
   const problems = useMemo(() => (form ? validate(form) : []), [form])
   const dirty = form && saved ? !sameSettings(form, saved) : false
 
-  // Prévia ao vivo (com espera de 500 ms entre mudanças)
   useEffect(() => {
     if (!form || problems.length) return
     const controller = new AbortController()

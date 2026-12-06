@@ -8,11 +8,9 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Salário divulgado por uma vaga (amostra para estimar vagas comparáveis que não divulgam). */
 @Entity
 @Table(name = "salary_observations")
 public class SalaryObservation {
-
     @Id
     private UUID jobId;
 
@@ -75,7 +73,6 @@ public class SalaryObservation {
         return value == null || value.length() <= max ? value : value.substring(0, max);
     }
 
-    /** Valor representativo da amostra (meio da faixa). */
     public int midpoint() {
         return (amountMin + amountMax) / 2;
     }

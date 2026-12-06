@@ -8,7 +8,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GupyCollectorTest {
-
     private final ObjectMapper mapper = new ObjectMapper();
 
     private static final String PAGE = """

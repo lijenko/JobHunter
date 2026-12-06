@@ -11,10 +11,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-/** Usuários do login por senha vêm do banco (app_users). Contas só com Google não têm senha. */
 @Service
 public class DatabaseUserDetailsService implements UserDetailsService {
-
     private final AppUserRepository users;
 
     public DatabaseUserDetailsService(AppUserRepository users) {

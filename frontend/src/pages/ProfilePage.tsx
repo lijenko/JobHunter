@@ -38,7 +38,6 @@ function toUpdate(p: Profile): ProfileUpdate {
   }
 }
 
-/** Perfil profissional: é a base da nota de cada vaga. Mudanças reavaliam as vagas automaticamente. */
 export function ProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -314,7 +313,6 @@ function ResumeSection({ profile, run }: { profile: Profile; run: Run }) {
   )
 }
 
-/** Sugestões da IA a partir do currículo: cada item mostra o trecho de onde veio e só entra se você marcar. */
 function AiSuggestionsPanel({ profile, suggestions: s, run, onClose }: {
   profile: Profile
   suggestions: ResumeSuggestions

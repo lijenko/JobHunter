@@ -1,6 +1,5 @@
 import { useId } from 'react'
 
-/** Interruptor liga/desliga acessível (role="switch"). */
 export function Toggle({ checked, onChange, label, description }: {
   checked: boolean
   onChange: (checked: boolean) => void

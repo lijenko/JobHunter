@@ -20,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class H2DataImporterTest {
-
     private Connection source;
     private Connection target;
     private final UUID userId = UUID.randomUUID();
@@ -35,7 +34,6 @@ class H2DataImporterTest {
         UUID companyId = UUID.randomUUID();
         OffsetDateTime now = OffsetDateTime.now();
         try (Statement st = source.createStatement()) {
-            // Coluna que só existe no H2 antigo (criada pelo Hibernate): deve ser ignorada.
             st.execute("ALTER TABLE jobs ADD COLUMN legacy_only VARCHAR(10) DEFAULT 'x'");
         }
         exec(source, "INSERT INTO companies (id, name, slug, priority, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
@@ -100,7 +98,6 @@ class H2DataImporterTest {
     @Test
     void falhaNoMeioNaoDeixaDadosParciais() throws SQLException {
         try (Statement st = target.createStatement()) {
-            // Força erro só na última tabela da cadeia (user_job_matches depende de jobs e app_users).
             st.execute("ALTER TABLE user_job_matches ADD CONSTRAINT ck_teste CHECK (score < 50)");
         }
 

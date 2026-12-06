@@ -23,9 +23,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Supressão de alerta repetido: só a MESMA vaga é calada, não outra vaga da mesma empresa. */
 class JobAlertServiceTest {
-
     private final NotificationRepository notifications = mock(NotificationRepository.class);
     private final UserJobStateRepository states = mock(UserJobStateRepository.class);
     private final NotificationTemplates templates = mock(NotificationTemplates.class);
@@ -62,7 +60,6 @@ class JobAlertServiceTest {
 
     @Test
     void outraVagaDaMesmaEmpresaGeraAlerta() {
-        // Os dois títulos normalizam para a mesma categoria ("Software Engineer"): antes o segundo era calado
         alreadyNotified(company, job(company, "Desenvolvedor Java Junior - Trabalho Remoto", "Brasil"));
 
         int queued = alerts.alert(job(company, "Desenvolvedor React Junior - Trabalho Remoto", "Brasil"), company, List.of(outcome));

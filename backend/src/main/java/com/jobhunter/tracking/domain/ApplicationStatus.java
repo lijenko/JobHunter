@@ -1,6 +1,5 @@
 package com.jobhunter.tracking.domain;
 
-/** Etapas do funil de candidatura (colunas do Kanban). */
 public enum ApplicationStatus {
     SAVED("Vaga salva"),
     PLANNING("Planejando candidatura"),

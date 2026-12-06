@@ -17,9 +17,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Garante que o perfil real (application.yml) pontua bem vagas de entrada que interessam. */
 class ApplicationProfileScoringTest {
-
     private static final String GEN_AI_DESCRIPTION = """
             Como um(a) Analista de Sistemas Jr - Gen AI, você será responsável por desenvolver PoCs e MVPs
             com IA Generativa (GPT/OpenAI, Claude/Anthropic e Gemini/Google), RAG e AI Agents.

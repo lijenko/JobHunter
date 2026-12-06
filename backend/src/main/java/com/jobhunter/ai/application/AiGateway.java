@@ -14,13 +14,8 @@ import java.time.ZoneId;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 
-/**
- * Porta única para chamar a IA: reaproveita respostas já obtidas (cache por hash da entrada), respeita o
- * orçamento diário de tokens, valida a saída e registra cada chamada (custo e erros) em {@code ai_analyses}.
- */
 @Service
 public class AiGateway {
-
     private static final Logger log = LoggerFactory.getLogger(AiGateway.class);
     private static final ZoneId ZONE = ZoneId.of("America/Sao_Paulo");
 
@@ -55,10 +50,6 @@ public class AiGateway {
         return properties;
     }
 
-    /**
-     * Executa (ou reaproveita) uma chamada. {@code validator} recebe o JSON do modelo e devolve a versão
-     * validada/limpa; se lançar {@link AiException}, a chamada fica registrada como falha (o custo conta).
-     */
     public Result run(Call call, UnaryOperator<JsonNode> validator) {
         var cached = analyses.findFirstByInputHashAndStatusOrderByCreatedAtDesc(call.inputHash(), AiAnalysis.SUCCESS);
         if (cached.isPresent()) {
@@ -101,7 +92,6 @@ public class AiGateway {
         }
     }
 
-    /** Tokens gastos hoje (fuso de Brasília), somando todas as chamadas, inclusive as que falharam. */
     public long tokensToday() {
         Instant since = startOfToday();
         return analyses.inputTokensSince(since) + analyses.outputTokensSince(since);

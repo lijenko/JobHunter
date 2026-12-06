@@ -30,7 +30,6 @@ vi.mock('./api/client', () => {
     ApiError,
     goToLogin: vi.fn(),
     api: {
-      // A sessão só existe depois do POST /login, e a confirmação demora um pouco (como na rede)
       me: vi.fn(() =>
         new Promise((resolve, reject) =>
           setTimeout(() => (loggedIn ? resolve(me) : reject(new ApiError(401, 'Sessão expirada'))), 30),

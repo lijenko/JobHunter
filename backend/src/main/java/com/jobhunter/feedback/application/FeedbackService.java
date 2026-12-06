@@ -27,15 +27,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * Feedback do usuário sobre as vagas (Etapa 0 do plano SaaS): forma o conjunto rotulado e mede a
- * qualidade do ranking atual sobre ele. Rotular NÃO esconde nem altera a vaga — é só medição; regras
- * permanentes continuam nas configurações, sob controle do usuário.
- */
 @Service
 public class FeedbackService {
-
-    /** Tamanho recomendado do conjunto rotulado (plano: 50–100 vagas). */
     public static final int TARGET_LABELS = 60;
 
     private final UserFeedbackRepository feedback;
@@ -86,13 +79,11 @@ public class FeedbackService {
         learned(user.getId());
     }
 
-    /** O ranking aprende com os rótulos: invalida o que foi aprendido e agenda a reavaliação do usuário. */
     private void learned(UUID userId) {
         learning.invalidate(userId);
         recompute.markChanged(userId);
     }
 
-    /** Características que o sistema aprendeu com os 👍/👎 do usuário (e quantos pontos valem). */
     @Transactional(readOnly = true)
     public List<FeedbackLearning.LearnedFeature> learnedFeatures() {
         return learning.learnedFeatures(accounts.current().getId());
@@ -110,7 +101,6 @@ public class FeedbackService {
         }).toList();
     }
 
-    /** Rótulos do usuário para as vagas informadas (para marcar os botões no painel). */
     @Transactional(readOnly = true)
     public Map<UUID, UserFeedback.Label> labelsFor(List<UUID> jobIds) {
         AppUser user = accounts.current();

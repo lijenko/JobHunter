@@ -12,18 +12,14 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Candidatura do usuário a uma vaga (coletada ou registrada manualmente). */
 @Entity
 @Table(name = "applications")
 public class JobApplication {
-
     @Id
     private UUID id;
 
-    /** Vaga coletada (opcional: candidaturas manuais não têm vaga associada). */
     private UUID jobId;
 
-    /** Dono da candidatura (preparação para multiusuário). */
     private UUID userId;
 
     @Column(nullable = false, length = 150)
@@ -81,7 +77,6 @@ public class JobApplication {
         this.applyUrl = applyUrl;
     }
 
-    /** Muda o status; registra a data de envio na primeira vez que a candidatura é enviada. */
     public void moveTo(ApplicationStatus newStatus) {
         if (newStatus.ordinal() >= ApplicationStatus.APPLIED.ordinal() && appliedAt == null
                 && newStatus != ApplicationStatus.WITHDRAWN) {

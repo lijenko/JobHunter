@@ -9,20 +9,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/**
- * Identifica vagas da busca prioritária (URGÊNCIA). Uma vaga só é urgente quando, ao mesmo tempo:
- * <ol>
- *   <li>é de uma empresa-alvo;</li>
- *   <li>tem cargo de entrada (trainee, graduate, early career, new grad, SDE I, junior...);</li>
- *   <li>é de tecnologia (sinal no título ou, para títulos genéricos, na descrição);</li>
- *   <li>tem score ≥ {@code job-hunter.priority-search.min-score}.</li>
- * </ol>
- * Veja {@link PrioritySearchProperties}.
- */
 @Component
 public class PrioritySearchMatcher {
-
-    /** Sinais fortes de vaga de tecnologia no título. */
     private static final Pattern TECH_TITLE = Pattern.compile(
             "\\b(tecnologia|technology|tech|ti|it|software|sistemas|systems|desenvolv\\w*|developer|dev"
                     + "|programador\\w*|programming|dados|data|cloud|devops|sre|qa|sdet|sde|java|python"
@@ -32,11 +20,9 @@ public class PrioritySearchMatcher {
                     + "|engenharia de (software|dados|computacao|sistemas)"
                     + "|engenheir\\w*(\\(a\\))? de (software|dados|computacao|sistemas|machine learning))\\b");
 
-    /** Títulos genéricos de programa (sem área), cuja trilha só a descrição revela. */
     private static final Pattern GENERIC_PROGRAM_TITLE = Pattern.compile(
             "\\b(trainee|graduate|early[\\s-]?careers?|new[\\s-]?grad\\w*|programa)\\b");
 
-    /** Sinais de tecnologia na descrição (sem termos ambíguos como "data", "ai", "it"). */
     private static final Pattern TECH_DESCRIPTION = Pattern.compile(
             "\\b(tecnologia|technology|software|sistemas|programacao|programming|dados|cloud|devops"
                     + "|engenharia de (software|dados)|machine learning|ciencia de dados|data science"
@@ -90,11 +76,6 @@ public class PrioritySearchMatcher {
         return titlePatterns.stream().anyMatch(p -> p.matcher(normalized).find());
     }
 
-    /**
-     * Vaga de tecnologia: sinal forte no título; ou, sem sinal no título, a descrição precisa citar
-     * ao menos 2 tecnologias do perfil — ou, para programas genéricos ("Programa de Trainee 2026"),
-     * conter algum sinal de tecnologia.
-     */
     public boolean isTechRole(String title, String description) {
         String normalizedTitle = normalize(title);
         if (TECH_TITLE.matcher(normalizedTitle).find()) {

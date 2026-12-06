@@ -7,7 +7,6 @@ describe('shortDate', () => {
   it('usa hoje/ontem no fuso de Brasília', () => {
     expect(shortDate('2026-10-15T10:00:00Z', now)).toBe('hoje')
     expect(shortDate('2026-10-14T20:00:00Z', now)).toBe('ontem')
-    // 01:00 UTC do dia 15 ainda é dia 14 em Brasília
     expect(shortDate('2026-10-15T01:00:00Z', now)).toBe('ontem')
     expect(shortDate('2026-10-01T12:00:00Z', now)).toBe('01/10')
     expect(shortDate(null, now)).toBeNull()

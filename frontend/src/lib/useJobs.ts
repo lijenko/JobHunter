@@ -4,7 +4,6 @@ import type { FeedbackLabel, FeedbackReason, Job } from '../api/types'
 
 let reasonsCache: Promise<FeedbackReason[]> | null = null
 
-/** Motivos de 👎 (carregados uma vez por sessão). */
 export function useFeedbackReasons(): FeedbackReason[] {
   const [reasons, setReasons] = useState<FeedbackReason[]>([])
   useEffect(() => {
@@ -17,7 +16,6 @@ export function useFeedbackReasons(): FeedbackReason[] {
   return reasons
 }
 
-/** Lista de vagas com os rótulos do usuário e atualização local após cada ação. */
 export function useJobList(load: () => Promise<Job[]>, deps: unknown[]) {
   const [jobs, setJobs] = useState<Job[] | null>(null)
   const [labels, setLabels] = useState<Record<string, FeedbackLabel>>({})

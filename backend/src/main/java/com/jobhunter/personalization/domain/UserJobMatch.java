@@ -9,16 +9,10 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Avaliação de uma vaga para um usuário: score com o perfil dele, visibilidade pelas regras dele
- * (com o motivo quando oculta) e urgência. Só existe para vagas que passaram no pré-filtro do usuário
- * ou que ele marcou (favorita, descarte, candidatura).
- */
 @Entity
 @Table(name = "user_job_matches")
 @IdClass(UserJobKey.class)
 public class UserJobMatch {
-
     @Id
     private UUID userId;
 
@@ -59,7 +53,6 @@ public class UserJobMatch {
         this.jobId = jobId;
     }
 
-    /** @return true se algo visível ao usuário mudou (para evitar gravações desnecessárias) */
     public boolean update(int score, Integer devsecopsScore, boolean visible, String hiddenReason, boolean urgent,
                           int profileVersion, int settingsVersion, String scoringVersion) {
         String reason = hiddenReason != null && hiddenReason.length() > 1000 ? hiddenReason.substring(0, 1000) : hiddenReason;

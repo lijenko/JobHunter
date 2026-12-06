@@ -12,11 +12,9 @@ import org.springframework.web.bind.annotation.*;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Usuário autenticado (o frontend usa para saber quem está logado) e troca de senha. */
 @RestController
 @RequestMapping("/api/v1/me")
 public class MeController {
-
     private final AccountService accounts;
     private final AuthService auth;
     private final com.jobhunter.account.application.AccountDataService data;
@@ -53,14 +51,12 @@ public class MeController {
     public record TermsAcceptance(@NotBlank @Size(max = 20) String version) {
     }
 
-    /** Aceite dos termos de uso e da política de privacidade (contas antigas e criadas pelo Google). */
     @PostMapping("/terms")
     public Me acceptTerms(@Valid @RequestBody TermsAcceptance request) {
         accounts.acceptTerms(accounts.current(), request.version());
         return me();
     }
 
-    /** Baixa todos os dados da conta (LGPD: acesso e portabilidade). */
     @GetMapping("/export")
     public org.springframework.http.ResponseEntity<java.util.Map<String, Object>> export() {
         String file = "headhunter-meus-dados-" + java.time.LocalDate.now() + ".json";
@@ -72,7 +68,6 @@ public class MeController {
     public record DeleteAccount(@Size(max = 200) String confirmEmail, @Size(max = 128) String password) {
     }
 
-    /** Exclui a conta e todos os dados dela (LGPD: eliminação) e encerra a sessão. */
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@Valid @RequestBody DeleteAccount request, jakarta.servlet.http.HttpServletRequest http) {

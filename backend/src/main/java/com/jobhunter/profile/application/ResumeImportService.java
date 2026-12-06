@@ -29,13 +29,8 @@ import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-/**
- * Importa currículos PDF, DOCX ou TXT: extrai o texto, guarda-o e sugere skills detectadas
- * (com o trecho de evidência). As skills NÃO são adicionadas automaticamente: o usuário confirma.
- */
 @Service
 public class ResumeImportService {
-
     static final long MAX_BYTES = 10L * 1024 * 1024;
     static final int MAX_TEXT_CHARS = 200_000;
     private static final long MAX_UNCOMPRESSED_XML = 20L * 1024 * 1024;
@@ -81,7 +76,6 @@ public class ResumeImportService {
         return new ResumeImportResult(resume.getId(), fileName, text.length(), preview, detected);
     }
 
-    /** Texto extraído de um currículo do perfil. */
     @Transactional(readOnly = true)
     public Resume get(java.util.UUID id) {
         CandidateProfile profile = profileService.getOrCreate();
@@ -90,7 +84,6 @@ public class ResumeImportService {
                         "Currículo não encontrado: " + id));
     }
 
-    /** Exclui o currículo e o texto extraído (LGPD). As skills já confirmadas permanecem no perfil. */
     @Transactional
     public void delete(java.util.UUID id) {
         Resume resume = get(id);
@@ -124,7 +117,6 @@ public class ResumeImportService {
         }
     }
 
-    /** DOCX = ZIP com word/document.xml. Leitura limitada para evitar zip bombs. */
     static String extractDocx(byte[] bytes) throws IOException {
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
             ZipEntry entry;

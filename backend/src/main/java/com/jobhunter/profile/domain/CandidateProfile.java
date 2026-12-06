@@ -10,18 +10,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Perfil profissional do candidato. {@code version} é incrementada a cada mudança que afeta o
- * matching, o que dispara a reavaliação das vagas e invalida análises de IA anteriores.
- */
 @Entity
 @Table(name = "candidate_profiles")
 public class CandidateProfile {
-
     @Id
     private UUID id;
 
-    /** Dono do perfil (preparação para multiusuário). */
     private UUID userId;
 
     @Column(length = 150)
@@ -36,15 +30,12 @@ public class CandidateProfile {
     @Column(length = 1000)
     private String careerGoal;
 
-    /** Um cargo por linha. */
     @Column(length = 4000)
     private String targetRoles;
 
-    /** Uma localização por linha. */
     @Column(length = 2000)
     private String preferredLocations;
 
-    /** Modelos aceitos separados por vírgula: REMOTE,HYBRID,ONSITE. */
     @Column(length = 100)
     private String acceptedWorkModes;
 

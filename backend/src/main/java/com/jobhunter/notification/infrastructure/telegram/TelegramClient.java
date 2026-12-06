@@ -13,12 +13,8 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
 
-/**
- * Cliente da Bot API do Telegram (sendMessage).
- */
 @Component
 public class TelegramClient {
-
     private static final Logger log = LoggerFactory.getLogger(TelegramClient.class);
 
     private final TelegramProperties properties;
@@ -37,7 +33,6 @@ public class TelegramClient {
                 && properties.botToken() != null && !properties.botToken().isBlank();
     }
 
-    /** Chat padrão (TELEGRAM_CHAT_ID): usado pelo dono quando ele não configurou outro. */
     public String defaultChatId() {
         return properties.chatId() == null || properties.chatId().isBlank() ? null : properties.chatId();
     }

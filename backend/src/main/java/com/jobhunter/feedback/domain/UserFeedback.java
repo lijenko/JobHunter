@@ -12,17 +12,11 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Rótulo do usuário para uma vaga (relevante ou não, com o motivo). Forma o conjunto usado para medir
- * a qualidade do ranking. Guarda um retrato da vaga e do score no momento do rótulo.
- */
 @Entity
 @Table(name = "user_feedback")
 public class UserFeedback {
-
     public enum Label { RELEVANT, IRRELEVANT }
 
-    /** Motivos de rejeição (e, opcionalmente, de aprovação). */
     public enum Reason {
         SENIORITY("Nível"),
         OPERATIONAL("Operacional / suporte"),
@@ -103,7 +97,6 @@ public class UserFeedback {
         this.jobId = jobId;
     }
 
-    /** Atualiza o rótulo e o retrato da vaga (o último rótulo vale). */
     public void label(Label label, Reason reason, String freeText, String jobTitle, String companyName,
                       Integer score, Integer devsecops, boolean visible, String scoringVersion, Integer profileVersion) {
         this.label = label;

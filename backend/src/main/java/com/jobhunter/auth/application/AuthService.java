@@ -21,18 +21,12 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/**
- * Contas com e-mail e senha (BCrypt) e com Google. Cadastro opcionalmente fechado por código de convite;
- * redefinição de senha por token de uso único (só o hash é guardado) sem revelar se o e-mail existe.
- */
 @Service
 public class AuthService {
-
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    /** Conta já existe (HTTP 409). */
     public static class EmailInUseException extends RuntimeException {
         public EmailInUseException() {
             super("Já existe uma conta com este e-mail. Entre com sua senha ou use “Esqueci minha senha”.");
@@ -85,7 +79,6 @@ public class AuthService {
         return user;
     }
 
-    /** Sempre "aceita" (não revela se o e-mail existe); só gera e envia o link quando a conta existe. */
     @Transactional
     public void requestPasswordReset(String email) {
         Optional<AppUser> user = accounts.findByEmail(email == null ? "" : email);
@@ -131,10 +124,6 @@ public class AuthService {
         audit.record("PASSWORD_CHANGED", "AppUser", stored.getId(), null);
     }
 
-    /**
-     * Senha do dono vem de ADMIN_PASSWORD (fonte da verdade: trocar a variável troca a senha). Sem a
-     * variável e sem senha cadastrada, gera uma senha aleatória e mostra no log uma única vez.
-     */
     @Transactional
     public void syncOwnerPassword(String adminPassword) {
         AppUser owner = accounts.owner();
@@ -154,11 +143,6 @@ public class AuthService {
         }
     }
 
-    /**
-     * Login com Google: acha a conta pelo "sub" do Google; senão vincula a conta existente com o mesmo
-     * e-mail (só se o Google confirmou o e-mail); senão cria uma conta nova (respeitando o cadastro fechado
-     * e o convite — com convite obrigatório, só contas já existentes entram pelo Google).
-     */
     @Transactional
     public AppUser loginWithGoogle(String subject, String email, boolean emailVerified, String name) {
         Optional<AppUser> bySubject = users.findByGoogleSubject(subject);

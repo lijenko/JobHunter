@@ -8,14 +8,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 
-/**
- * Recalcula o score de todas as vagas no startup, garantindo que mudanças nas
- * regras de matching (novos bônus/penalidades) se apliquem também às vagas já
- * coletadas. Não gera notificações retroativas.
- */
 @Configuration
 public class RescoreRunner {
-
     private static final Logger log = LoggerFactory.getLogger(RescoreRunner.class);
 
     @Bean

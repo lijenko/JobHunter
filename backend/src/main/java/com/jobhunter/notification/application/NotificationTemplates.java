@@ -6,29 +6,22 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/**
- * Templates de mensagem para o Telegram (seção 20.3 da spec).
- */
 @Component
 public class NotificationTemplates {
-
     private final com.jobhunter.salary.application.SalaryEstimator salaries;
 
     public NotificationTemplates(com.jobhunter.salary.application.SalaryEstimator salaries) {
         this.salaries = salaries;
     }
 
-    /** Linha de salário para vaga que não divulga valor: estimativa por vagas comparáveis ou o motivo de não haver. */
     public static String salaryLine(com.jobhunter.salary.application.SalaryEstimation.Estimate estimate) {
         return "Salário não divulgado · " + estimate.shortLabel();
     }
 
-    /** @param score score DO USUÁRIO destinatário para esta vaga */
     public String newJobMessage(Job job, Company company, int score, List<String> matchReasons) {
         return buildMessage("🚀 Nova vaga encontrada!\n\n", job, company, score, matchReasons);
     }
 
-    /** Alerta da busca prioritária (empresa-alvo + cargo de entrada). */
     public String urgentJobMessage(Job job, Company company, int score, List<String> matchReasons) {
         return buildMessage("🚨🚨 URGÊNCIA 🚨🚨\n"
                 + "Vaga da busca prioritária (empresa-alvo + cargo de entrada) — candidate-se o quanto antes!\n\n",

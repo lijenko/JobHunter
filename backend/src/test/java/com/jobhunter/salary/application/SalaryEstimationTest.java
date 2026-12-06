@@ -9,7 +9,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SalaryEstimationTest {
-
     private static SalaryEstimation.Sample s(String track, String seniority, String contract, int min, int max) {
         return new SalaryEstimation.Sample("Vaga " + track, "Empresa", track, seniority, contract, "São Paulo, SP",
                 min, max, "https://x/" + min, Instant.now());

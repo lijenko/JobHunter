@@ -7,11 +7,6 @@ import com.jobhunter.personalization.domain.UserJobState;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Vaga vista por um usuário: atributos globais + avaliação dele ({@code matchScore}, {@code devsecopsScore},
- * {@code urgent}, {@code archived} = oculta pelas regras dele, {@code hiddenReason}) + estado dele
- * ({@code favorite}, {@code discarded}). Sem avaliação materializada, a vaga não passou no pré-filtro dele.
- */
 public record JobResponse(
         UUID id,
         String company,
@@ -43,15 +38,12 @@ public record JobResponse(
         Instant closedAt,
         Instant seenAt,
         Instant applyClickedAt,
-        /** Faixa estimada por vagas comparáveis quando a vaga não divulga salário (nula se indisponível). */
         String salaryEstimate
 ) {
-
     public static JobResponse of(Job job, String companyName, UserJobMatch match, UserJobState state) {
         return of(job, companyName, match, state, null, null);
     }
 
-    /** @param unmatchedReason motivo das regras do usuário para uma vaga que ele não chegou a avaliar */
     public static JobResponse of(Job job, String companyName, UserJobMatch match, UserJobState state,
                                  String unmatchedReason, String salaryEstimate) {
         boolean evaluated = match != null;

@@ -2,10 +2,6 @@ package com.jobhunter.ai.application;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/**
- * Camada de IA (job-hunter.ai). Qualquer API compatível com a Chat Completions da OpenAI.
- * A chave vem do ambiente (AI_API_KEY) e nunca é registrada em logs.
- */
 @ConfigurationProperties(prefix = "job-hunter.ai")
 public record AiProperties(
         Boolean enabled,
@@ -22,7 +18,6 @@ public record AiProperties(
         Double priceInputPerMillion,
         Double priceOutputPerMillion
 ) {
-
     public AiProperties {
         if (enabled == null) enabled = false;
         if (baseUrl == null || baseUrl.isBlank()) baseUrl = "https://api.openai.com/v1";
@@ -38,17 +33,14 @@ public record AiProperties(
         if (priceOutputPerMillion == null || priceOutputPerMillion < 0) priceOutputPerMillion = 0.60;
     }
 
-    /** Ligada e com chave configurada. */
     public boolean usable() {
         return enabled && apiKey != null && !apiKey.isBlank();
     }
 
-    /** Custo estimado em dólares para uma quantidade de tokens (preços configuráveis por milhão). */
     public double costUsd(long inputTokens, long outputTokens) {
         return inputTokens / 1_000_000.0 * priceInputPerMillion + outputTokens / 1_000_000.0 * priceOutputPerMillion;
     }
 
-    /** Sem a chave, para respostas da API e logs. */
     @Override
     public String toString() {
         return "AiProperties[enabled=" + enabled + ", baseUrl=" + baseUrl + ", model=" + model

@@ -13,11 +13,9 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
 
-/** Usuário da aplicação. Hoje existe só o dono (OWNER); a estrutura já comporta vários usuários. */
 @Entity
 @Table(name = "app_users")
 public class AppUser {
-
     public enum Role { OWNER, USER }
 
     @Id
@@ -37,11 +35,9 @@ public class AppUser {
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
-    /** BCrypt; nulo para contas só com Google. */
     @Column(length = 100)
     private String passwordHash;
 
-    /** Identificador estável da conta Google ("sub"), quando vinculada. */
     @Column(length = 100, unique = true)
     private String googleSubject;
 
@@ -53,13 +49,11 @@ public class AppUser {
 
     private Instant lastLoginAt;
 
-    /** Versão dos termos de uso/política de privacidade aceita e quando (prova do aceite). */
     @Column(length = 20)
     private String termsVersion;
 
     private Instant termsAcceptedAt;
 
-    /** Versão vigente dos termos de uso e da política de privacidade (mude ao alterar os textos). */
     public static final String CURRENT_TERMS_VERSION = "2026-10";
 
     protected AppUser() {
@@ -102,7 +96,6 @@ public class AppUser {
         this.termsAcceptedAt = Instant.now();
     }
 
-    /** Aceitou a versão vigente? O dono opera a instância e não precisa aceitar. */
     public boolean hasAcceptedCurrentTerms() {
         return role == Role.OWNER || CURRENT_TERMS_VERSION.equals(termsVersion);
     }

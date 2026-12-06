@@ -21,11 +21,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Contadores do painel do usuário autenticado (os "globais" são das vagas compartilhadas). */
 @RestController
 @RequestMapping("/api/v1/stats")
 public class StatsController {
-
     private final JobRepository jobRepository;
     private final NotificationRepository notificationRepository;
     private final JobApplicationRepository applicationRepository;
@@ -44,7 +42,6 @@ public class StatsController {
         this.accounts = accounts;
     }
 
-    /** {@code totalJobs} conta só as vagas visíveis PARA O USUÁRIO (sem ocultas pelas regras dele nem descartadas). */
     @GetMapping
     public Map<String, Object> stats() {
         UUID userId = accounts.current().getId();

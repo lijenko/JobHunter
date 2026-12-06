@@ -8,7 +8,6 @@ import java.util.UUID;
 @Entity
 @Table(name = "job_sources")
 public class JobSource {
-
     @Id
     private UUID id;
 
@@ -26,7 +25,6 @@ public class JobSource {
     @Column(nullable = false, length = 2000)
     private String endpointUrl;
 
-    /** Configuração extra, ex.: board token, filtros de keyword etc. */
     @Column(length = 2000)
     private String configuration;
 
@@ -43,11 +41,9 @@ public class JobSource {
     @Column(nullable = false)
     private boolean active = true;
 
-    /** Fonte da busca prioritária: coletada antes de todas as outras no startup. */
     @Column(columnDefinition = "boolean default false")
     private Boolean priority = false;
 
-    /** Circuit breaker simples: quando aberto, a fonte fica pausada até este horário. */
     private Instant circuitOpenUntil;
 
     @Column(nullable = false)
@@ -77,8 +73,6 @@ public class JobSource {
         this.lastFailureAt = now;
         this.consecutiveFailures++;
         if (this.consecutiveFailures >= 5) {
-            // Circuit breaker: abre após 5 falhas seguidas, por 30 min que dobram a cada nova falha (até 24 h) —
-            // fonte quebrada (ex.: 404 permanente) deixa de ser consultada a cada ciclo
             long minutes = Math.min(24 * 60, 30L << Math.min(6, this.consecutiveFailures - 5));
             this.circuitOpenUntil = now.plusSeconds(minutes * 60);
             this.nextRunAt = this.circuitOpenUntil.plusSeconds(jitterSeconds);
@@ -87,10 +81,6 @@ public class JobSource {
         this.nextRunAt = now.plusSeconds(pollingIntervalSeconds + jitterSeconds);
     }
 
-    /**
-     * Site com limite de requisições (HTTP 429): adia a próxima coleta para depois da pausa, sem contar como
-     * falha da fonte (o problema é o volume de acesso ao domínio, não a fonte).
-     */
     public void postpone(Instant until, long jitterSeconds) {
         this.nextRunAt = until.plusSeconds(jitterSeconds);
     }

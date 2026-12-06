@@ -18,13 +18,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Título das vagas em fontes HTML (sem rede): o texto do cartão não pode virar título. */
 class HtmlCollectorTest {
-
     private static final String LIST_URL = "https://trainees.example.com/vagas";
     private static final String JOB_URL = "https://trainees.example.com/2026/11/16/trainee-sotreq-2027/";
 
-    /** Cartão no formato do oTrainee: empresa, cursos e uma contagem regressiva que muda a cada dia. */
     private static String listing(String countdown) {
         return """
                 <html><body>
@@ -73,11 +70,9 @@ class HtmlCollectorTest {
         assertThat(first.location()).isEqualTo("Brasil");
         assertThat(first.applyUrl()).isEqualTo(JOB_URL);
 
-        // No dia seguinte a contagem regressiva do cartão mudou: o título continua o mesmo
         when(http.get(eq(LIST_URL), anyBoolean())).thenReturn(listing("Fecha em 7 dias"));
         ExternalJob second = single(source);
         assertThat(second.title()).isEqualTo("Programa Trainee Sotreq 2027");
-        // A página da vaga já foi lida: não é buscada de novo
         verify(http, times(1)).get(eq(JOB_URL), anyBoolean());
     }
 
@@ -94,7 +89,6 @@ class HtmlCollectorTest {
 
     @Test
     void cabecalhoDentroDoLinkTemPrecedenciaSobreOTextoInteiro() throws Exception {
-        // Formato do InfoJobs: o título fica num <h2> dentro do link
         when(http.get(eq(LIST_URL), anyBoolean())).thenReturn("""
                 <html><body><a href="/vaga-de-analista-desenvolvedor-junior-em-sao-paulo__12240739.aspx">
                 <h2 class="js_vacancyTitle"> Analista Desenvolvedor Júnior </h2><span>Empresa confidencial · São Paulo</span>
@@ -119,7 +113,6 @@ class HtmlCollectorTest {
 
     @Test
     void tituloVemDoElementoDeTituloDoCartaoQuandoNaoHaPaginaDeDetalhe() throws Exception {
-        // Formato real do site de carreiras da CloudWalk (a página da vaga responde 404 a acesso direto)
         when(http.get(eq(LIST_URL), anyBoolean())).thenReturn("""
                 <html><body><a href="/jobs">work with us</a>
                 <a href="/jobs/backend-engineer-authentication-AbC123"><div class="jobs-webflow_cardBody__QG4Jj">
@@ -150,7 +143,6 @@ class HtmlCollectorTest {
         String search = "https://trainees.example.com/empregos.aspx?palabra=dev";
         when(http.get(eq(search), anyBoolean())).thenReturn(infoJobsPage("1", "2"));
         when(http.get(eq(search + "&Page=2"), anyBoolean())).thenReturn(infoJobsPage("3"));
-        // Além da última página o site devolve a listagem sem vagas
         when(http.get(eq(search + "&Page=3"), anyBoolean())).thenReturn(infoJobsPage());
         JobSource source = new JobSource(UUID.randomUUID(), "InfoJobs: dev", SourceType.HTML, search, 900);
         source.setConfiguration("/vaga-de-|pages=5|pageParam=Page");

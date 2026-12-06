@@ -34,17 +34,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Perfil do candidato, um por usuário. Fonte de verdade do matching: skills, cargos-alvo, localizações e
- * pretensão salarial. Mudanças relevantes incrementam a versão do perfil e publicam
- * {@link ProfileChangedEvent}, que dispara a reavaliação das vagas DAQUELE usuário.
- *
- * <p>Os valores do application.yml (job-hunter.profile) só servem de perfil inicial do dono; usuários novos
- * começam vazios e preenchem o próprio perfil.</p>
- */
 @Service
 public class CandidateProfileService implements MatchProfileProvider {
-
     private final CandidateProfileRepository profiles;
     private final SkillRepository skills;
     private final WorkExperienceRepository experiences;
@@ -113,7 +104,6 @@ public class CandidateProfileService implements MatchProfileProvider {
                 p.getLanguages());
     }
 
-    /** Usuário sem perfil: nenhuma skill nem cargo presumidos (nada de "experiência" que ele não declarou). */
     private MatchProfile emptyProfile() {
         return new MatchProfile(0, List.of(), List.of(), List.of(), defaults.negativeKeywords(),
                 defaults.nonTechKeywords(), null, false, null);
@@ -246,7 +236,6 @@ public class CandidateProfileService implements MatchProfileProvider {
         audit.record("EXPERIENCE_DELETED", "WorkExperience", id, exp.getTitle());
     }
 
-    /** Nomes canônicos das skills atuais do usuário (para marcar o que o currículo traz de novo). */
     @Transactional(readOnly = true)
     public Set<String> skillKeys() {
         Set<String> keys = new HashSet<>();

@@ -36,15 +36,9 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * Vagas vistas pelo usuário autenticado: as vagas são globais, mas score, visibilidade, favorita e
- * descarte são DELE ({@code user_job_matches} / {@code user_job_states}).
- */
 @RestController
 @RequestMapping("/api/v1/jobs")
 public class JobController {
-
-    /** Quais vagas listar: visíveis (padrão), ocultas pelas regras, descartadas ou todas as guardadas. */
     public enum Visibility { VISIBLE, ARCHIVED, DISCARDED, ALL }
 
     private final JobRepository jobRepository;
@@ -98,7 +92,6 @@ public class JobController {
         return toResponsePage(find(visibility, Instant.EPOCH, pageable));
     }
 
-    /** Vagas descobertas nos últimos N dias (padrão 7) — visão inicial do app. */
     @GetMapping("/recent")
     public Page<JobResponse> recent(@RequestParam(name = "days", defaultValue = "7") int days,
                                     @RequestParam(name = "visibility", defaultValue = "VISIBLE") Visibility visibility,
@@ -122,10 +115,6 @@ public class JobController {
         return toResponsePage(new org.springframework.data.domain.PageImpl<>(List.of(job))).getContent().get(0);
     }
 
-    /**
-     * Avaliação atual da vaga com o perfil do usuário ("Por que esta vaga é recomendada?"): critérios com
-     * pesos e evidências, competências atendidas/ausentes, pontos positivos, riscos e incertezas.
-     */
     @GetMapping("/{id}/evaluation")
     public MatchingService.MatchResult evaluation(@PathVariable UUID id) {
         Job job = findJob(id);
@@ -134,7 +123,6 @@ public class JobController {
         return MatchingService.adjusted(matchingService.score(job, company), adjustment.points(), adjustment.notes());
     }
 
-    /** Histórico das avaliações desta vaga para o usuário (muda com o perfil, as regras ou o conteúdo da vaga). */
     @GetMapping("/{id}/matches")
     public List<MatchHistoryEntry> matches(@PathVariable UUID id) {
         findJob(id);
@@ -145,7 +133,6 @@ public class JobController {
                 .toList();
     }
 
-    /** Versões anteriores do anúncio, gravadas quando a própria fonte alterou título, descrição ou local. */
     @GetMapping("/{id}/versions")
     public List<VersionEntry> versions(@PathVariable UUID id) {
         findJob(id);
@@ -154,16 +141,10 @@ public class JobController {
                 .toList();
     }
 
-    /** Janela do radar: coletadas hoje, publicadas hoje (data informada pela fonte) ou últimos 7 dias. */
     public enum RadarWindow { COLLECTED_TODAY, PUBLISHED_TODAY, WEEK }
 
     private static final java.time.ZoneId RADAR_ZONE = java.time.ZoneId.of("America/Sao_Paulo");
 
-    /**
-     * Meu radar: as melhores vagas visíveis para o usuário (nota dele), abertas, na janela pedida.
-     * {@code unseenOnly} esconde as que ele já abriu, para não repetir sugestões.
-     * {@code company} filtra pelo nome da empresa (trecho do nome, sem diferenciar maiúsculas nem acentos).
-     */
     @GetMapping("/radar")
     public List<JobResponse> radar(@RequestParam(name = "window", defaultValue = "WEEK") RadarWindow window,
                                    @RequestParam(name = "limit", defaultValue = "10") int limit,
@@ -199,10 +180,6 @@ public class JobController {
                 .toList();
     }
 
-    /**
-     * A fonte informa a publicação neste dia (no horário de Brasília). Fontes que informam só o dia, como o
-     * LinkedIn, já foram gravadas à meia-noite UTC — 21h da véspera no Brasil —: para essas vale o dia informado.
-     */
     static boolean publishedOn(Instant publishedAt, java.time.LocalDate day) {
         if (publishedAt == null) {
             return false;
@@ -219,7 +196,6 @@ public class JobController {
                             com.jobhunter.salary.application.SalaryEstimation.Estimate salary) {
     }
 
-    /** Tudo o que a tela de detalhe precisa: a vaga, a descrição original, a avaliação, a leitura da IA e o rótulo. */
     @GetMapping("/{id}/detail")
     public JobDetail detail(@PathVariable UUID id) {
         Job job = findJob(id);
@@ -228,7 +204,6 @@ public class JobController {
                 job.insight(), jobAi.status().enabled(), salaries.estimate(job));
     }
 
-    /** Lê a vaga com a IA agora (ou reaproveita a leitura já feita) e devolve o detalhe reavaliado. */
     @PostMapping("/{id}/ai-analyze")
     public JobDetail analyzeWithAi(@PathVariable UUID id) {
         findJob(id);
@@ -236,14 +211,12 @@ public class JobController {
         return detail(id);
     }
 
-    /** O usuário abriu a vaga (o radar pode esconder as já vistas). */
     @PostMapping("/{id}/seen")
     @Transactional
     public JobResponse seen(@PathVariable UUID id) {
         return touchState(id, UserJobState::markSeen);
     }
 
-    /** O usuário clicou no link oficial da candidatura (métrica do piloto). */
     @PostMapping("/{id}/apply-click")
     @Transactional
     public JobResponse applyClick(@PathVariable UUID id) {
@@ -271,7 +244,6 @@ public class JobController {
         return changeState(id, s -> s.setFavorite(false), "JOB_UNFAVORITED");
     }
 
-    /** Descarta a vaga para o usuário: some das listagens dele e não volta com reavaliações. */
     @PostMapping("/{id}/discard")
     @Transactional
     public JobResponse discard(@PathVariable UUID id) {
@@ -299,7 +271,6 @@ public class JobController {
                 .orElseGet(() -> new UserJobState(user.getId(), jobId));
         change.accept(state);
         states.save(state);
-        // Favorita passa a ficar sempre visível (e desmarcar pode voltar a ocultá-la)
         personalization.evaluateForUser(user.getId(), job);
         audit.record(action, "Job", jobId, job.getTitle());
         return get(jobId);
@@ -318,7 +289,6 @@ public class JobController {
         };
     }
 
-    /** Pedido de ordenação pela nota ("matchScore" ou "score"): usa as consultas com ORDER BY m.score. */
     private static boolean sortsByScore(Pageable pageable) {
         return pageable.getSort().stream().anyMatch(o -> "matchScore".equals(o.getProperty()) || "score".equals(o.getProperty()));
     }
@@ -327,7 +297,6 @@ public class JobController {
         return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
     }
 
-    /** Consultas sem a avaliação do usuário: ordenar por nota vira ordenar pela descoberta mais recente. */
     private static Pageable byFirstSeen(Pageable pageable) {
         return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(Sort.Direction.DESC, "firstSeenAt"));
     }
@@ -336,7 +305,6 @@ public class JobController {
         return accounts.current();
     }
 
-    /** Texto para comparação na busca: minúsculas, sem acentos e com espaços normalizados ("Itaú " → "itau"). */
     static String foldForSearch(String text) {
         if (text == null) return "";
         String decomposed = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD);
@@ -348,7 +316,6 @@ public class JobController {
                 .orElseThrow(() -> new ResourceNotFoundException("Vaga não encontrada: " + id));
     }
 
-    /** Monta as respostas com nome da empresa, avaliação e estado do usuário em poucas consultas. */
     private Page<JobResponse> toResponsePage(Page<Job> page) {
         UUID userId = user().getId();
         List<UUID> jobIds = page.getContent().stream().map(Job::getId).toList();
@@ -363,7 +330,6 @@ public class JobController {
         Map<UUID, UserJobState> userStates = jobIds.isEmpty() ? Map.of()
                 : states.findByUserIdAndJobIdIn(userId, jobIds).stream()
                 .collect(Collectors.toMap(UserJobState::getJobId, Function.identity()));
-        // Vagas que o usuário não chegou a avaliar (reprovadas no pré-filtro): mostra o motivo real das regras dele
         boolean anyUnmatched = page.getContent().stream().anyMatch(j -> !userMatches.containsKey(j.getId()));
         var prefs = anyUnmatched ? settings.preferencesFor(userId) : null;
         return page.map(job -> {

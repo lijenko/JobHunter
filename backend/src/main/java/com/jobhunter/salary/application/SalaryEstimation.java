@@ -8,23 +8,15 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Estimativa salarial a partir de vagas comparáveis que DIVULGARAM salário. Não inventa números: sem amostras
- * suficientes, a estimativa é "indisponível". Primeiro tenta o mesmo nível e a mesma área; com poucas amostras,
- * o mesmo nível em qualquer área de tecnologia (confiança menor). Estágio e bolsa não entram para vagas efetivas.
- */
 public final class SalaryEstimation {
-
     public enum Status { DISCLOSED, ESTIMATED, UNAVAILABLE }
 
     public enum Confidence { ALTA, MODERADA, BAIXA }
 
-    /** Abaixo disso, para vaga efetiva, o valor provavelmente não é salário mensal (VR, hora, erro de leitura). */
     static final int MIN_PLAUSIBLE_MONTHLY = 1500;
     private static final Set<String> NOT_EMPLOYMENT = Set.of("ESTAGIO", "BOLSA");
     private static final int MAX_SOURCES = 8;
 
-    /** Uma vaga com salário divulgado. */
     public record Sample(String title, String company, String track, String seniority, String contractType,
                          String location, int amountMin, int amountMax, String url, Instant observedAt) {
         int midpoint() {
@@ -39,7 +31,6 @@ public final class SalaryEstimation {
     public record Estimate(Status status, Confidence confidence, String basis, int sampleSize,
                            Integer marketMin, Integer marketMax, Integer likelyMin, Integer likelyMax,
                            Integer suggestedAsk, List<String> notes, List<Source> sources, String unavailableReason) {
-
         public static Estimate disclosed(int min, int max) {
             return new Estimate(Status.DISCLOSED, null, "Salário divulgado pela vaga", 0, min, max, min, max, null,
                     List.of(), List.of(), null);
@@ -50,7 +41,6 @@ public final class SalaryEstimation {
                     reason);
         }
 
-        /** Texto curto para alertas e listas. */
         public String shortLabel() {
             return switch (status) {
                 case DISCLOSED -> null;
@@ -136,7 +126,6 @@ public final class SalaryEstimation {
                 roundUp(percentile(values, 0.60)), notes, sources, null);
     }
 
-    /** Remove valores fora de 1,5 × intervalo interquartil (só com 5+ amostras). */
     static List<Sample> withoutOutliers(List<Sample> samples) {
         if (samples.size() < 5) {
             return samples;
@@ -150,7 +139,6 @@ public final class SalaryEstimation {
         return samples.stream().filter(s -> s.midpoint() >= low && s.midpoint() <= high).toList();
     }
 
-    /** Percentil com interpolação linear (lista ordenada). */
     static double percentile(List<Integer> sorted, double p) {
         if (sorted.size() == 1) {
             return sorted.get(0);

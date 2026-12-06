@@ -12,12 +12,7 @@ import java.io.IOException;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * Limita tentativas nas rotas sensíveis (login, cadastro, esqueci/redefinir senha) por IP e por e-mail.
- * As falhas de login são registradas pelo handler de falha; aqui só se bloqueia quem já excedeu.
- */
 public class AuthRateLimitFilter extends OncePerRequestFilter {
-
     private static final Set<String> PATHS = Set.of("/login", "/api/v1/auth/register",
             "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset");
 
@@ -61,7 +56,6 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             return;
         }
         if (!login) {
-            // Cadastro e redefinição contam toda tentativa (não só as que falham)
             limiter.record(ipKey(request));
         }
         chain.doFilter(request, response);

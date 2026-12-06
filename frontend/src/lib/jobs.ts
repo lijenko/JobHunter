@@ -3,7 +3,6 @@ import type { Job } from '../api/types'
 const DAY = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' })
 const DAY_KEY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' })
 
-/** Data curta (dd/mm), "hoje" ou "ontem" no fuso de Brasília. */
 export function shortDate(iso: string | null, now: Date = new Date()): string | null {
   if (!iso) return null
   const date = new Date(iso)
@@ -13,7 +12,6 @@ export function shortDate(iso: string | null, now: Date = new Date()): string | 
   return DAY.format(date)
 }
 
-/** "publicada 12/10 · coletada hoje": separa o que a fonte informou do que o sistema viu. */
 export function jobDates(job: Pick<Job, 'publishedAt' | 'firstSeenAt'>, now: Date = new Date()): string {
   const published = shortDate(job.publishedAt, now)
   const collected = shortDate(job.firstSeenAt, now)
@@ -22,7 +20,6 @@ export function jobDates(job: Pick<Job, 'publishedAt' | 'firstSeenAt'>, now: Dat
 
 export type ScoreTier = 'excellent' | 'high' | 'good' | 'partial' | 'low' | 'none'
 
-/** Faixas da especificação: 90+ excelente, 80+ alta, 70+ boa, 60+ parcial. */
 export function scoreTier(score: number | null): ScoreTier {
   if (score == null) return 'none'
   if (score >= 90) return 'excellent'
@@ -60,7 +57,6 @@ export function seniorityLabel(level: string | null): string | null {
   return level ? (LEVEL[level] ?? level) : null
 }
 
-/** Faixa salarial legível (prefere os números extraídos; senão o texto da vaga). */
 export function salaryLabel(job: Pick<Job, 'salaryMin' | 'salaryMax' | 'salaryInfo'>): string | null {
   const brl = (v: number) => `R$ ${v.toLocaleString('pt-BR')}`
   if (job.salaryMin && job.salaryMax && job.salaryMin !== job.salaryMax) return `${brl(job.salaryMin)}–${brl(job.salaryMax)}`

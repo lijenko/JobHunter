@@ -30,7 +30,6 @@ import type {
   Visibility,
 } from './types'
 
-/** Erro da API com a mensagem já pronta para mostrar (ProblemDetail do backend). */
 export class ApiError extends Error {
   readonly status: number
 
@@ -40,7 +39,6 @@ export class ApiError extends Error {
   }
 }
 
-/** Token CSRF: o servidor o entrega no cookie XSRF-TOKEN e toda escrita o devolve no cabeçalho. */
 function xsrfToken(): string {
   const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/)
   return match ? decodeURIComponent(match[1]) : ''
@@ -57,7 +55,6 @@ async function ensureCsrf(): Promise<string> {
 
 const PUBLIC_ROUTES = ['#/login', '#/register', '#/forgot-password', '#/reset-password', '#/terms', '#/privacy']
 
-/** Sessão expirada: leva para o login guardando para onde voltar. */
 export function goToLogin() {
   if (PUBLIC_ROUTES.some((r) => window.location.hash.startsWith(r))) return
   const next = encodeURIComponent(window.location.hash.replace(/^#/, '') || '/radar')
@@ -146,7 +143,6 @@ export const api = {
   previewSettings: (settings: Settings, signal?: AbortSignal) =>
     request<SettingsPreview>('/api/v1/settings/preview', { method: 'POST', body: JSON.stringify(settings), signal }),
 
-  // Vagas
   radar: (window: RadarWindow, unseenOnly: boolean, limit = 10, company = '') => {
     const query = new URLSearchParams({ window, unseenOnly: String(unseenOnly), limit: String(limit) })
     if (company.trim()) query.set('company', company.trim())
@@ -182,7 +178,6 @@ export const api = {
   trackApplication: (jobId: string) =>
     request<{ id: string }>(`/api/v1/applications/from-job/${jobId}`, { method: 'POST' }),
 
-  // Perfil
   profile: () => request<Profile>('/api/v1/profile'),
   saveProfile: (update: ProfileUpdate) =>
     request<Profile>('/api/v1/profile', { method: 'PUT', body: JSON.stringify(update) }),
@@ -209,7 +204,6 @@ export const api = {
   },
   deleteResume: (id: string) => request<void>(`/api/v1/profile/resumes/${id}`, { method: 'DELETE' }),
 
-  // Candidaturas
   board: () => request<BoardColumn[]>('/api/v1/applications/board'),
   applicationStatuses: () => request<StatusOption[]>('/api/v1/applications/statuses'),
   createApplication: (input: { companyName: string; jobTitle: string; applyUrl: string | null; status: ApplicationStatus }) =>
@@ -226,14 +220,12 @@ export const api = {
   applicationEvents: (id: string) => request<ApplicationEvent[]>(`/api/v1/applications/${id}/events`),
   deleteApplication: (id: string) => request<void>(`/api/v1/applications/${id}`, { method: 'DELETE' }),
 
-  // IA
   learned: () => request<LearnedFeature[]>('/api/v1/feedback/learned'),
   aiStatus: () => request<AiStatus>('/api/v1/ai/status'),
   analyzeJobWithAi: (id: string) => request<JobDetail>(`/api/v1/jobs/${id}/ai-analyze`, { method: 'POST' }),
   resumeSuggestions: (resumeId: string) =>
     request<ResumeSuggestions>(`/api/v1/profile/resumes/${resumeId}/ai-suggestions`, { method: 'POST' }),
 
-  // Conta (LGPD)
   acceptTerms: (version: string) =>
     request<Me>('/api/v1/me/terms', { method: 'POST', body: JSON.stringify({ version }) }),
   deleteAccount: (confirmEmail: string, password: string | null) =>

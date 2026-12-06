@@ -28,29 +28,20 @@ import org.springframework.security.web.authentication.SavedRequestAwareAuthenti
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 import java.io.IOException;
 import java.util.Set;
 
-/**
- * Segurança multiusuário:
- * <ul>
- *   <li>Login por e-mail e senha (usuários no banco, BCrypt) e, se configurado, com Google;</li>
- *   <li>Sessão com cookie HttpOnly/SameSite=Strict + CSRF por cookie (XSRF-TOKEN → cabeçalho X-XSRF-TOKEN);
- *       chamadas com HTTP Basic (scripts) não usam sessão nem CSRF;</li>
- *   <li>API sem sessão responde 401 em JSON; navegador vai para a tela de login do app (/app/#/login);</li>
- *   <li>Administração (fontes, empresas, retenção), console H2 e métricas só para o dono (ROLE_OWNER);</li>
- *   <li>Limite de tentativas em login, cadastro e redefinição de senha.</li>
- * </ul>
- */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
-
     static final String LOGIN_PAGE = "/app/#/login";
-    /** Destino padrão após o login: o radar no app React. */
     static final String HOME_PAGE = "/app/#/radar";
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "TRACE", "OPTIONS");
 
@@ -65,7 +56,6 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
-                        // Basic Auth (scripts/CLI) não depende de cookie, portanto não é alvo de CSRF
                         .requireCsrfProtectionMatcher(request -> !SAFE_METHODS.contains(request.getMethod())
                                 && !hasBasicAuth(request))
                         .ignoringRequestMatchers(new AntPathRequestMatcher("/h2-console/**")))
@@ -146,7 +136,6 @@ public class SecurityConfig {
         return header != null && header.regionMatches(true, 0, "Basic ", 0, 6);
     }
 
-    /** Chamadas do app (fetch) pedem JSON; formulários HTML recebem redirecionamento. */
     static boolean wantsJson(HttpServletRequest request) {
         String accept = request.getHeader("Accept");
         return "XMLHttpRequest".equals(request.getHeader("X-Requested-With"))

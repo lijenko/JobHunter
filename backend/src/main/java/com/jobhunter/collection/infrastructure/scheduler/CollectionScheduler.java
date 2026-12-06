@@ -15,18 +15,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * Scheduler: busca fontes com next_run_at vencido e dispara a coleta.
- *
- * <p>No startup, antes do fluxo normal, executa a <b>busca prioritária</b>: todas as fontes
- * marcadas como prioritárias são coletadas primeiro (independentemente do agendamento) e os
- * alertas gerados — incluindo os de URGÊNCIA — são enviados imediatamente ao Telegram.
- * Só então o fluxo normal começa. As coletas aguardam o fim dos runners de inicialização
- * (seed, re-score e retenção).</p>
- */
 @Component
 public class CollectionScheduler {
-
     private static final Logger log = LoggerFactory.getLogger(CollectionScheduler.class);
 
     private final JobSourceRepository sourceRepository;
@@ -68,7 +58,6 @@ public class CollectionScheduler {
         }
     }
 
-    /** Coleta todas as fontes prioritárias e envia os alertas na hora, antes do fluxo normal. */
     private void runPrioritySweep() {
         List<JobSource> prioritySources = sourceRepository.findActivePrioritySources();
         if (prioritySources.isEmpty()) {

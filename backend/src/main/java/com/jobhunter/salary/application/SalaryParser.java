@@ -5,13 +5,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Converte textos de salário extraídos da vaga ("R$ 3.500,00", "R$ 3.000 a R$ 4.500")
- * em valores mensais (BRL) e identifica o tipo de contratação (CLT, PJ, estágio, bolsa).
- * Nunca estima: apenas interpreta o que a vaga informa.
- */
 public final class SalaryParser {
-
     public enum ContractType { CLT, PJ, ESTAGIO, BOLSA, UNKNOWN }
 
     public record ParsedSalary(Integer min, Integer max, ContractType contractType) {
@@ -34,7 +28,6 @@ public final class SalaryParser {
     private static final Pattern PJ = Pattern.compile("(?i)\\bPJ\\b|pessoa\\s+jur[íi]dica");
     private static final Pattern CLT = Pattern.compile("(?i)\\bCLT\\b|carteira\\s+assinada|regime\\s+celetista");
 
-    /** Faixa plausível de salário mensal; valores fora disso (ex.: anuais, VR) são ignorados. */
     private static final int MIN_MONTHLY = 500;
     private static final int MAX_MONTHLY = 80_000;
 
@@ -65,7 +58,6 @@ public final class SalaryParser {
                     values.add(value);
                 }
             } catch (NumberFormatException ignored) {
-                // valor fora do intervalo de int: ignorado
             }
         }
         return values;

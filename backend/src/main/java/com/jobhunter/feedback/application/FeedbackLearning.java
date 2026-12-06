@@ -20,15 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * Aprende com os 👍/👎 do usuário, com cautela: só padrões que se repetem (2+ sinais na mesma direção)
- * viram ajuste, cada característica vale no máximo ±(12/6) pontos e o total fica entre −15 e +8. O motivo do 👎
- * decide o que aprender (rejeitar por "local" não pune a empresa nem a área — isso é papel das regras).
- * A vaga rotulada não influencia a própria nota (leave-one-out), para a medição de qualidade continuar honesta.
- */
 @Service
 public class FeedbackLearning {
-
     static final int MIN_SIGNALS = 2;
     static final int POINTS_PER_SIGNAL = 3;
     static final int FEATURE_MIN = -12;
@@ -36,7 +29,6 @@ public class FeedbackLearning {
     static final int TOTAL_MIN = -15;
     static final int TOTAL_MAX = 8;
 
-    /** Motivos de 👎 que dizem algo sobre a área/tipo da vaga ou a empresa; os demais são papel das regras. */
     private static final Set<UserFeedback.Reason> ABOUT_CAREER = EnumSet.of(UserFeedback.Reason.CAREER,
             UserFeedback.Reason.OPERATIONAL, UserFeedback.Reason.TECH_STACK, UserFeedback.Reason.OTHER);
 
@@ -49,7 +41,6 @@ public class FeedbackLearning {
         this.jobs = jobs;
     }
 
-    /** Uma característica da vaga que o usuário aprovou/rejeitou de forma consistente. */
     public record LearnedFeature(String key, String label, int relevant, int irrelevant, int points) {
     }
 
@@ -57,14 +48,12 @@ public class FeedbackLearning {
         static final Adjustment NONE = new Adjustment(0, List.of());
     }
 
-    /** Sinal de um rótulo sobre uma característica. */
     private record Signal(UUID jobId, boolean relevant) {
     }
 
     private record Learned(Map<String, List<Signal>> signals, Map<String, String> labels) {
     }
 
-    /** Ajuste da nota desta vaga para o usuário (sem contar o rótulo da própria vaga). */
     public Adjustment adjustmentFor(UUID userId, Job job) {
         Learned learned = learned(userId);
         if (learned.signals().isEmpty()) {
@@ -77,7 +66,7 @@ public class FeedbackLearning {
             if (signals == null) continue;
             int relevant = 0, irrelevant = 0;
             for (Signal s : signals) {
-                if (s.jobId().equals(job.getId())) continue; // leave-one-out
+                if (s.jobId().equals(job.getId())) continue;
                 if (s.relevant()) relevant++; else irrelevant++;
             }
             int points = points(relevant, irrelevant);
@@ -91,7 +80,6 @@ public class FeedbackLearning {
         return total == 0 ? Adjustment.NONE : new Adjustment(total, notes);
     }
 
-    /** O que já foi aprendido (para mostrar ao usuário). */
     public List<LearnedFeature> learnedFeatures(UUID userId) {
         Learned learned = learned(userId);
         List<LearnedFeature> out = new ArrayList<>();
@@ -105,7 +93,6 @@ public class FeedbackLearning {
         return out;
     }
 
-    /** Rótulos mudaram: aprende de novo na próxima consulta. */
     public void invalidate(UUID userId) {
         cache.remove(userId);
     }
@@ -141,10 +128,6 @@ public class FeedbackLearning {
         return new Learned(signals, names);
     }
 
-    /**
-     * Características da vaga. Para um 👎, só as ligadas ao motivo: empresa (motivo "empresa"); área, tipo de
-     * trabalho e programa (motivos de carreira/operacional/tecnologias/outro, ou sem motivo).
-     */
     static Set<String> features(Job job, UserFeedback.Reason reason, boolean all) {
         Set<String> keys = new LinkedHashSet<>();
         boolean career = all || reason == null || ABOUT_CAREER.contains(reason);

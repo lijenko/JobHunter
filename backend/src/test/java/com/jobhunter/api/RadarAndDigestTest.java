@@ -46,7 +46,6 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Etapa 3: radar (janela, já vistas), detalhe da vaga, clique no link oficial e resumo diário por usuário. */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:radar;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "job-hunter.notifications.telegram.enabled=false",
@@ -54,7 +53,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.web.resources.static-locations=classpath:/static/"
 })
 class RadarAndDigestTest {
-
     @TestConfiguration
     static class SyncAsync {
         @Bean(name = "taskExecutor")
@@ -142,19 +140,15 @@ class RadarAndDigestTest {
         assertThat(ids(call(get("/api/v1/jobs/radar?window=COLLECTED_TODAY"), ana, 200)))
                 .contains(hoje.getId().toString(), antiga.getId().toString());
 
-        // Abrir a vaga marca como vista só para quem abriu
         assertThat(call(post("/api/v1/jobs/" + hoje.getId() + "/seen"), ana, 200).path("seenAt").isNull()).isFalse();
         assertThat(ids(call(get("/api/v1/jobs/radar?unseenOnly=true"), ana, 200))).doesNotContain(hoje.getId().toString());
         assertThat(ids(call(get("/api/v1/jobs/radar?unseenOnly=true"), bruno, 200))).contains(hoje.getId().toString());
 
-        // Clique no link oficial
         JsonNode clicked = call(post("/api/v1/jobs/" + antiga.getId() + "/apply-click"), ana, 200);
         assertThat(clicked.path("applyClickedAt").isNull()).isFalse();
         assertThat(clicked.path("seenAt").isNull()).isFalse();
         assertThat(call(get("/api/v1/jobs/" + antiga.getId()), bruno, 200).path("applyClickedAt").isNull()).isTrue();
 
-        // O LinkedIn informa só o dia: as vagas já guardadas têm a data à meia-noite UTC (21h da véspera no
-        // Brasil) e nunca entravam em "Publicadas hoje"
         java.time.LocalDate diaNoBrasil = java.time.LocalDate.now(ZoneId.of("America/Sao_Paulo"));
         Job soODiaHoje = job("Desenvolvedor Java Júnior (só o dia: hoje)",
                 diaNoBrasil.atStartOfDay(java.time.ZoneOffset.UTC).toInstant());
@@ -185,7 +179,6 @@ class RadarAndDigestTest {
 
     @Test
     void tarefasAgendadasRodamEmParalelo() {
-        // Com 1 thread (padrão do Spring), a coleta travava a leitura da IA, os alertas e o resumo diário
         assertThat(scheduler.getPoolSize()).isGreaterThanOrEqualTo(4);
     }
 
@@ -215,7 +208,6 @@ class RadarAndDigestTest {
         String message = templates.newJobMessage(semSalario, company, 80, List.of());
         assertThat(message).contains("Salário não divulgado · Estimativa R$");
 
-        // Vaga que divulga salário não recebe estimativa
         Job paga = jobs.findAll().stream().filter(j -> j.getSalaryMin() != null).findFirst().orElseThrow();
         assertThat(call(get("/api/v1/jobs/" + paga.getId() + "/detail"), ivo, 200).path("salary").path("status").asText())
                 .isEqualTo("DISCLOSED");
@@ -231,13 +223,11 @@ class RadarAndDigestTest {
         Job c = job("Desenvolvedor Java Júnior C", Instant.now());
         int before = call(get("/api/v1/jobs/" + c.getId()), gil, 200).path("matchScore").asInt();
 
-        // Um 👎 só não muda nada
         call(put("/api/v1/jobs/" + a.getId() + "/feedback").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"label\":\"IRRELEVANT\",\"reason\":\"CAREER\"}"), gil, 200);
         recompute.run();
         assertThat(call(get("/api/v1/jobs/" + c.getId()), gil, 200).path("matchScore").asInt()).isEqualTo(before);
 
-        // Dois 👎 pelo mesmo motivo de carreira: a área e o tipo de trabalho passam a pesar contra
         call(put("/api/v1/jobs/" + b.getId() + "/feedback").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"label\":\"IRRELEVANT\",\"reason\":\"CAREER\"}"), gil, 200);
         recompute.run();
@@ -247,14 +237,12 @@ class RadarAndDigestTest {
         assertThat(detail.path("evaluation").path("score").asInt()).isEqualTo(after.path("matchScore").asInt());
         assertThat(detail.path("evaluation").path("penalties").toString()).contains("pelo seu feedback");
 
-        // A vaga rotulada não é ajustada pelo próprio rótulo (sobra um sinal só)
         assertThat(call(get("/api/v1/jobs/" + a.getId() + "/detail"), gil, 200).path("evaluation").path("penalties")
                 .toString()).doesNotContain("pelo seu feedback");
 
         JsonNode learned = call(get("/api/v1/feedback/learned"), gil, 200);
         assertThat(learned.findValuesAsText("points")).anyMatch(p -> Integer.parseInt(p) < 0);
 
-        // Outro usuário não é afetado
         RequestPostProcessor hana = user("hana-radar@test");
         call(put("/api/v1/settings").contentType(MediaType.APPLICATION_JSON).content(settings(false, 8)), hana, 200);
         personalization.recomputeAll();
@@ -269,12 +257,11 @@ class RadarAndDigestTest {
         Job vaga = job("Desenvolvedor Java Júnior", Instant.now());
         assertThat(call(get("/api/v1/jobs/" + vaga.getId()), fabi, 200).path("archived").asBoolean()).isFalse();
 
-        // A vaga muda (ou as regras de detecção mudam) e passa a ser reprovada pelas regras dela
         Job changed = jobs.findById(vaga.getId()).orElseThrow();
         changed.setTitle("Desenvolvedor Java Júnior (Preferencialmente para Mulheres)");
         jobs.save(changed);
 
-        personalization.recomputeAll(); // antes: "No EntityManager with actual transaction" no startup
+        personalization.recomputeAll();
 
         JsonNode after = call(get("/api/v1/jobs/" + vaga.getId()), fabi, 200);
         assertThat(after.path("archived").asBoolean()).isTrue();
@@ -294,7 +281,6 @@ class RadarAndDigestTest {
         assertThat(view.path("digestHour").asInt()).isEqualTo(hour);
         UUID diegoId = UUID.fromString(call(get("/api/v1/me"), diego, 200).path("id").asText());
         UUID elisaId = UUID.fromString(call(get("/api/v1/me"), elisa, 200).path("id").asText());
-        // Sem Telegram, o resumo vai por e-mail
         when(channels.digestChannel(any())).thenReturn(NotificationChannels.EMAIL);
 
         Job vista = job("Analista DevOps Júnior (já vista)", Instant.now());
@@ -312,7 +298,6 @@ class RadarAndDigestTest {
         assertThat(diegoDigests.get(0).getChannel()).isEqualTo(NotificationChannels.EMAIL);
         assertThat(notifications.findAll()).noneMatch(n -> elisaId.equals(n.getUserId()) && "DIGEST".equals(n.getKind()));
 
-        // Mesmo dia: não repete
         digest.sendDue(Instant.now());
         assertThat(notifications.findAll().stream()
                 .filter(n -> diegoId.equals(n.getUserId()) && "DIGEST".equals(n.getKind()))).hasSize(1);

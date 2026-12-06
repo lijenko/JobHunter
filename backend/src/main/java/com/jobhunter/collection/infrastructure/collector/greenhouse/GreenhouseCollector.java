@@ -18,13 +18,8 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Coletor para boards públicos do Greenhouse.
- * Endpoint esperado: https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true
- */
 @Component
 public class GreenhouseCollector implements JobCollector {
-
     private static final Logger log = LoggerFactory.getLogger(GreenhouseCollector.class);
 
     private final SafeHttpClient httpClient;

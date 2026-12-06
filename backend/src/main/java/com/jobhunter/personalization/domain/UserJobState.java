@@ -9,12 +9,10 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Estado de uma vaga para um usuário: favorita, descartada, vista, notificada. */
 @Entity
 @Table(name = "user_job_states")
 @IdClass(UserJobKey.class)
 public class UserJobState {
-
     @Id
     private UUID userId;
 

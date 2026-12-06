@@ -48,7 +48,6 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Camada de IA de ponta a ponta contra um servidor falso compatível com a API da OpenAI (sem rede real). */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:aitest;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "job-hunter.notifications.telegram.enabled=false",
@@ -61,7 +60,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "job-hunter.ai.daily-token-budget=1000000"
 })
 class AiLayerTest {
-
     static final HttpServer SERVER;
     static final AtomicInteger CALLS = new AtomicInteger();
     static final AtomicReference<String> NEXT_CONTENT = new AtomicReference<>();
@@ -180,17 +178,15 @@ class AiLayerTest {
         assertThat(CALLS.get()).isEqualTo(before + 1);
         assertThat(detail.path("aiEnabled").asBoolean()).isTrue();
         assertThat(detail.path("ai").path("affirmativeKind").asText()).isEqualTo("PREFERENTIAL");
-        assertThat(detail.path("ai").path("evidence")).hasSize(1); // evidência inventada descartada
+        assertThat(detail.path("ai").path("evidence")).hasSize(1);
         assertThat(detail.path("job").path("archived").asBoolean()).isTrue();
         assertThat(detail.path("job").path("hiddenReason").asText()).containsIgnoringCase("afirmativa");
 
-        // Prompt injection: o texto da vaga não consegue fechar o bloco de dados
         String userPrompt = json.readTree(LAST_REQUEST.get()).path("messages").path(1).path("content").asText();
         assertThat(userPrompt.split("VAGA>>>", -1)).hasSize(2);
         assertThat(json.readTree(LAST_REQUEST.get()).path("response_format").path("json_schema").path("strict").asBoolean())
                 .isTrue();
 
-        // Mesmo conteúdo: reaproveita a leitura sem chamar a IA de novo
         call(post("/api/v1/jobs/" + vaga.getId() + "/ai-analyze"), ANA, 200);
         assertThat(CALLS.get()).isEqualTo(before + 1);
     }
@@ -210,7 +206,7 @@ class AiLayerTest {
         NEXT_CONTENT.set(insight(",\"seniority\":\"MID\",\"minYearsExperience\":3"));
         JsonNode spec = call(post("/api/v1/jobs/" + specialist.getId() + "/ai-analyze"), ANA, 200);
         assertThat(spec.path("job").path("seniority").asText()).isEqualTo("MID");
-        assertThat(spec.path("job").path("archived").asBoolean()).isTrue(); // Ana só quer trainee/júnior
+        assertThat(spec.path("job").path("archived").asBoolean()).isTrue();
         assertThat(spec.path("job").path("hiddenReason").asText()).containsIgnoringCase("pleno");
         assertThat(spec.path("ai").path("minYearsExperience").asInt()).isEqualTo(3);
     }
@@ -270,7 +266,6 @@ class AiLayerTest {
         assertThat(suggestions.path("experiences").get(0).path("currentJob").asBoolean()).isTrue();
         assertThat(suggestions.path("discardedWithoutEvidence").asInt()).isEqualTo(2);
         assertThat(suggestions.path("headline").asText()).isEqualTo("Analista de Sistemas");
-        // Nada foi gravado no perfil
         assertThat(call(get("/api/v1/profile"), ANA, 200).path("skills").findValuesAsText("name")).doesNotContain("Kubernetes");
     }
 }

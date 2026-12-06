@@ -144,7 +144,6 @@ export function PrivacyPage() {
   )
 }
 
-/** Conta sem o aceite da versão vigente (criada pelo Google ou antes dos termos): aceite antes de continuar. */
 export function TermsGate({ me, onAccepted }: { me: Me; onAccepted: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

@@ -11,13 +11,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Catálogo de tecnologias conhecidas: detecta menções em textos (com trecho de evidência),
- * normaliza nomes de skills do perfil e indica transferibilidade entre tecnologias
- * (ex.: Java → C#), sem tratá-la como experiência comprovada.
- */
 public final class TechCatalog {
-
     public record Entry(String name, Pattern pattern, List<String> aliases, Set<String> transferableFrom) {
     }
 
@@ -127,7 +121,6 @@ public final class TechCatalog {
         return Optional.ofNullable(ENTRIES.get(canonicalName));
     }
 
-    /** Tecnologias citadas no texto, em ordem de catálogo, com um trecho de evidência. */
     public static List<Mention> detect(String text) {
         List<Mention> mentions = new ArrayList<>();
         if (text == null || text.isBlank()) {
@@ -142,10 +135,6 @@ public final class TechCatalog {
         return mentions;
     }
 
-    /**
-     * Converte o nome de uma skill do perfil para o nome canônico do catálogo
-     * ("Node" → "Node.js", "Postgres" → "PostgreSQL"). Retorna vazio para skills fora do catálogo.
-     */
     public static Optional<String> canonicalize(String skillName) {
         if (skillName == null || skillName.isBlank()) {
             return Optional.empty();
@@ -160,7 +149,6 @@ public final class TechCatalog {
         return found.size() == 1 ? Optional.of(found.get(0).technology()) : Optional.empty();
     }
 
-    /** Tecnologias do catálogo das quais a experiência em {@code canonicalName} é parcialmente transferível. */
     public static Set<String> transferableFrom(String canonicalName) {
         Entry entry = ENTRIES.get(canonicalName);
         return entry == null ? Set.of() : entry.transferableFrom();

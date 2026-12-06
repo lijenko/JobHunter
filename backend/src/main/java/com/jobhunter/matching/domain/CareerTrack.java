@@ -1,8 +1,5 @@
 package com.jobhunter.matching.domain;
 
-/**
- * Trilha profissional da vaga e seu alinhamento (0-1) ao objetivo de carreira DevSecOps.
- */
 public enum CareerTrack {
     DEVSECOPS("DevSecOps", 1.0),
     APPSEC("Application/Cloud Security", 0.95),

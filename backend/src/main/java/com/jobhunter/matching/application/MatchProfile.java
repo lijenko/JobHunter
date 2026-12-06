@@ -2,11 +2,6 @@ package com.jobhunter.matching.application;
 
 import java.util.List;
 
-/**
- * Perfil efetivo usado no cálculo do score: skills (com peso pela proficiência),
- * cargos desejados, localizações e preferências. Montado a partir do perfil salvo
- * no banco ou, na ausência dele, do application.yml.
- */
 public record MatchProfile(
         int version,
         List<ProfileSkill> skills,
@@ -18,8 +13,6 @@ public record MatchProfile(
         boolean acceptInternational,
         String languages
 ) {
-
-    /** Skill do candidato. {@code weight}: 1.0 experiência comprovada, 0.6 familiaridade, 0.3 em estudo. */
     public record ProfileSkill(String name, double weight, String proficiency) {
     }
 

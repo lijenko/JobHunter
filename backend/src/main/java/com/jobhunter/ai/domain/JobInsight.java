@@ -14,11 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Leitura estruturada de uma vaga feita pela IA, já validada. É global (a mesma para todos os usuários) e
- * vale para um conteúdo específico do anúncio. Corrige o que regras fixas não pegam: área real, nível real,
- * engenharia × suporte, bolsa de pesquisa, trainee genérico e vaga afirmativa exclusiva ou preferencial.
- */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record JobInsight(
         boolean techRole,
@@ -36,12 +31,10 @@ public record JobInsight(
         String model,
         String promptVersion
 ) {
-
     public enum ProgramType { NONE, TRAINEE, INTERNSHIP, APPRENTICE, RESEARCH_GRANT }
 
     public enum AffirmativeKind { NONE, EXCLUSIVE, PREFERENTIAL }
 
-    /** Áreas que a IA pode devolver: as trilhas de tecnologia + suporte de TI e fora de tecnologia. */
     public static final List<String> AREAS = List.of("DEVSECOPS", "APPSEC", "SRE", "PLATFORM", "DEVOPS", "CLOUD",
             "INFRASTRUCTURE", "IT_SUPPORT", "BACKEND", "QA", "DATA", "SOFTWARE", "OTHER_TECH", "NON_TECH");
 
@@ -65,7 +58,6 @@ public record JobInsight(
         evidence = evidence == null ? List.of() : List.copyOf(evidence);
     }
 
-    /** Lê o JSON gravado na vaga; nulo se estiver corrompido (o sistema volta às regras). */
     public static JobInsight parse(String json) {
         try {
             return JSON.readValue(json, JobInsight.class);
@@ -82,7 +74,6 @@ public record JobInsight(
         }
     }
 
-    /** Trilha segundo a IA (suporte de TI = infraestrutura). */
     @JsonIgnore
     public CareerTrack track() {
         if (!techRole || "NON_TECH".equals(roleArea)) {
@@ -98,7 +89,6 @@ public record JobInsight(
         }
     }
 
-    /** Engenharia × operacional segundo a IA; nulo se ela não soube dizer. Suporte de TI é operacional. */
     @JsonIgnore
     public OpportunityType opportunityType() {
         if ("IT_SUPPORT".equals(roleArea)) {
@@ -111,11 +101,6 @@ public record JobInsight(
         }
     }
 
-    /**
-     * Nível efetivo: estágio/aprendiz vira estágio; nível desconhecido pelas regras vem da IA; e a IA pode SUBIR
-     * o nível quando as regras viram "júnior/trainee" mas a vaga pede mais (ex.: "Specialist I" com 3+ anos).
-     * A IA nunca rebaixa um nível explícito no título.
-     */
     public Seniority effectiveSeniority(Seniority byRules) {
         Seniority rule = byRules == null ? Seniority.UNKNOWN : byRules;
         if (programType == ProgramType.INTERNSHIP || programType == ProgramType.APPRENTICE) {
@@ -134,7 +119,6 @@ public record JobInsight(
         return rule;
     }
 
-    /** Grupos da vaga afirmativa (exclusiva ou preferencial); vazio se aberta a todos. */
     @JsonIgnore
     public Set<AffirmativeGroup> affirmativeTarget() {
         return affirmativeKind == AffirmativeKind.NONE ? EnumSet.noneOf(AffirmativeGroup.class) : affirmativeGroups;

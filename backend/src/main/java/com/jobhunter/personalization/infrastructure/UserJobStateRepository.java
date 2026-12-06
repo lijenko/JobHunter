@@ -10,7 +10,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface UserJobStateRepository extends JpaRepository<UserJobState, UserJobKey> {
-
     Optional<UserJobState> findByUserIdAndJobId(UUID userId, UUID jobId);
 
     List<UserJobState> findByUserIdAndJobIdIn(UUID userId, Collection<UUID> jobIds);

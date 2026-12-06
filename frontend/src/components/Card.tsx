@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 
-/** Seção da página com título, descrição e conteúdo. */
 export function Card({ title, description, children, actions }: {
   title: string
   description?: ReactNode

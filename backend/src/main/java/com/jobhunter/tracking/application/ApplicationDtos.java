@@ -12,13 +12,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** DTOs da API de candidaturas. */
 public final class ApplicationDtos {
-
     private ApplicationDtos() {
     }
 
-    /** Candidatura registrada manualmente (vaga que não foi coletada). */
     public record ManualApplicationRequest(
             @NotBlank @Size(max = 150) String companyName,
             @NotBlank @Size(max = 300) String jobTitle,
@@ -34,7 +31,6 @@ public final class ApplicationDtos {
     ) {
     }
 
-    /** Campos editáveis (substituição completa: null limpa o campo). */
     public record ApplicationUpdate(
             @Min(0) @Max(1_000_000) Integer salaryExpectation,
             @Min(0) @Max(1_000_000) Integer negotiatedSalary,

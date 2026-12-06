@@ -21,21 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/**
- * Remove vagas duplicadas já existentes no banco, mantendo uma por grupo. Critérios, nesta ordem:
- * <ol>
- *   <li>mesma empresa + mesma chave de título + mesmo local — fica a melhor versão: link direto do ATS &gt;
- *       data de publicação conhecida &gt; descoberta mais antiga;</li>
- *   <li>mesmo link, em vagas sem id externo (fontes HTML cujo título mudava a cada dia) — mesma preferência;</li>
- *   <li>mesmo id externo no mesmo site (anúncio visto por duas buscas com título ou local editados) — fica a
- *       mais recente, que tem o título atual.</li>
- * </ol>
- * Dados da vaga e o estado de cada usuário (favorita, descarte, notificada), candidaturas e rótulos são
- * transferidos para a vaga mantida antes da remoção.
- */
 @Configuration
 public class DuplicateJobCleanup {
-
     private static final Logger log = LoggerFactory.getLogger(DuplicateJobCleanup.class);
 
     private static final Comparator<Job> BEST_VERSION_FIRST =
@@ -55,8 +42,6 @@ public class DuplicateJobCleanup {
         return args -> transactions.executeWithoutResult(tx -> {
             Merger merger = new Merger(jobRepository, states, applications, jdbc);
 
-            // Na "empresa" de um agregador (InfoJobs, oTrainee) o mesmo título é de empresas diferentes: lá
-            // só o link identifica a vaga (etapa seguinte)
             java.util.Set<java.util.UUID> aggregators = companies.findAll().stream()
                     .filter(c -> "AGGREGATOR".equalsIgnoreCase(c.getCategory()))
                     .map(com.jobhunter.company.domain.Company::getId)
@@ -77,7 +62,6 @@ public class DuplicateJobCleanup {
                     .filter(j -> j.getExternalId() != null && typeBySource.containsKey(j.getSourceId()))
                     .collect(Collectors.groupingBy(j -> {
                         var type = typeBySource.get(j.getSourceId());
-                        // Nos ATS por empresa o id só é único dentro da empresa
                         return type + "|" + j.getExternalId() + (type.hasSiteWideJobIds() ? "" : "|" + j.getCompanyId());
                     })), NEWEST_FIRST);
 
@@ -89,10 +73,8 @@ public class DuplicateJobCleanup {
         });
     }
 
-    /** Funde cada grupo de cópias na vaga preferida e remove as demais. */
     private record Merger(JobRepository jobRepository, UserJobStateRepository states,
                           JobApplicationRepository applications, JdbcTemplate jdbc) {
-
         int merge(Map<String, List<Job>> groups, Comparator<Job> preference) {
             int removed = 0;
             for (List<Job> group : groups.values()) {
@@ -125,13 +107,11 @@ public class DuplicateJobCleanup {
                 }
                 jobRepository.save(keep);
             }
-            // As próximas etapas consultam o banco: grava as remoções antes
             jobRepository.flush();
             return removed;
         }
     }
 
-    /** Favorita/notificada em qualquer cópia = favorita/notificada na vaga mantida; descarte só se em todas. */
     private static void mergeStates(UserJobStateRepository states, Job duplicate, Job keep) {
         for (UserJobState from : states.findByJobId(duplicate.getId())) {
             UserJobState to = states.findByUserIdAndJobId(from.getUserId(), keep.getId()).orElse(null);

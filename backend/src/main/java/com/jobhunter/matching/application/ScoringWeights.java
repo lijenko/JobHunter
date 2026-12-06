@@ -2,10 +2,6 @@ package com.jobhunter.matching.application;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-/**
- * Pesos configuráveis do score multicritério (job-hunter.matching.weights).
- * Se não somarem 100, são normalizados proporcionalmente.
- */
 @ConfigurationProperties(prefix = "job-hunter.matching.weights")
 public record ScoringWeights(
         Integer technical,
@@ -15,7 +11,6 @@ public record ScoringWeights(
         Integer company,
         Integer location
 ) {
-
     public static final ScoringWeights DEFAULT = new ScoringWeights(30, 25, 15, 15, 10, 5);
 
     public ScoringWeights {
@@ -35,7 +30,6 @@ public record ScoringWeights(
         return technical + career + seniority + compensation + company + location;
     }
 
-    /** Peso efetivo em pontos (0-100) já normalizado. */
     public double points(int rawWeight) {
         int total = total();
         return total == 0 ? 0 : rawWeight * 100.0 / total;

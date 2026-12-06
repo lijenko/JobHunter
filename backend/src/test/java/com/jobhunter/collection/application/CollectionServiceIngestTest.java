@@ -42,7 +42,6 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Pipeline de coleta com um coletor falso (sem rede): avaliação, versões e encerramento. */
 @DataJpaTest
 @Import({CollectionService.class, CollectorFactory.class, JobNormalizer.class, JobInfoExtractor.class,
         NotificationTemplates.class, PrioritySearchMatcher.class, JobEvaluationService.class,
@@ -61,7 +60,6 @@ import static org.assertj.core.api.Assertions.assertThat;
         CollectionServiceIngestTest.TestBeans.class})
 @org.springframework.boot.context.properties.EnableConfigurationProperties(com.jobhunter.shared.mail.MailProperties.class)
 class CollectionServiceIngestTest {
-
     @org.springframework.boot.test.mock.mockito.MockBean
     com.jobhunter.ai.application.AiAlertGate aiAlertGate;
 
@@ -151,7 +149,6 @@ class CollectionServiceIngestTest {
         Job job = only();
         assertThat(job.getTitle()).isEqualTo("Desenvolvedor Java Júnior");
         assertThat(job.getCareerTrack()).isNotNull();
-        // Avaliação do usuário materializada (score com o perfil dele) + histórico
         var match = userMatches.findByUserIdAndJobId(owner, job.getId()).orElseThrow();
         assertThat(match.getScore()).isGreaterThanOrEqualTo(60);
         assertThat(match.getDevsecopsScore()).isNotNull();
@@ -234,9 +231,6 @@ class CollectionServiceIngestTest {
         assertThat(jobs.findAll()).allSatisfy(j -> assertThat(j.getStatus()).isEqualTo(JobStatus.CLOSED));
     }
 
-    // ── Deduplicação ──
-
-    /** Fonte HTML de um agregador: o anúncio não traz id externo nem a empresa real. */
     private JobSource aggregatorSource(String name) {
         Company aggregator = companies.findBySlug("agregador-teste").orElseGet(() ->
                 companies.save(new Company("Agregador (busca)", "agregador-teste", "AGGREGATOR", 2, null)));
@@ -250,14 +244,12 @@ class CollectionServiceIngestTest {
     @Test
     void fonteSemIdExternoGuardaVagasDiferentesDaMesmaCategoriaDeTitulo() {
         JobSource busca = aggregatorSource("busca-dev");
-        // "Desenvolvedor ..." normaliza para a mesma categoria (Software Engineer): antes só a primeira era guardada
         collector.jobs.add(htmlJob("Desenvolvedor Java Júnior", "https://example.com/vaga-de-java__1.aspx"));
         collector.jobs.add(htmlJob("Desenvolvedor PHP Júnior", "https://example.com/vaga-de-php__2.aspx"));
-        // Mesmo título em outro link: no agregador é a vaga de outra empresa
         collector.jobs.add(htmlJob("Desenvolvedor Java Júnior", "https://example.com/vaga-de-java__3.aspx"));
 
         collectionService.collectSource(busca);
-        collectionService.collectSource(busca); // repetir a coleta não duplica
+        collectionService.collectSource(busca);
 
         assertThat(jobs.findAll()).extracting(Job::getApplyUrl).containsExactlyInAnyOrder(
                 "https://example.com/vaga-de-java__1.aspx",
@@ -270,13 +262,11 @@ class CollectionServiceIngestTest {
         JobSource lista = aggregatorSource("trainees");
         JobSource home = aggregatorSource("home");
         String url = "https://example.com/2026/11/16/trainee-tecnologia-2027/";
-        // Texto do cartão com contagem regressiva: muda a cada dia
         collector.jobs.add(htmlJob("Trainee Tecnologia 2027 Fecha em 8 dias", url));
         collectionService.collectSource(lista);
         collector.jobs.clear();
         collector.jobs.add(htmlJob("Trainee Tecnologia 2027 Fecha em 7 dias", url));
         collectionService.collectSource(lista);
-        // Outra busca do mesmo site lista o mesmo link, já com o título lido na página da vaga
         collector.jobs.clear();
         collector.jobs.add(htmlJob("Programa Trainee Tecnologia 2027", url));
         collectionService.collectSource(home);
@@ -295,7 +285,6 @@ class CollectionServiceIngestTest {
                 Instant.now(), "Empresa Um"));
         collectionService.collectSource(linkedin);
 
-        // O anunciante editou o título; a outra busca mostra outro local e outro nome de empresa
         collector.jobs.clear();
         collector.jobs.add(new ExternalJob("li-7", "Desenvolvedor Java Júnior - Pagamentos", null, "Curitiba, PR",
                 "https://example.com/jobs/desenvolvedor-java-junior-pagamentos-7",
@@ -313,7 +302,6 @@ class CollectionServiceIngestTest {
         collector.jobs.add(external("100", "Desenvolvedor Java Júnior", JAVA_DESCRIPTION));
         collectionService.collectSource(greenhouse);
 
-        // Outra empresa pode usar o mesmo número de vaga no ATS dela
         collector.jobs.clear();
         collector.jobs.add(external("100", "Engenheiro de Software Júnior", JAVA_DESCRIPTION));
         collectionService.collectSource(outroQuadro);
@@ -323,7 +311,6 @@ class CollectionServiceIngestTest {
 
     @Test
     void doisAnunciosDeTituloIgualNaMesmaFonteNaoSeSobrescrevem() {
-        // Duas vagas com o mesmo título no mesmo quadro (times diferentes): viram uma só, com o conteúdo da primeira
         collector.jobs.add(external("201", "Engenheiro de Software Júnior", JAVA_DESCRIPTION + " Time de pagamentos."));
         collector.jobs.add(external("202", "Engenheiro de Software Júnior", JAVA_DESCRIPTION + " Time de crédito."));
 
@@ -334,7 +321,6 @@ class CollectionServiceIngestTest {
         Job job = only();
         assertThat(job.getExternalId()).isEqualTo("201");
         assertThat(job.getDescription()).endsWith("Time de pagamentos.");
-        // Antes, cada coleta gravava duas versões (um anúncio sobrescrevia o outro)
         assertThat(versions.findByJobIdOrderByCapturedAtDesc(job.getId())).isEmpty();
     }
 
@@ -344,12 +330,10 @@ class CollectionServiceIngestTest {
         collector.jobs.add(external("302", "Engenheiro de Software Júnior", JAVA_DESCRIPTION));
         collectionService.collectSource(greenhouse);
 
-        // O primeiro anúncio sai do quadro; o segundo, fundido na mesma vaga, continua publicado
         collector.jobs.removeIf(j -> j.externalId().equals("301"));
         collectionService.collectSource(greenhouse);
         assertThat(only().isOpen()).isTrue();
 
-        // Nenhum dos dois no quadro: aí sim a vaga é encerrada
         collector.jobs.clear();
         collector.jobs.add(external("999", "Analista de QA Júnior", JAVA_DESCRIPTION));
         collectionService.collectSource(greenhouse);
@@ -367,7 +351,6 @@ class CollectionServiceIngestTest {
         collector.jobs.add(posting("li-501", "Desenvolvedor Java Júnior - Trabalho Remoto | REF#308181", 5));
         collectionService.collectSource(linkedin);
 
-        // A empresa republica a mesma vaga com outro código e tira a antiga do ar
         collector.jobs.clear();
         collector.jobs.add(posting("li-502", "Desenvolvedor Java Júnior - Trabalho Remoto | REF#309348", 1));
         collectionService.collectSource(linkedin);
@@ -397,11 +380,9 @@ class CollectionServiceIngestTest {
 
     @Test
     void vagaRemotaAnunciadaEmVariasCidadesEUmaVagaSo() {
-        // Caso real (BairesDev): a mesma vaga remota publicada em três locais, cada anúncio com um código
         collector.jobs.add(postingIn("li-701", "Desenvolvedor Java Júnior - Trabalho Remoto | REF#309100", "São Paulo, SP"));
         collector.jobs.add(postingIn("li-702", "Desenvolvedor Java Júnior - Trabalho Remoto | REF#309101", "Rio de Janeiro e Região"));
         collector.jobs.add(postingIn("li-703", "Desenvolvedor Java Júnior - Trabalho Remoto | REF#309102", "Curitiba, PR"));
-        // Presencial em cidades diferentes continua sendo uma vaga por cidade
         collector.jobs.add(postingIn("li-711", "Analista de QA Júnior", "São Paulo, SP"));
         collector.jobs.add(postingIn("li-712", "Analista de QA Júnior", "Curitiba, PR"));
 
@@ -416,7 +397,6 @@ class CollectionServiceIngestTest {
         JobSource site = sources.save(new JobSource(linkedin.getCompanyId(), "Site de carreiras", SourceType.HTML,
                 "https://example.com/jobs", 900));
         String url = "https://example.com/jobs/backend-engineer-authentication-AbC123";
-        // Fonte que só informa o título: primeiro veio o texto inteiro do cartão
         collector.jobs.add(new ExternalJob(null, "Backend Engineer Authentication Brasil, BRA Full Time Technology Apply",
                 null, "Brasil", url, url, null, null));
         collectionService.collectSource(site);
@@ -428,7 +408,6 @@ class CollectionServiceIngestTest {
         assertThat(job.getTitle()).isEqualTo("Backend Engineer – Authentication");
         assertThat(versions.findByJobIdOrderByCapturedAtDesc(job.getId())).hasSize(1);
 
-        // Repetir a coleta com o mesmo título não grava outra versão
         collectionService.collectSource(site);
         assertThat(versions.findByJobIdOrderByCapturedAtDesc(job.getId())).hasSize(1);
     }

@@ -19,7 +19,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/admin/sources")
 public class SourceAdminController {
-
     private final JobSourceRepository sourceRepository;
     private final CollectionRunRepository runRepository;
     private final CollectionService collectionService;
@@ -41,7 +40,7 @@ public class SourceAdminController {
     @ResponseStatus(HttpStatus.CREATED)
     public JobSource create(@Valid @RequestBody CreateSourceRequest request) {
         int interval = request.pollingIntervalSeconds() != null
-                ? Math.max(300, request.pollingIntervalSeconds()) // intervalo mínimo de 5 minutos
+                ? Math.max(300, request.pollingIntervalSeconds())
                 : 900;
         JobSource source = new JobSource(request.companyId(), request.name(),
                 request.sourceType(), request.endpointUrl(), interval);
@@ -49,7 +48,6 @@ public class SourceAdminController {
         return sourceRepository.save(source);
     }
 
-    /** Coleta manual para diagnóstico (RF-004). */
     @PostMapping("/{id}/collect")
     public CollectionRun collectNow(@PathVariable UUID id) {
         JobSource source = sourceRepository.findById(id)

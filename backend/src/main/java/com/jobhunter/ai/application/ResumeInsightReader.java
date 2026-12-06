@@ -21,14 +21,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-/**
- * Lê um currículo do usuário com a IA e devolve SUGESTÕES (nada é gravado): competências com nível e trecho de
- * evidência, experiências, título e idiomas. Tudo que não tiver evidência literal no currículo é descartado —
- * a IA não pode inventar experiência. O usuário confirma o que entra no perfil.
- */
 @Service
 public class ResumeInsightReader {
-
     public static final String PROMPT_VERSION = "resume-1";
     private static final String OPEN = "<<<CURRICULO";
     private static final String CLOSE = "CURRICULO>>>";

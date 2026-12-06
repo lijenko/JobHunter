@@ -8,13 +8,8 @@ import com.jobhunter.personalization.infrastructure.UserJobMatchRepository;
 import com.jobhunter.personalization.infrastructure.UserJobStateRepository;
 import org.springframework.stereotype.Component;
 
-/**
- * Nota e visibilidade de uma vaga PARA UM USUÁRIO (user_job_matches / user_job_states). Vaga sem avaliação
- * materializada não passou no pré-filtro dele: sem nota e oculta.
- */
 @Component
 public class UserJobScores {
-
     public record Snapshot(Integer score, Integer devsecops, boolean visible) {
     }
 

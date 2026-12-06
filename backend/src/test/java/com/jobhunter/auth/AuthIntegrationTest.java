@@ -29,7 +29,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Login real: cadastro com convite, login por sessão, CSRF, redefinição de senha, limite de tentativas, papéis. */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:authtest;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "job-hunter.notifications.telegram.enabled=false",
@@ -40,7 +39,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.web.resources.static-locations=classpath:/static/"
 })
 class AuthIntegrationTest {
-
     @MockBean CollectionScheduler collectionScheduler;
     @MockBean PasswordResetNotifier resetNotifier;
 
@@ -58,7 +56,6 @@ class AuthIntegrationTest {
         return content.isBlank() ? null : json.readTree(content);
     }
 
-    /** O limite de tentativas conta por IP: cada cenário usa o próprio endereço. */
     private static org.springframework.test.web.servlet.request.RequestPostProcessor ip(String address) {
         return request -> {
             request.setRemoteAddr(address);
@@ -101,7 +98,6 @@ class AuthIntegrationTest {
                 .andExpect(jsonPath("$.role").value("USER"))
                 .andExpect(jsonPath("$.hasPassword").value(true));
 
-        // Escrita com sessão exige CSRF
         mvc.perform(post("/api/v1/applications").session(session).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"companyName\":\"X\",\"jobTitle\":\"Y\"}"))
                 .andExpect(status().isForbidden());
@@ -109,10 +105,8 @@ class AuthIntegrationTest {
                         .content("{\"companyName\":\"X\",\"jobTitle\":\"Y\"}"))
                 .andExpect(status().isCreated());
 
-        // Usuário comum não acessa administração
         mvc.perform(get("/api/v1/admin/sources").session(session)).andExpect(status().isForbidden());
 
-        // Troca de senha e logout
         mvc.perform(post("/api/v1/me/password").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"currentPassword\":\"senha-forte-123\",\"newPassword\":\"nova-senha-789\"}"))
                 .andExpect(status().isNoContent());
@@ -126,7 +120,6 @@ class AuthIntegrationTest {
     void donoEntraComAdminPasswordEAcessaAdministracao() throws Exception {
         mvc.perform(get("/api/v1/admin/sources").with(httpBasic("dono@auth.test", "senha-do-dono-123")))
                 .andExpect(status().isOk());
-        // Basic Auth (scripts) não depende de cookie: dispensa CSRF
         mvc.perform(post("/api/v1/applications").with(httpBasic("dono@auth.test", "senha-do-dono-123"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"companyName\":\"X\",\"jobTitle\":\"Y\"}"))
                 .andExpect(status().isCreated());
@@ -138,7 +131,6 @@ class AuthIntegrationTest {
     void redefinicaoDeSenhaPorTokenDeUsoUnico() throws Exception {
         register("dani@test.com", "senha-forte-123", "CONVITE-PILOTO", 201);
 
-        // E-mail inexistente também responde 202 (não revela contas)
         mvc.perform(post("/api/v1/auth/password/forgot").with(csrf()).with(ip("10.2.0.1")).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"ninguem@test.com\"}")).andExpect(status().isAccepted());
         mvc.perform(post("/api/v1/auth/password/forgot").with(csrf()).with(ip("10.2.0.1")).contentType(MediaType.APPLICATION_JSON)
@@ -150,7 +142,6 @@ class AuthIntegrationTest {
 
         mvc.perform(post("/api/v1/auth/password/reset").with(csrf()).with(ip("10.2.0.1")).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"token\":\"" + token + "\",\"newPassword\":\"senha-nova-456\"}")).andExpect(status().isNoContent());
-        // Uso único
         mvc.perform(post("/api/v1/auth/password/reset").with(csrf()).with(ip("10.2.0.1")).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"token\":\"" + token + "\",\"newPassword\":\"outra-senha-789\"}")).andExpect(status().isBadRequest());
 
@@ -164,7 +155,6 @@ class AuthIntegrationTest {
         for (int i = 0; i < 5; i++) {
             login("edu@test.com", "errada-" + i + "-xxxx", 401);
         }
-        // Excedeu: nem a senha certa entra até a janela passar
         login("edu@test.com", "senha-forte-123", 429);
     }
 
