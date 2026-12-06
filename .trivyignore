@@ -1,0 +1,3 @@
+# spring-webmvc 6.2.x: correção só no Spring Framework 7 (Spring Boot 4). O app não usa XsltView nem SSE com views.
+CVE-2026-47884
+CVE-2026-47890
