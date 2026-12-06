@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Job Hunter — Monitor de Vagas</title>
+<style>
+  :root {
+    --bg: #0d1117; --card: #161b22; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+    --green: #3fb950; --yellow: #d29922; --red: #f85149; --purple: #bc8cff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; }
+  header { background: var(--card); border-bottom: 1px solid var(--border); padding: 16px 24px;
+           display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
+  header h1 { font-size: 20px; } header h1 span { color: var(--accent); }
+  header .actions a { color: var(--muted); text-decoration: none; margin-left: 16px; font-size: 14px; }
+  header .actions a:hover { color: var(--text); }
+  .stats { display: flex; gap: 12px; padding: 16px 24px; flex-wrap: wrap; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px 20px; }
+  .stat .n { font-size: 24px; font-weight: 700; color: var(--accent); }
+  .stat .l { font-size: 12px; color: var(--muted); }
+  .filters { display: flex; gap: 10px; padding: 0 24px 16px; flex-wrap: wrap; align-items: center; }
+  .filters input, .filters select { background: var(--card); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 12px; border-radius: 6px; font-size: 14px; }
+  .filters input[type=text] { min-width: 240px; }
+  .filters label { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .jobs { padding: 0 24px 40px; display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; }
+  .job { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+         display: flex; flex-direction: column; gap: 8px; transition: border-color .15s; }
+  .job:hover { border-color: var(--accent); }
+  .job.urgent { border-color: var(--red); box-shadow: 0 0 0 1px var(--red) inset; }
+  .tag.urgent { background: #3d1d1d; color: var(--red); font-weight: 700; }
+  .tag.closed { background: #2d2d2d; color: var(--muted); text-decoration: line-through; }
+  .why select { margin-top: 6px; width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+                border-radius: 6px; padding: 6px; font-size: 13px; }
+  .job .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .job h3 { font-size: 15px; line-height: 1.35; }
+  .job .company { color: var(--accent); font-size: 13px; font-weight: 600; }
+  .score { min-width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+           font-weight: 700; font-size: 14px; border: 2px solid; }
+  .s-high { color: var(--green); border-color: var(--green); }
+  .s-mid  { color: var(--yellow); border-color: var(--yellow); }
+  .s-low  { color: var(--muted); border-color: var(--border); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { font-size: 11px; padding: 3px 9px; border-radius: 20px; background: #21262d; color: var(--muted); }
+  .tag.sen-JUNIOR, .tag.sen-TRAINEE { background: #1a3320; color: var(--green); }
+  .tag.sen-SENIOR, .tag.sen-STAFF, .tag.sen-PRINCIPAL { background: #3d1d1d; color: var(--red); }
+  .tag.sen-MID { background: #3b2e14; color: var(--yellow); }
+  .tag.sen-INTERN { background: #2d2136; color: var(--purple); }
+  .tag.mode-REMOTE { background: #16283b; color: var(--accent); }
+  .salary { color: var(--green); font-size: 13px; font-weight: 600; }
+  .contract { color: var(--yellow); font-size: 12px; }
+  .benefits { color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .job .foot { margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding-top: 8px; }
+  .apply { background: #1f6feb; color: #fff; text-decoration: none; font-size: 13px; font-weight: 600;
+           padding: 7px 16px; border-radius: 6px; }
+  .apply:hover { background: #388bfd; }
+  .fav { background: none; border: none; cursor: pointer; font-size: 18px; opacity: .45; }
+  .fav.on { opacity: 1; }
+  .empty { grid-column: 1/-1; text-align: center; color: var(--muted); padding: 60px 0; }
+  .count { color: var(--muted); font-size: 13px; margin-left: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎯 Job<span>Hunter</span></h1>
+  <div class="actions">
+    <a href="/api/v1/feedback/quality" target="_blank" title="Qualidade do ranking sobre as vagas que você rotulou">📊 Qualidade</a>
+    <a href="/app/#/settings">⚙ Configurações</a>
+    <a href="/h2-console" target="_blank">Banco</a>
+    <a href="/api/v1/stats" target="_blank">Stats</a>
+    <a href="#" onclick="logout(); return false;">Sair</a>
+  </div>
+</header>
+
+<div class="stats" id="stats"></div>
+
+<div class="filters">
+  <input type="text" id="q" placeholder="🔍 Buscar título, empresa, local...">
+  <select id="minScore">
+    <option value="0">Score: todos</option>
+    <option value="40">Score ≥ 40</option>
+    <option value="60" selected>Score ≥ 60</option>
+    <option value="75">Score ≥ 75</option>
+    <option value="90">Score ≥ 90</option>
+  </select>
+  <select id="seniority">
+    <option value="">Nível: todos</option>
+    <option value="JUNIOR">Júnior</option>
+    <option value="TRAINEE">Trainee</option>
+    <option value="MID">Pleno</option>
+    <option value="SENIOR">Senior</option>
+    <option value="UNKNOWN">Não identificado</option>
+  </select>
+  <select id="workMode">
+    <option value="">Modalidade: todas</option>
+    <option value="REMOTE">Remoto</option>
+    <option value="HYBRID">Híbrido</option>
+    <option value="ONSITE">Presencial</option>
+    <option value="UNKNOWN">Não informada</option>
+  </select>
+  <select id="country">
+    <option value="">País: todos</option>
+  </select>
+  <select id="company">
+    <option value="">Empresa: todas</option>
+  </select>
+  <select id="days">
+    <option value="7" selected>Últimos 7 dias</option>
+    <option value="30">Últimos 30 dias</option>
+    <option value="90">Últimos 90 dias</option>
+  </select>
+  <label><input type="checkbox" id="onlySalary"> Só com salário</label>
+  <label><input type="checkbox" id="onlyFav"> ⭐ Favoritas</label>
+  <span class="count" id="count"></span>
+</div>
+
+<div class="jobs" id="jobs"><div class="empty">Carregando vagas...</div></div>
+
+<script>
+// Sessão + CSRF: o servidor entrega o token no cookie XSRF-TOKEN; toda escrita o devolve no cabeçalho.
+// Sessão expirada (401) leva para a tela de login.
+const nativeFetch = window.fetch.bind(window);
+function xsrfToken() {
+  const m = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+window.fetch = (url, opts = {}) => {
+  const method = (opts.method || 'GET').toUpperCase();
+  const headers = Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, opts.headers);
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) headers['X-XSRF-TOKEN'] = xsrfToken();
+  return nativeFetch(url, Object.assign({}, opts, { headers, credentials: 'same-origin' })).then(r => {
+    if (r.status === 401) location.href = '/app/#/login';
+    return r;
+  });
+};
+async function logout() {
+  await fetch('/logout', { method: 'POST' });
+  location.href = '/app/#/login?logout';
+}
+let allJobs = [];
+
+/** Deriva o país da vaga a partir do texto de localização. */
+function countryOf(j) {
+  const l = (j.location || '').toLowerCase();
+  if (!l) return j.workMode === 'REMOTE' ? 'Remoto (sem local)' : 'Não informado';
+  if (/(brasil|brazil|\bsp\b|s[ãa]o paulo|rio de janeiro|belo horizonte|curitiba|porto alegre|recife|campinas|bras[íi]lia|florian[óo]polis|salvador|fortaleza|goi[âa]nia|manaus|joinville|barueri|osasco|blumenau|maring[áa]|uberl[âa]ndia|s[ãa]o carlos|sorocaba|santo andr[ée]|niter[óo]i|jundia[íi])/.test(l)) return 'Brasil';
+  if (/(argentina|buenos aires)/.test(l)) return 'Argentina';
+  if (/(m[ée]xico|mexico|cdmx|guadalajara|monterrey)/.test(l)) return 'México';
+  if (/(col[oô]mbia|colombia|bogot[áa]|medell[íi]n)/.test(l)) return 'Colômbia';
+  if (/(chile|santiago)/.test(l)) return 'Chile';
+  if (/(uruguai|uruguay|montevid)/.test(l)) return 'Uruguai';
+  if (/(portugal|lisboa|lisbon)/.test(l)) return 'Portugal';
+  if (/(espanha|spain|madrid|barcelona)/.test(l)) return 'Espanha';
+  if (/(estados unidos|united states|\busa\b|new york|austin|california|seattle|miami)/.test(l)) return 'EUA';
+  if (/(alemanha|germany|berlin|munich)/.test(l)) return 'Alemanha';
+  if (/(reino unido|united kingdom|\buk\b|london)/.test(l)) return 'Reino Unido';
+  if (/(remote|remoto|anywhere|home ?office)/.test(l)) return 'Remoto (sem local)';
+  return 'Outro';
+}
+
+async function loadStats() {
+  const s = await (await fetch('/api/v1/stats')).json();
+  document.getElementById('stats').innerHTML = `
+    <div class="stat"><div class="n">${s.totalJobs}</div><div class="l">vagas monitoradas</div></div>
+    <div class="stat"><div class="n">${s.newLast24h}</div><div class="l">novas em 24 h</div></div>
+    <div class="stat"><div class="n">${s.highCompatibility}</div><div class="l">score ≥ 80</div></div>
+    <div class="stat"><div class="n">${s.applicationsActive}</div><div class="l">candidaturas ativas</div></div>
+    <div class="stat"><div class="n">${s.interviewsInProgress}</div><div class="l">em entrevista</div></div>
+    <div class="stat"><div class="n">${s.notificationsDelivered}</div><div class="l">notificações enviadas</div></div>`;
+}
+
+async function loadJobs() {
+  const days = document.getElementById('days').value;
+  const pages = [];
+  let page = 0, totalPages = 1;
+  while (page < totalPages && page < 10) {
+    const r = await (await fetch(`/api/v1/jobs/recent?days=${days}&size=200&page=${page}&sort=matchScore,desc`)).json();
+    pages.push(...r.content);
+    totalPages = r.totalPages; page++;
+  }
+  allJobs = pages;
+  await loadLabels(allJobs.map(j => j.id));
+  render();
+}
+
+/** Rótulos 👍/👎 do usuário (conjunto para medir a qualidade do ranking). */
+let labels = {};
+let reasons = [];
+async function loadLabels(ids) {
+  labels = {};
+  for (let i = 0; i < ids.length; i += 150) {
+    const chunk = ids.slice(i, i + 150);
+    if (!chunk.length) continue;
+    const r = await fetch(`/api/v1/feedback/labels?jobIds=${chunk.join(',')}`);
+    if (r.ok) Object.assign(labels, await r.json());
+  }
+  if (!reasons.length) {
+    const r = await fetch('/api/v1/feedback/reasons');
+    if (r.ok) reasons = (await r.json()).filter(x => x.value !== 'GOOD_MATCH');
+  }
+}
+
+async function rate(id, label, reason) {
+  const same = labels[id] === label && !reason;
+  const r = same
+    ? await fetch(`/api/v1/jobs/${id}/feedback`, { method: 'DELETE' })
+    : await fetch(`/api/v1/jobs/${id}/feedback`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label, reason: reason || (label === 'RELEVANT' ? 'GOOD_MATCH' : null) })
+      });
+  if (r.ok) {
+    if (same) delete labels[id]; else labels[id] = label;
+  }
+  render();
+}
+
+function askReason(id) {
+  const box = document.getElementById(`why-${id}`);
+  box.innerHTML = `<select onchange="if (this.value) rate('${id}', 'IRRELEVANT', this.value)">
+      <option value="">Por que não serve?</option>
+      ${reasons.map(r => `<option value="${r.value}">${esc(r.label)}</option>`).join('')}
+    </select>`;
+  box.querySelector('select').focus();
+}
+
+/** Filtros atuais lidos da tela. */
+function currentFilters() {
+  return {
+    q: document.getElementById('q').value.toLowerCase(),
+    minScore: +document.getElementById('minScore').value,
+    sen: document.getElementById('seniority').value,
+    mode: document.getElementById('workMode').value,
+    country: document.getElementById('country').value,
+    company: document.getElementById('company').value,
+    onlySalary: document.getElementById('onlySalary').checked,
+    onlyFav: document.getElementById('onlyFav').checked
+  };
+}
+
+/**
+ * Aplica os filtros a uma vaga. O parâmetro "skip" permite ignorar um filtro
+ * específico — usado para calcular as opções facetadas de cada dropdown.
+ */
+function matches(j, f, skip) {
+  return (j.matchScore ?? 0) >= f.minScore &&
+    (!f.sen || j.seniority === f.sen) &&
+    (!f.mode || j.workMode === f.mode) &&
+    (skip === 'country' || !f.country || countryOf(j) === f.country) &&
+    (skip === 'company' || !f.company || (j.company || '—') === f.company) &&
+    (!f.onlySalary || j.salaryInfo) &&
+    (!f.onlyFav || j.favorite) &&
+    (!f.q || `${j.title} ${j.company} ${j.location}`.toLowerCase().includes(f.q));
+}
+
+/**
+ * Dropdowns facetados: as opções e contagens de País e Empresa refletem
+ * o conjunto já filtrado pelos DEMAIS critérios (score, nível, busca etc.).
+ * Ex.: score ≥ 60 com 44 vagas → o dropdown de Empresa lista só essas 44.
+ */
+function populateDropdowns(f) {
+  const countrySel = document.getElementById('country');
+  const companySel = document.getElementById('company');
+
+  const countries = {}, companies = {};
+  allJobs.forEach(j => {
+    if (matches(j, f, 'country')) {
+      const c = countryOf(j);
+      countries[c] = (countries[c] || 0) + 1;
+    }
+    if (matches(j, f, 'company')) {
+      const e = j.company || '—';
+      companies[e] = (companies[e] || 0) + 1;
+    }
+  });
+
+  countrySel.innerHTML = '<option value="">País: todos</option>' +
+    Object.entries(countries).sort((a, b) => b[1] - a[1])
+      .map(([c, n]) => `<option value="${escAttr(c)}">${c} (${n})</option>`).join('');
+  companySel.innerHTML = '<option value="">Empresa: todas</option>' +
+    Object.entries(companies).sort((a, b) => b[1] - a[1])
+      .map(([c, n]) => `<option value="${escAttr(c)}">${c} (${n})</option>`).join('');
+
+  // Restaura seleção se ainda existir no conjunto filtrado
+  countrySel.value = countries[f.country] !== undefined ? f.country : '';
+  companySel.value = companies[f.company] !== undefined ? f.company : '';
+}
+
+function render() {
+  const f = currentFilters();
+  populateDropdowns(f);
+  // Relê após o repovoamento (seleção pode ter sido resetada)
+  f.country = document.getElementById('country').value;
+  f.company = document.getElementById('company').value;
+
+  const filtered = allJobs.filter(j => matches(j, f, null))
+    .sort((a, b) => (b.urgent === true) - (a.urgent === true));
+
+  document.getElementById('count').textContent = `${filtered.length} vaga(s)`;
+  const el = document.getElementById('jobs');
+  if (!filtered.length) { el.innerHTML = '<div class="empty">Nenhuma vaga com esses filtros.</div>'; return; }
+
+  el.innerHTML = filtered.map(j => {
+    const cls = (j.matchScore ?? 0) >= 75 ? 's-high' : (j.matchScore ?? 0) >= 55 ? 's-mid' : 's-low';
+    const pub = j.publishedAt ? new Date(j.publishedAt).toLocaleDateString('pt-BR') : null;
+    return `<div class="job ${j.urgent ? 'urgent' : ''}">
+      <div class="top">
+        <div>
+          <div class="company">${esc(j.company ?? '—')}</div>
+          <h3>${esc(j.title)}</h3>
+        </div>
+        <div class="score ${cls}">${j.matchScore ?? '–'}</div>
+      </div>
+      <div class="tags">
+        ${j.urgent ? '<span class="tag urgent">🚨 URGÊNCIA</span>' : ''}
+        ${j.status === 'CLOSED' ? '<span class="tag closed">⛔ Encerrada</span>' : ''}
+        ${j.devsecopsScore != null ? `<span class="tag">🛡 DevSecOps ${j.devsecopsScore}</span>` : ''}
+        ${j.seniority ? `<span class="tag sen-${j.seniority}">${j.seniority}</span>` : ''}
+        ${j.workMode ? `<span class="tag mode-${j.workMode}">${j.workMode}</span>` : ''}
+        ${j.location ? `<span class="tag">📍 ${esc(j.location.substring(0,45))}</span>` : ''}
+        <span class="tag">🌎 ${countryOf(j)}</span>
+      </div>
+      ${j.salaryInfo ? `<div class="salary">💰 ${esc(j.salaryInfo)}</div>` : ''}
+      ${j.contractInfo ? `<div class="contract">📆 ${esc(j.contractInfo)}</div>` : ''}
+      ${j.benefits ? `<div class="benefits">🎁 ${esc(j.benefits)}</div>` : ''}
+      <div class="meta">
+        ${pub ? `🗓 Publicada: <b>${pub}</b> · ` : ''}Descoberta: ${new Date(j.firstSeenAt).toLocaleString('pt-BR')}
+      </div>
+      <div class="foot">
+        <a class="apply" href="${j.applyUrl}" target="_blank" rel="noopener">Candidatar-se →</a>
+        <span>
+          <button class="fav ${labels[j.id] === 'RELEVANT' ? 'on' : ''}" title="Boa vaga para mim" onclick="rate('${j.id}', 'RELEVANT')">👍</button>
+          <button class="fav ${labels[j.id] === 'IRRELEVANT' ? 'on' : ''}" title="Não serve (escolha o motivo)" onclick="${labels[j.id] === 'IRRELEVANT' ? `rate('${j.id}', 'IRRELEVANT')` : `askReason('${j.id}')`}">👎</button>
+          <button class="fav" title="Registrar no Kanban de candidaturas" onclick="track('${j.id}', this)">📋</button>
+          <button class="fav" title="Descartar vaga" onclick="discard('${j.id}')">🗑</button>
+          <button class="fav ${j.favorite ? 'on' : ''}" onclick="toggleFav('${j.id}', ${j.favorite})">⭐</button>
+        </span>
+      </div>
+      <div class="why" id="why-${j.id}"></div>
+    </div>`;
+  }).join('');
+}
+
+async function discard(id) {
+  if (!confirm('Descartar esta vaga? Ela some do painel (pode ser restaurada pela API).')) return;
+  await fetch(`/api/v1/jobs/${id}/discard`, { method: 'POST' });
+  allJobs = allJobs.filter(j => j.id !== id);
+  render();
+  loadStats();
+}
+
+async function track(id, button) {
+  const r = await fetch(`/api/v1/applications/from-job/${id}`, { method: 'POST' });
+  button.textContent = r.ok ? '✅' : '⚠️';
+  button.title = r.ok ? 'Registrada no Kanban (status: Vaga salva)' : 'Falha ao registrar';
+  loadStats();
+}
+
+async function toggleFav(id, isFav) {
+  await fetch(`/api/v1/jobs/${id}/favorite`, { method: isFav ? 'DELETE' : 'POST' });
+  const job = allJobs.find(j => j.id === id);
+  if (job) job.favorite = !isFav;
+  render();
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; }
+function escAttr(s) { return (s ?? '').replace(/"/g, '&quot;'); }
+
+['q','minScore','seniority','workMode','country','company','onlySalary','onlyFav'].forEach(id =>
+  document.getElementById(id).addEventListener('input', render));
+document.getElementById('days').addEventListener('change', loadJobs);
+
+loadStats();
+loadJobs();
+setInterval(() => { loadStats(); loadJobs(); }, 120000); // atualiza a cada 2 min
+</script>
+</body>
+</html>
+
