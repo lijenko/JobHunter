@@ -52,7 +52,8 @@ Variáveis disponíveis em [`.env.example`](.env.example).
 
 Todo push e pull request passa pelo workflow [`ci.yml`](.github/workflows/ci.yml). O job **Quality gate** só fica
 verde se todas as etapas passarem e é o check obrigatório da branch `main` (ruleset em
-[`.github/rulesets/main.json`](.github/rulesets/main.json)). Com ele vermelho, o merge fica bloqueado.
+[`.github/rulesets/main.json`](.github/rulesets/main.json)). Com ele vermelho, o pull request não pode ser mergeado;
+só o administrador do repositório pode ignorar a regra.
 
 ```mermaid
 flowchart LR
@@ -73,7 +74,7 @@ flowchart LR
 | Etapa | Ferramenta | Quando falha | OWASP Top 10 (2025) |
 |---|---|---|---|
 | SAST | Semgrep (`p/java`, `p/typescript`, `p/react`, `p/owasp-top-ten`, `p/dockerfile`) | Achado de severidade ERROR | A01 Controle de acesso, A05 Injeção, A04 Falhas criptográficas |
-| Segredos | gitleaks (histórico completo) | Qualquer credencial no código ou no histórico | A04 Falhas criptográficas, A07 Falhas de autenticação |
+| Segredos | gitleaks (histórico completo), secret scanning e push protection do GitHub | Qualquer credencial no código ou no histórico | A04 Falhas criptográficas, A07 Falhas de autenticação |
 | SCA | Dependency Review (PR), Trivy fs, npm audit | Dependência com CVE alta ou crítica com correção disponível | A03 Cadeia de suprimentos de software |
 | SCA agendado | OWASP Dependency-Check ([`dependency-check.yml`](.github/workflows/dependency-check.yml)) | CVSS ≥ 7 (semanal e a cada mudança no `pom.xml`) | A03 Cadeia de suprimentos de software |
 | Atualizações | Dependabot agrupado por ecossistema | — | A03 Cadeia de suprimentos de software |
@@ -85,13 +86,8 @@ Controles na própria aplicação: CSRF com cookie e header, sessão com cookie 
 limite de tentativas de login, Content-Security-Policy no app React, `Referrer-Policy` e `Permissions-Policy`,
 console do H2 desligado por padrão.
 
-Para ativar a proteção da `main` (requer o GitHub CLI autenticado):
-
-```bash
-gh api repos/lijenko/JobHunter/rulesets --method POST --input .github/rulesets/main.json
-```
-
-O Dependency-Check fica bem mais rápido com uma chave gratuita da NVD no secret `NVD_API_KEY`.
+O Dependency-Check precisa de uma chave gratuita da NVD no secret `NVD_API_KEY`. Sem ela a NVD limita as requisições
+e a base não baixa, então o workflow só registra um aviso e não faz a análise.
 
 ## Infraestrutura (AWS)
 
