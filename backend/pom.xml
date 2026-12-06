@@ -23,7 +23,7 @@
         <postgresql.version>42.7.15</postgresql.version>
         <jsoup.version>1.24.1</jsoup.version>
         <pdfbox.version>3.0.8</pdfbox.version>
-        <dependency-check.version>12.2.2</dependency-check.version>
+        <dependency-check.version>13.0.0</dependency-check.version>
     </properties>
 
     <dependencies>
