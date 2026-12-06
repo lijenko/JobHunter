@@ -32,7 +32,7 @@ import org.springframework.security.web.header.writers.DelegatingRequestMatcherH
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
-import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 import java.io.IOException;
@@ -44,6 +44,9 @@ public class SecurityConfig {
     static final String LOGIN_PAGE = "/app/#/login";
     static final String HOME_PAGE = "/app/#/radar";
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "TRACE", "OPTIONS");
+    static final String APP_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            + "img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; "
+            + "base-uri 'self'; frame-ancestors 'self'; form-action 'self' https://accounts.google.com";
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, AttemptLimiter limiter, AuthService authService,
@@ -60,7 +63,14 @@ public class SecurityConfig {
                                 && !hasBasicAuth(request))
                         .ignoringRequestMatchers(new AntPathRequestMatcher("/h2-console/**")))
                 .addFilterBefore(new AuthRateLimitFilter(limiter), CsrfFilter.class)
-                .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
+                .headers(headers -> headers
+                        .frameOptions(frame -> frame.sameOrigin())
+                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                        .addHeaderWriter(new StaticHeadersWriter("Permissions-Policy",
+                                "camera=(), microphone=(), geolocation=(), payment=()"))
+                        .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                                new NegatedRequestMatcher(new AntPathRequestMatcher("/h2-console/**")),
+                                new StaticHeadersWriter("Content-Security-Policy", APP_CSP))))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/error", "/favicon.ico", "/login",
                                 "/app", "/app/", "/app/**", "/api/v1/auth/**", "/oauth2/**", "/login/oauth2/**").permitAll()
