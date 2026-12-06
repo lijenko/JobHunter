@@ -77,7 +77,7 @@ flowchart LR
 | SCA | Dependency Review (PR), Trivy fs, npm audit | Dependência com CVE alta ou crítica com correção disponível | A03 Cadeia de suprimentos de software |
 | SCA agendado | OWASP Dependency-Check ([`dependency-check.yml`](.github/workflows/dependency-check.yml)) | CVSS ≥ 7 (semanal e a cada mudança no `pom.xml`) | A03 Cadeia de suprimentos de software |
 | Atualizações | Dependabot agrupado por ecossistema | — | A03 Cadeia de suprimentos de software |
-| Contêiner | Trivy na imagem final | CVE alta ou crítica corrigível no SO ou nas bibliotecas | A03 Cadeia de suprimentos, A02 Configuração incorreta |
+| Contêiner | Trivy na imagem final | CVE alta ou crítica corrigível no SO ou nas bibliotecas (exceções justificadas em [`.trivyignore`](.trivyignore)) | A03 Cadeia de suprimentos, A02 Configuração incorreta |
 | DAST | OWASP ZAP baseline na aplicação rodando | Falta de CSP, X-Frame-Options ou X-Content-Type-Options ([`.zap/rules.tsv`](.zap/rules.tsv)) | A02 Configuração incorreta, A05 Injeção (XSS) |
 | IaC | `terraform validate`, Checkov, Trivy config | Recurso sem criptografia, público ou sem logs | A02 Configuração incorreta, A09 Falhas de log e alerta |
 
