@@ -105,7 +105,7 @@ job-hunter:
       company: 10        # empresa e oportunidades de crescimento
       location: 5        # modelo de trabalho e localização
   closure:
-    # Fontes com feed completo (Greenhouse, Lever): vaga ausente numa coleta bem-sucedida = encerrada.
+    # Fontes com feed completo (Greenhouse, Lever, Ashby): vaga ausente numa coleta bem-sucedida = encerrada.
     # Demais fontes (buscas): vaga não vista há N dias = provavelmente encerrada.
     stale-after-days: 21
     worker-delay-ms: 21600000   # verificação de vagas inativas a cada 6 h
@@ -165,6 +165,24 @@ job-hunter:
       - Microsoft
       - Amazon
       - AWS
+      # Top tech brasileiras (lista Flywheelos)
+      - iFood
+      - QuintoAndar
+      - Quinto Andar
+      - PicPay
+      - CloudWalk
+      - InfinitePay
+      - Tractian
+      - Enter
+      - Neospace
+      - Decade
+      - Rivio
+      - A5X
+      - Alice
+      - Mombak
+      - Flash
+      - Wellhub
+      - Gympass
   notifications:
     # Worker envia notificações pendentes a cada 15 minutos.
     # Vagas já notificadas nunca são reenviadas (flag notified + status DELIVERED).

@@ -183,6 +183,12 @@ public class Job {
     public void setBenefits(String benefits) { this.benefits = benefits; }
     public void setClosedAt(Instant closedAt) { this.closedAt = closedAt; }
     public void setTitle(String title) { this.title = title; }
+
+    /** A vaga passa a apontar para outro anúncio da mesma fonte (republicação com novo id). */
+    public void repointTo(UUID sourceId, String externalId) {
+        this.sourceId = sourceId;
+        this.externalId = externalId;
+    }
     public void setCareerTrack(String careerTrack) { this.careerTrack = careerTrack; }
     public void setOpportunityType(String opportunityType) { this.opportunityType = opportunityType; }
     public void setSalaryMin(Integer salaryMin) { this.salaryMin = salaryMin; }
