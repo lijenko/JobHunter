@@ -337,8 +337,8 @@ class CollectionServiceIngestTest {
         collector.jobs.clear();
         collector.jobs.add(external("999", "Analista de QA Júnior", JAVA_DESCRIPTION));
         collectionService.collectSource(greenhouse);
-        assertThat(jobs.findBySourceIdAndExternalId(greenhouse.getId(), "301").orElseThrow().getStatus())
-                .isEqualTo(JobStatus.CLOSED);
+        assertThat(jobs.findAll()).filteredOn(j -> !"999".equals(j.getExternalId()))
+                .singleElement().extracting(Job::getStatus).isEqualTo(JobStatus.CLOSED);
     }
 
     private ExternalJob posting(String id, String title, int daysAgo) {
