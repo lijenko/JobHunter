@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Job Hunter — Monitor de Vagas</title>
+<title>Job Hunter: monitor de vagas</title>
 <style>
   :root {
     --bg: #0d1117; --card: #161b22; --border: #30363d;
@@ -66,10 +66,10 @@
 </head>
 <body>
 <header>
-  <h1>🎯 Job<span>Hunter</span></h1>
+  <h1>Job <span>Hunter</span></h1>
   <div class="actions">
-    <a href="/api/v1/feedback/quality" target="_blank" title="Qualidade do ranking sobre as vagas que você rotulou">📊 Qualidade</a>
-    <a href="/app/#/settings">⚙ Configurações</a>
+    <a href="/api/v1/feedback/quality" target="_blank" title="Qualidade do ranking sobre as vagas que você rotulou">Qualidade</a>
+    <a href="/app/#/settings">Configurações</a>
     <a href="/h2-console" target="_blank">Banco</a>
     <a href="/api/v1/stats" target="_blank">Stats</a>
     <a href="#" onclick="logout(); return false;">Sair</a>
@@ -79,7 +79,7 @@
 <div class="stats" id="stats"></div>
 
 <div class="filters">
-  <input type="text" id="q" placeholder="🔍 Buscar título, empresa, local...">
+  <input type="text" id="q" placeholder="Buscar título, empresa, local...">
   <select id="minScore">
     <option value="0">Score: todos</option>
     <option value="40">Score ≥ 40</option>
@@ -114,7 +114,7 @@
     <option value="90">Últimos 90 dias</option>
   </select>
   <label><input type="checkbox" id="onlySalary"> Só com salário</label>
-  <label><input type="checkbox" id="onlyFav"> ⭐ Favoritas</label>
+  <label><input type="checkbox" id="onlyFav"> Favoritas</label>
   <span class="count" id="count"></span>
 </div>
 
@@ -315,22 +315,22 @@ function render() {
         <div class="score ${cls}">${j.matchScore ?? '–'}</div>
       </div>
       <div class="tags">
-        ${j.urgent ? '<span class="tag urgent">🚨 URGÊNCIA</span>' : ''}
-        ${j.status === 'CLOSED' ? '<span class="tag closed">⛔ Encerrada</span>' : ''}
-        ${j.devsecopsScore != null ? `<span class="tag">🛡 DevSecOps ${j.devsecopsScore}</span>` : ''}
+        ${j.urgent ? '<span class="tag urgent">URGENTE</span>' : ''}
+        ${j.status === 'CLOSED' ? '<span class="tag closed">Encerrada</span>' : ''}
+        ${j.devsecopsScore != null ? `<span class="tag">DevSecOps ${j.devsecopsScore}</span>` : ''}
         ${j.seniority ? `<span class="tag sen-${j.seniority}">${j.seniority}</span>` : ''}
         ${j.workMode ? `<span class="tag mode-${j.workMode}">${j.workMode}</span>` : ''}
-        ${j.location ? `<span class="tag">📍 ${esc(j.location.substring(0,45))}</span>` : ''}
-        <span class="tag">🌎 ${countryOf(j)}</span>
+        ${j.location ? `<span class="tag">${esc(j.location.substring(0,45))}</span>` : ''}
+        <span class="tag">${countryOf(j)}</span>
       </div>
-      ${j.salaryInfo ? `<div class="salary">💰 ${esc(j.salaryInfo)}</div>` : ''}
-      ${j.contractInfo ? `<div class="contract">📆 ${esc(j.contractInfo)}</div>` : ''}
-      ${j.benefits ? `<div class="benefits">🎁 ${esc(j.benefits)}</div>` : ''}
+      ${j.salaryInfo ? `<div class="salary">Salário: ${esc(j.salaryInfo)}</div>` : ''}
+      ${j.contractInfo ? `<div class="contract">Contrato: ${esc(j.contractInfo)}</div>` : ''}
+      ${j.benefits ? `<div class="benefits">Benefícios: ${esc(j.benefits)}</div>` : ''}
       <div class="meta">
-        ${pub ? `🗓 Publicada: <b>${pub}</b> · ` : ''}Descoberta: ${new Date(j.firstSeenAt).toLocaleString('pt-BR')}
+        ${pub ? `Publicada: <b>${pub}</b> · ` : ''}Descoberta: ${new Date(j.firstSeenAt).toLocaleString('pt-BR')}
       </div>
       <div class="foot">
-        <a class="apply" href="${j.applyUrl}" target="_blank" rel="noopener">Candidatar-se →</a>
+        <a class="apply" href="${j.applyUrl}" target="_blank" rel="noopener">Candidatar-se</a>
         <span>
           <button class="fav ${labels[j.id] === 'RELEVANT' ? 'on' : ''}" title="Boa vaga para mim" onclick="rate('${j.id}', 'RELEVANT')">👍</button>
           <button class="fav ${labels[j.id] === 'IRRELEVANT' ? 'on' : ''}" title="Não serve (escolha o motivo)" onclick="${labels[j.id] === 'IRRELEVANT' ? `rate('${j.id}', 'IRRELEVANT')` : `askReason('${j.id}')`}">👎</button>
@@ -354,7 +354,7 @@ async function discard(id) {
 
 async function track(id, button) {
   const r = await fetch(`/api/v1/applications/from-job/${id}`, { method: 'POST' });
-  button.textContent = r.ok ? '✅' : '⚠️';
+  button.textContent = r.ok ? 'Salva' : 'Erro';
   button.title = r.ok ? 'Registrada no Kanban (status: Vaga salva)' : 'Falha ao registrar';
   loadStats();
 }

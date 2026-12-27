@@ -163,7 +163,7 @@ public class UserSettingsService {
             }
             result.rejections().forEach(r -> byRule.merge(r.rule(), 1, Integer::sum));
             if (current != null && current.isVisible() && examples.size() < 8) {
-                examples.add(job.getTitle() + " — " + result.reason());
+                examples.add(job.getTitle() + ": " + result.reason());
             }
         }
         return new Preview(evaluated, currentlyVisible, visible, evaluated - visible, byRule, examples);

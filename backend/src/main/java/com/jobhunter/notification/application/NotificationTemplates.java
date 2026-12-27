@@ -23,52 +23,52 @@ public class NotificationTemplates {
     }
 
     public String newJobMessage(Job job, Company company, int score, List<String> matchReasons) {
-        return buildMessage("🚀 Nova vaga encontrada!\n\n", job, company, score, matchReasons);
+        return buildMessage("Nova vaga encontrada\n\n", job, company, score, matchReasons);
     }
 
     public String urgentJobMessage(Job job, Company company, int score, List<String> matchReasons) {
-        return buildMessage("🚨🚨 URGÊNCIA 🚨🚨\n"
-                + "Vaga da busca prioritária (empresa-alvo + cargo de entrada) — candidate-se o quanto antes!\n\n",
+        return buildMessage("🚨 URGENTE\n"
+                + "Vaga da busca prioritária (empresa-alvo e cargo de entrada). Candidate-se o quanto antes.\n\n",
                 job, company, score, matchReasons);
     }
 
     private String buildMessage(String header, Job job, Company company, int score, List<String> matchReasons) {
         StringBuilder sb = new StringBuilder();
         sb.append(header);
-        sb.append("🏢 Empresa: ").append(company != null ? company.getName() : "—").append("\n");
-        sb.append("💼 Cargo: ").append(job.getTitle()).append("\n");
-        sb.append("📊 Match: ").append(score).append("/100\n");
+        sb.append("Empresa: ").append(company != null ? company.getName() : "não informada").append("\n");
+        sb.append("Cargo: ").append(job.getTitle()).append("\n");
+        sb.append("Nota: ").append(score).append("/100\n");
         if (job.getSeniority() != null) {
-            sb.append("🎯 Nível: ").append(job.getSeniority()).append("\n");
+            sb.append("Nível: ").append(job.getSeniority()).append("\n");
         }
         if (job.getLocation() != null && !job.getLocation().isBlank()) {
-            sb.append("📍 Local: ").append(job.getLocation()).append("\n");
+            sb.append("Local: ").append(job.getLocation()).append("\n");
         }
         if (job.getPublishedAt() != null) {
             var formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
                     .withZone(ZoneId.of("America/Sao_Paulo"));
-            sb.append("🗓 Publicada em: ").append(formatter.format(job.getPublishedAt())).append("\n");
+            sb.append("Publicada em: ").append(formatter.format(job.getPublishedAt())).append("\n");
         }
         if (job.getWorkMode() != null) {
-            sb.append("🏠 Modalidade: ").append(job.getWorkMode()).append("\n");
+            sb.append("Modalidade: ").append(job.getWorkMode()).append("\n");
         }
         if (job.getSalaryInfo() != null && !job.getSalaryInfo().isBlank()) {
-            sb.append("💰 Salário: ").append(job.getSalaryInfo()).append("\n");
+            sb.append("Salário: ").append(job.getSalaryInfo()).append("\n");
         }
         if (job.getSalaryMin() == null) {
-            sb.append("💰 ").append(salaryLine(salaries.estimate(job))).append("\n");
+            sb.append(salaryLine(salaries.estimate(job))).append("\n");
         }
         if (job.getContractInfo() != null && !job.getContractInfo().isBlank()) {
-            sb.append("📆 Contrato: ").append(job.getContractInfo()).append("\n");
+            sb.append("Contrato: ").append(job.getContractInfo()).append("\n");
         }
         if (job.getBenefits() != null && !job.getBenefits().isBlank()) {
-            sb.append("🎁 Benefícios: ").append(job.getBenefits()).append("\n");
+            sb.append("Benefícios: ").append(job.getBenefits()).append("\n");
         }
         if (matchReasons != null && !matchReasons.isEmpty()) {
-            sb.append("\n✅ Principais matches:\n");
+            sb.append("\nPor que combina com você:\n");
             matchReasons.stream().limit(6).forEach(r -> sb.append("• ").append(r).append("\n"));
         }
-        sb.append("\n🔗 Candidatar-se: ").append(job.getApplyUrl());
+        sb.append("\nCandidatar-se: ").append(job.getApplyUrl());
         return sb.toString();
     }
 }

@@ -69,7 +69,7 @@ public final class JobPreferenceFilter {
 
         if (checkScore && (score == null || score < p.minScore())) {
             rejections.add(new Rejection(Rule.SCORE,
-                    "Score " + (score == null ? "—" : score) + " abaixo do mínimo " + p.minScore()));
+                    "Score " + (score == null ? "não calculada" : score) + " abaixo do mínimo " + p.minScore()));
         }
 
         Seniority seniority = job.getSeniority() == null ? Seniority.UNKNOWN : job.getSeniority();

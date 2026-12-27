@@ -66,7 +66,7 @@ public class MeController {
 
     @GetMapping("/export")
     public ResponseEntity<Map<String, Object>> export() {
-        String file = "headhunter-meus-dados-" + LocalDate.now() + ".json";
+        String file = "job-hunter-meus-dados-" + LocalDate.now() + ".json";
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + file + "\"")
                 .body(data.export(accounts.current()));

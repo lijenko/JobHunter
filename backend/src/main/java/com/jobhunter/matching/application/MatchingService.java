@@ -342,7 +342,7 @@ public class MatchingService {
 
         List<String> reasons = new ArrayList<>();
         for (Criterion c : criteria) {
-            reasons.add(c.label() + ": " + c.points() + "/" + Math.round(c.weight()) + " — " + c.detail());
+            reasons.add(c.label() + " (" + c.points() + "/" + Math.round(c.weight()) + "): " + c.detail());
         }
         reasons.addAll(penalties);
 

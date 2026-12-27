@@ -13,7 +13,7 @@ function useProviders() {
 }
 
 function operator(p: AuthProviders | null) {
-  return p?.operatorName?.trim() || 'o operador desta instância do HeadHunter AI'
+  return p?.operatorName?.trim() || 'o operador desta instância do Job Hunter'
 }
 
 function contact(p: AuthProviders | null): ReactNode {
@@ -31,7 +31,7 @@ function LegalLayout({ title, version, children }: { title: string; version: str
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
       <Link to="/login" className="text-sm text-slate-400 hover:text-white">
-        ← HeadHunter AI
+        ← Job Hunter
       </Link>
       <h1 className="mt-4 text-2xl font-semibold">{title}</h1>
       <p className="mt-1 text-sm text-slate-500">Versão {version ?? '—'}</p>
@@ -47,7 +47,7 @@ export function TermsPage() {
   return (
     <LegalLayout title="Termos de uso" version={p?.termsVersion}>
       <p>
-        O HeadHunter AI é um serviço de apoio à busca de emprego em tecnologia, operado por {operator(p)}. Ao criar uma
+        O Job Hunter é um serviço de apoio à busca de emprego em tecnologia, operado por {operator(p)}. Ao criar uma
         conta, você concorda com estes termos e com a <Link className="text-sky-300 hover:underline" to="/privacy">política de privacidade</Link>.
       </p>
       <h2>1. O que o serviço faz</h2>
@@ -95,7 +95,7 @@ export function PrivacyPage() {
   return (
     <LegalLayout title="Política de privacidade" version={p?.termsVersion}>
       <p>
-        Esta política explica como {operator(p)} (controlador) trata os seus dados pessoais no HeadHunter AI, conforme a
+        Esta política explica como {operator(p)} (controlador) trata os seus dados pessoais no Job Hunter, conforme a
         Lei Geral de Proteção de Dados (Lei 13.709/2018).
       </p>
       <h2>1. Dados que tratamos</h2>
@@ -103,12 +103,12 @@ export function PrivacyPage() {
         <li><strong>Conta:</strong> e-mail, nome (opcional), senha (guardada só como hash BCrypt) ou vínculo com o Google, datas de acesso.</li>
         <li><strong>Perfil profissional:</strong> objetivo, cargos desejados, locais, competências, experiências, pretensão salarial e o texto extraído dos currículos que você enviar.</li>
         <li><strong>Configurações:</strong> regras de vagas, canal de notificação (ID do chat do Telegram) e horário do resumo.</li>
-        <li><strong>Dado sensível (opcional):</strong> grupos de vagas afirmativas para os quais você é elegível — guardados somente com o seu consentimento específico, que pode ser revogado a qualquer momento (a revogação apaga a informação).</li>
+        <li><strong>Dado sensível (opcional):</strong> grupos de vagas afirmativas para os quais você é elegível, guardados somente com o seu consentimento específico, que pode ser revogado a qualquer momento (a revogação apaga a informação).</li>
         <li><strong>Uso do serviço:</strong> vagas favoritadas, descartadas, abertas e com link de candidatura clicado; avaliações 👍/👎; candidaturas e anotações; notificações enviadas.</li>
       </ul>
       <h2>2. Para que usamos e com qual base legal</h2>
       <ul>
-        <li>Prestar o serviço que você pediu — calcular a compatibilidade, montar o radar, enviar alertas, organizar candidaturas (execução de contrato, art. 7º, V).</li>
+        <li>Prestar o serviço que você pediu: calcular a compatibilidade, montar o radar, enviar alertas e organizar candidaturas (execução de contrato, art. 7º, V).</li>
         <li>Grupos de vagas afirmativas: somente para mostrar ou ocultar vagas desse tipo (consentimento específico, art. 11, I).</li>
         <li>Segurança da conta, prevenção de abuso e registros de auditoria (legítimo interesse, art. 7º, IX).</li>
         <li>Medir a qualidade das recomendações a partir dos seus rótulos 👍/👎, para melhorar o ranking (legítimo interesse).</li>
@@ -117,7 +117,7 @@ export function PrivacyPage() {
       <p>
         Não vendemos os seus dados. Eles só saem do sistema para entregar as notificações que você configurou: o Telegram
         (mensagem para o seu chat) e o provedor de e-mail usado pelo operador. Empresas e plataformas de vagas não recebem
-        os seus dados — a candidatura é feita por você no site original.
+        os seus dados: a candidatura é feita por você no site original.
       </p>
       <h2>4. Por quanto tempo</h2>
       <p>
@@ -161,7 +161,7 @@ export function TermsGate({ me, onAccepted }: { me: Me; onAccepted: () => void }
     <div className="mx-auto mt-16 max-w-lg rounded-xl border border-slate-800 bg-slate-900/60 p-6">
       <h1 className="text-lg font-semibold">Antes de continuar</h1>
       <p className="mt-2 text-sm text-slate-300">
-        Para usar o HeadHunter AI, leia e aceite os{' '}
+        Para usar o Job Hunter, leia e aceite os{' '}
         <Link className="text-sky-300 hover:underline" to="/terms" target="_blank">
           termos de uso
         </Link>{' '}

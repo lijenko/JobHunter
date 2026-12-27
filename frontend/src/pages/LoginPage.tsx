@@ -39,7 +39,7 @@ export function LoginPage({ onLogin }: { onLogin: () => Promise<unknown> }) {
   return (
     <AuthLayout
       title="Entrar"
-      subtitle="Seu headhunter pessoal de vagas de tecnologia."
+      subtitle="Vagas de tecnologia comparadas com o seu perfil."
       footer={
         providers?.registrationEnabled && (
           <>

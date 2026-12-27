@@ -97,7 +97,7 @@ public class JobAiService {
                 done++;
             } catch (AiException e) {
                 if (e.kind() == AiException.Kind.BUDGET_EXCEEDED || e.kind() == AiException.Kind.UNAVAILABLE) {
-                    log.info("IA: leitura automática pausada — {}", e.getMessage());
+                    log.info("IA: leitura automática pausada: {}", e.getMessage());
                     break;
                 }
                 log.warn("IA: falha ao ler a vaga {}: {}", id, e.getMessage());

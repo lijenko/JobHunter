@@ -34,7 +34,7 @@ export function RadarPage() {
         <div>
           <h1 className="text-xl font-semibold">Meu radar</h1>
           <p className="text-sm text-slate-400">
-            As {limit} melhores vagas para você agora — pela sua nota, com as suas regras.{' '}
+            As {limit} melhores vagas para você agora, pela sua nota e com as suas regras.{' '}
             <Link className="text-sky-300 hover:underline" to="/jobs">
               Ver todas
             </Link>

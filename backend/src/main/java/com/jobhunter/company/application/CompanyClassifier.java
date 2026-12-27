@@ -120,7 +120,7 @@ public class CompanyClassifier {
             if (apply(company)) {
                 companies.save(company);
                 changed++;
-                log.debug("Empresa classificada: {} → prioridade {}, {}, {}", company.getName(),
+                log.debug("Empresa classificada: {}, prioridade {}, {}, {}", company.getName(),
                         company.getPriority(), company.getSizeTier(), company.getSegment());
             }
         }

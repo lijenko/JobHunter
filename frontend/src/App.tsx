@@ -98,7 +98,7 @@ function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
           <div className="flex items-center gap-6">
             <span className="font-semibold">
-              🎯 Job<span className="text-sky-400">Hunter</span>
+              Job <span className="text-sky-400">Hunter</span>
             </span>
             <nav className="flex flex-wrap gap-1">
               <NavLink to="/radar" className={link}>
@@ -122,7 +122,7 @@ function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
             </nav>
           </div>
           <div className="flex items-center gap-3 text-sm text-slate-400">
-            <NavLink to="/account" title={me.role === 'OWNER' ? 'Administrador — minha conta' : 'Minha conta'} className="hover:text-white">
+            <NavLink to="/account" title={me.role === 'OWNER' ? 'Minha conta (administrador)' : 'Minha conta'} className="hover:text-white">
               {me.displayName ?? me.email}
             </NavLink>
             <button type="button" onClick={logout} className="hover:text-white">

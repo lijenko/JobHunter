@@ -65,7 +65,7 @@ public class NotificationWorker {
     }
 
     private static String subject(Notification notification) {
-        return "DIGEST".equals(notification.getKind()) ? "Seu radar de vagas de hoje — HeadHunter AI"
-                : "Nova vaga — HeadHunter AI";
+        return "DIGEST".equals(notification.getKind()) ? "Job Hunter: seu radar de vagas de hoje"
+                : "Job Hunter: nova vaga";
     }
 }

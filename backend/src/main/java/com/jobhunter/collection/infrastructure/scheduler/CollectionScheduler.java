@@ -63,12 +63,12 @@ public class CollectionScheduler {
         if (prioritySources.isEmpty()) {
             return;
         }
-        log.info("🚨 Busca prioritária: coletando {} fonte(s) antes do fluxo normal", prioritySources.size());
+        log.info("Busca prioritária: coletando {} fonte(s) antes do fluxo normal", prioritySources.size());
         for (JobSource source : prioritySources) {
             collect(source);
             flushNotifications();
         }
-        log.info("🚨 Busca prioritária concluída; iniciando fluxo normal");
+        log.info("Busca prioritária concluída; iniciando fluxo normal");
     }
 
     private void collect(JobSource source) {

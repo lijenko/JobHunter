@@ -107,7 +107,7 @@ public class JobAlertService {
                 ? templates.urgentJobMessage(job, company, score, outcome.result().reasons())
                 : templates.newJobMessage(job, company, score, outcome.result().reasons());
         if (urgent) {
-            log.info("🚨 URGÊNCIA para {}: {} — {}", outcome.context().user().getEmail(),
+            log.info("Vaga urgente para {}: {}, {}", outcome.context().user().getEmail(),
                     company != null ? company.getName() : job.getCompanyId(), job.getTitle());
         }
         notifications.save(new Notification(userId, job.getId(), NotificationChannels.TELEGRAM,

@@ -24,10 +24,10 @@ public class LoggingPasswordResetNotifier implements PasswordResetNotifier {
     public void send(AppUser user, String resetLink) {
         if (mail.isEnabled()) {
             try {
-                mail.send(user.getEmail(), "Redefinição de senha — HeadHunter AI", """
+                mail.send(user.getEmail(), "Job Hunter: redefinição de senha", """
                         Olá%s,
 
-                        Recebemos um pedido para redefinir a senha da sua conta no HeadHunter AI.
+                        Recebemos um pedido para redefinir a senha da sua conta no Job Hunter.
                         Para criar uma nova senha, abra o link abaixo (válido por pouco tempo e uma única vez):
 
                         %s
