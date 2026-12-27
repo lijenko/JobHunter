@@ -185,9 +185,6 @@ public class UserSettingsService {
             return newTransaction.execute(tx -> {
                 UserSettings created = new UserSettings(userId,
                         owner ? JobPreferences.ownerInitial() : JobPreferences.defaults());
-                if (owner) {
-                    created.setSensitiveConsent(true);
-                }
                 return settings.saveAndFlush(created);
             });
         } catch (DataIntegrityViolationException alreadyCreated) {

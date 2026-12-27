@@ -49,7 +49,7 @@ public record JobPreferences(
         JobPreferences d = defaults();
         return new JobPreferences(1, d.seniorities(), d.includeUnknownSeniority(), d.workModes(),
                 d.includeUnknownWorkMode(), List.of("São Paulo"), true, RemoteScope.BRAZIL,
-                EnumSet.of(AffirmativeGroup.BLACK_BROWN), d.tracks(), d.hideOperational(), d.minScore(),
+                d.eligibleGroups(), d.tracks(), d.hideOperational(), d.minScore(),
                 d.excludedKeywords(), d.excludedCompanies());
     }
 

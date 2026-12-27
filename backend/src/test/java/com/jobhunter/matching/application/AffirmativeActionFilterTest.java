@@ -51,7 +51,7 @@ class AffirmativeActionFilterTest {
             "Analista de Dados Jr - Vaga afirmativa para mulheres negras",
     })
     void excluiVagasRestritasPeloTitulo(String title) {
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup(title, null)).isTrue();
+        assertThat(restrita(title, null)).isTrue();
     }
 
     @ParameterizedTest
@@ -62,40 +62,45 @@ class AffirmativeActionFilterTest {
             "Analista de Transportes Júnior",
     })
     void mantemVagasElegiveisPeloTitulo(String title) {
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup(title, null)).isFalse();
+        assertThat(restrita(title, null)).isFalse();
     }
 
     @Test
     void avaliaApenasTrechosDeExclusividadeNaDescricao() {
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("Desenvolvedor Júnior",
+        assertThat(restrita("Desenvolvedor Júnior",
                 "Esta vaga é exclusiva para pessoas com deficiência. Requisitos: Java.")).isTrue();
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("Desenvolvedor Júnior",
+        assertThat(restrita("Desenvolvedor Júnior",
                 "Processo seletivo afirmativo destinado a mulheres.")).isTrue();
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("Desenvolvedor Júnior",
+        assertThat(restrita("Desenvolvedor Júnior",
                 "Todas as vagas estão abertas para pessoas com deficiência. Valorizamos mulheres na tecnologia.")).isFalse();
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("Desenvolvedor Júnior",
+        assertThat(restrita("Desenvolvedor Júnior",
                 "Vaga afirmativa para pessoas negras (pretas e pardas).")).isFalse();
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("Desenvolvedor Júnior",
+        assertThat(restrita("Desenvolvedor Júnior",
                 "Esta vaga também é destinada a pessoas com deficiência.")).isFalse();
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("Analista de Contabilidade Junior",
+        assertThat(restrita("Analista de Contabilidade Junior",
                 "Auxílio excepcional destinado a mães e pais de filhos com deficiência. "
                         + "Descontos exclusivos em produtos e serviços para colaboradores.")).isFalse();
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("Desenvolvedor Backend Júnior",
+        assertThat(restrita("Desenvolvedor Backend Júnior",
                 "Valorizamos a diversidade, além de contarmos com oportunidades afirmativas para pessoas "
                         + "com deficiência e mulheres.")).isFalse();
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("AI Developer - Junior",
+        assertThat(restrita("AI Developer - Junior",
                 "Todas as vagas da empresa são destinadas também para pessoas com deficiência.")).isFalse();
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup(
+        assertThat(restrita(
                 "Engenharia de Software JR - (Preferencialmente para Pessoas com Deficiência)", null)).isTrue();
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup(
+        assertThat(restrita(
                 "CAS | Engenharia de Software JR – Foco em Financiamentos PF (Preferencialmente para Mulheres)", null)).isTrue();
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup(
+        assertThat(restrita(
                 "Desenvolvedor Júnior (vaga também para PcD)", null)).isFalse();
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("Desenvolvedor Júnior",
+        assertThat(restrita("Desenvolvedor Júnior",
                 "Esta vaga é exclusiva para pessoas com deficiência. Não é necessário inglês.")).isTrue();
-        assertThat(AffirmativeActionFilter.isRestrictedToIneligibleGroup("Engenharia de Software Júnior",
+        assertThat(restrita("Engenharia de Software Júnior",
                 "Descontos exclusivos em nossos produtos financeiros Licença maternidade e paternidade estendida. "
                         + "Sinta-se à vontade para se candidatar em vagas sinalizadas como exclusivas ou não "
                         + "para pessoas com deficiência. Somos comprometidos com a inclusão.")).isFalse();
+    }
+
+    private static boolean restrita(String title, String description) {
+        return !AffirmativeActionFilter.isEligible(AffirmativeActionFilter.detect(title, description),
+                EnumSet.of(AffirmativeGroup.BLACK_BROWN));
     }
 }

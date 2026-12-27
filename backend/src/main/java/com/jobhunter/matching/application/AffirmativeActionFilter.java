@@ -12,8 +12,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class AffirmativeActionFilter {
-    public static final Set<AffirmativeGroup> DEFAULT_ELIGIBLE = EnumSet.of(AffirmativeGroup.BLACK_BROWN);
-
     private static final Map<AffirmativeGroup, Pattern> GROUPS = new EnumMap<>(AffirmativeGroup.class);
 
     static {
@@ -78,10 +76,6 @@ public final class AffirmativeActionFilter {
         Set<AffirmativeGroup> others = EnumSet.copyOf(vacancyGroups);
         others.remove(AffirmativeGroup.WOMEN);
         return others.isEmpty() || others.stream().anyMatch(eligible::contains);
-    }
-
-    public static boolean isRestrictedToIneligibleGroup(String title, String description) {
-        return !isEligible(detect(title, description), DEFAULT_ELIGIBLE);
     }
 
     private static Set<AffirmativeGroup> groupsIn(String text) {

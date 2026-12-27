@@ -173,6 +173,7 @@ class JobPreferenceFilterTest {
     void padraoDeUsuarioNovoNaoPresumeGrupoNemCidade() {
         JobPreferences novo = JobPreferences.defaults();
         assertThat(novo.eligibleGroups()).isEmpty();
+        assertThat(JobPreferences.ownerInitial().eligibleGroups()).isEmpty();
         assertThat(novo.onsiteLocations()).isEmpty();
         Job recife = job("Dev Júnior", Seniority.JUNIOR, WorkMode.ONSITE, "Recife, PE");
         assertThat(JobPreferenceFilter.evaluate(recife, "Empresa", SCORE, novo).passes()).isTrue();
