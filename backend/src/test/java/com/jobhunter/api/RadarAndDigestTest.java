@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobhunter.collection.infrastructure.scheduler.CollectionScheduler;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
+import com.jobhunter.feedback.application.FeedbackRecompute;
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.domain.Seniority;
 import com.jobhunter.job.domain.WorkMode;
@@ -12,9 +13,11 @@ import com.jobhunter.job.infrastructure.JobRepository;
 import com.jobhunter.matching.application.JobEvaluationService;
 import com.jobhunter.notification.application.DigestService;
 import com.jobhunter.notification.application.NotificationChannels;
+import com.jobhunter.notification.application.NotificationTemplates;
 import com.jobhunter.notification.domain.Notification;
 import com.jobhunter.notification.infrastructure.NotificationRepository;
 import com.jobhunter.personalization.application.PersonalizationService;
+import com.jobhunter.salary.application.SalaryEstimator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +27,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -33,7 +37,9 @@ import org.springframework.web.context.WebApplicationContext;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -72,10 +78,10 @@ class RadarAndDigestTest {
     @Autowired PersonalizationService personalization;
     @Autowired DigestService digest;
     @Autowired NotificationRepository notifications;
-    @Autowired com.jobhunter.feedback.application.FeedbackRecompute recompute;
-    @Autowired com.jobhunter.salary.application.SalaryEstimator salaries;
-    @Autowired com.jobhunter.notification.application.NotificationTemplates templates;
-    @Autowired org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler scheduler;
+    @Autowired FeedbackRecompute recompute;
+    @Autowired SalaryEstimator salaries;
+    @Autowired NotificationTemplates templates;
+    @Autowired ThreadPoolTaskScheduler scheduler;
     MockMvc mvc;
 
     @BeforeEach
@@ -149,11 +155,11 @@ class RadarAndDigestTest {
         assertThat(clicked.path("seenAt").isNull()).isFalse();
         assertThat(call(get("/api/v1/jobs/" + antiga.getId()), bruno, 200).path("applyClickedAt").isNull()).isTrue();
 
-        java.time.LocalDate diaNoBrasil = java.time.LocalDate.now(ZoneId.of("America/Sao_Paulo"));
+        LocalDate diaNoBrasil = LocalDate.now(ZoneId.of("America/Sao_Paulo"));
         Job soODiaHoje = job("Desenvolvedor Java Júnior (só o dia: hoje)",
-                diaNoBrasil.atStartOfDay(java.time.ZoneOffset.UTC).toInstant());
+                diaNoBrasil.atStartOfDay(ZoneOffset.UTC).toInstant());
         Job soODiaOntem = job("Desenvolvedor Java Júnior (só o dia: ontem)",
-                diaNoBrasil.minusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant());
+                diaNoBrasil.minusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
         assertThat(ids(call(get("/api/v1/jobs/radar?window=PUBLISHED_TODAY&limit=50"), bruno, 200)))
                 .contains(hoje.getId().toString(), soODiaHoje.getId().toString())
                 .doesNotContain(antiga.getId().toString(), soODiaOntem.getId().toString());

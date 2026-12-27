@@ -16,10 +16,15 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 @Component
 public class LinkedInCollector implements JobCollector {
@@ -34,22 +39,22 @@ public class LinkedInCollector implements JobCollector {
     private static final int ENRICHED_CACHE_SIZE = 5000;
     static final long RECENT_WINDOW_SECONDS = 86_400;
     static final int RECENT_SWEEPS_PER_FULL = 3;
-    private static final java.time.ZoneId PUBLICATION_ZONE = java.time.ZoneId.of("America/Sao_Paulo");
-    private static final java.util.regex.Pattern WINDOW = java.util.regex.Pattern.compile("([?&]f_TPR=r)(\\d+)");
+    private static final ZoneId PUBLICATION_ZONE = ZoneId.of("America/Sao_Paulo");
+    private static final Pattern WINDOW = Pattern.compile("([?&]f_TPR=r)(\\d+)");
 
     private static final class Sweep {
         boolean capped;
         int recentRuns;
     }
 
-    private final Map<java.util.UUID, Sweep> sweeps = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Sweep> sweeps = new ConcurrentHashMap<>();
 
     private static final String JOB_POSTING_URL =
             "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/";
 
     private static final String RATE_LIMITED = CollectionResult.RATE_LIMITED;
 
-    private final Map<String, Boolean> enrichedIds = java.util.Collections.synchronizedMap(
+    private final Map<String, Boolean> enrichedIds = Collections.synchronizedMap(
             new LinkedHashMap<>(16, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
@@ -224,7 +229,7 @@ public class LinkedInCollector implements JobCollector {
         if (configuration == null || configuration.isBlank()) {
             return DEFAULT_PAGES;
         }
-        var matcher = java.util.regex.Pattern.compile("pages\\s*=\\s*(\\d+)").matcher(configuration);
+        var matcher = Pattern.compile("pages\\s*=\\s*(\\d+)").matcher(configuration);
         if (matcher.find()) {
             return Math.max(1, Math.min(MAX_PAGES, Integer.parseInt(matcher.group(1))));
         }

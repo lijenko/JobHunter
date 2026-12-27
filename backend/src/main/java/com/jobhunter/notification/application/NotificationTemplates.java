@@ -2,19 +2,23 @@ package com.jobhunter.notification.application;
 
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.job.domain.Job;
+import com.jobhunter.salary.application.SalaryEstimation;
+import com.jobhunter.salary.application.SalaryEstimator;
 import org.springframework.stereotype.Component;
 
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 @Component
 public class NotificationTemplates {
-    private final com.jobhunter.salary.application.SalaryEstimator salaries;
+    private final SalaryEstimator salaries;
 
-    public NotificationTemplates(com.jobhunter.salary.application.SalaryEstimator salaries) {
+    public NotificationTemplates(SalaryEstimator salaries) {
         this.salaries = salaries;
     }
 
-    public static String salaryLine(com.jobhunter.salary.application.SalaryEstimation.Estimate estimate) {
+    public static String salaryLine(SalaryEstimation.Estimate estimate) {
         return "Salário não divulgado · " + estimate.shortLabel();
     }
 
@@ -41,8 +45,8 @@ public class NotificationTemplates {
             sb.append("📍 Local: ").append(job.getLocation()).append("\n");
         }
         if (job.getPublishedAt() != null) {
-            var formatter = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")
-                    .withZone(java.time.ZoneId.of("America/Sao_Paulo"));
+            var formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+                    .withZone(ZoneId.of("America/Sao_Paulo"));
             sb.append("🗓 Publicada em: ").append(formatter.format(job.getPublishedAt())).append("\n");
         }
         if (job.getWorkMode() != null) {

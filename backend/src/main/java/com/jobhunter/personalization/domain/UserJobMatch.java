@@ -7,6 +7,7 @@ import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
@@ -56,8 +57,8 @@ public class UserJobMatch {
     public boolean update(int score, Integer devsecopsScore, boolean visible, String hiddenReason, boolean urgent,
                           int profileVersion, int settingsVersion, String scoringVersion) {
         String reason = hiddenReason != null && hiddenReason.length() > 1000 ? hiddenReason.substring(0, 1000) : hiddenReason;
-        boolean changed = this.score != score || !java.util.Objects.equals(this.devsecopsScore, devsecopsScore)
-                || this.visible != visible || !java.util.Objects.equals(this.hiddenReason, reason)
+        boolean changed = this.score != score || !Objects.equals(this.devsecopsScore, devsecopsScore)
+                || this.visible != visible || !Objects.equals(this.hiddenReason, reason)
                 || this.urgent != urgent || this.profileVersion != profileVersion
                 || this.settingsVersion != settingsVersion || !scoringVersion.equals(this.scoringVersion);
         this.score = score;

@@ -1,5 +1,8 @@
 package com.jobhunter.shared.exception;
 
+import com.jobhunter.ai.application.AiException;
+import com.jobhunter.auth.application.AttemptLimiter;
+import com.jobhunter.auth.application.AuthService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -51,18 +54,18 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.PAYLOAD_TOO_LARGE, "Arquivo muito grande", "O limite é 10 MB");
     }
 
-    @ExceptionHandler(com.jobhunter.auth.application.AttemptLimiter.TooManyAttemptsException.class)
+    @ExceptionHandler(AttemptLimiter.TooManyAttemptsException.class)
     public ProblemDetail handleTooMany(RuntimeException ex) {
         return problem(HttpStatus.TOO_MANY_REQUESTS, "Muitas tentativas", ex.getMessage());
     }
 
-    @ExceptionHandler(com.jobhunter.auth.application.AuthService.EmailInUseException.class)
+    @ExceptionHandler(AuthService.EmailInUseException.class)
     public ProblemDetail handleEmailInUse(RuntimeException ex) {
         return problem(HttpStatus.CONFLICT, "Conta já existe", ex.getMessage());
     }
 
-    @ExceptionHandler(com.jobhunter.ai.application.AiException.class)
-    public ProblemDetail handleAi(com.jobhunter.ai.application.AiException ex) {
+    @ExceptionHandler(AiException.class)
+    public ProblemDetail handleAi(AiException ex) {
         return switch (ex.kind()) {
             case UNAVAILABLE -> problem(HttpStatus.SERVICE_UNAVAILABLE, "IA desligada", ex.getMessage());
             case BUDGET_EXCEEDED -> problem(HttpStatus.TOO_MANY_REQUESTS, "Orçamento de IA atingido", ex.getMessage());

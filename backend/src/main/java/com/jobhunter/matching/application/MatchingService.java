@@ -1,9 +1,11 @@
 package com.jobhunter.matching.application;
 
+import com.jobhunter.ai.domain.JobInsight;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.domain.Seniority;
 import com.jobhunter.job.domain.WorkMode;
+import com.jobhunter.matching.domain.AffirmativeGroup;
 import com.jobhunter.matching.domain.CareerTrack;
 import com.jobhunter.matching.domain.OpportunityType;
 import com.jobhunter.salary.application.SalaryParser;
@@ -12,12 +14,16 @@ import org.springframework.stereotype.Service;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 public class MatchingService {
@@ -74,7 +80,7 @@ public class MatchingService {
             }
 
             @Override
-            public MatchProfile forUser(java.util.UUID userId) {
+            public MatchProfile forUser(UUID userId) {
                 return profile;
             }
         };
@@ -116,7 +122,7 @@ public class MatchingService {
             track = CareerTrack.NON_TECH;
         }
 
-        com.jobhunter.ai.domain.JobInsight ai = job.insight();
+        JobInsight ai = job.insight();
         OpportunityType opportunityType = cls.opportunityType();
         if (ai != null) {
             List<String> aiNotes = new ArrayList<>();
@@ -311,7 +317,7 @@ public class MatchingService {
             total -= 100;
             penalties.add("-100 Vaga de estágio (não desejada)");
         }
-        if (ai != null && ai.programType() == com.jobhunter.ai.domain.JobInsight.ProgramType.RESEARCH_GRANT) {
+        if (ai != null && ai.programType() == JobInsight.ProgramType.RESEARCH_GRANT) {
             total -= 40;
             penalties.add("-40 Bolsa de pesquisa acadêmica (leitura da IA): exige vínculo de mestrado/doutorado");
         }
@@ -319,16 +325,16 @@ public class MatchingService {
             total -= 60;
             penalties.add("-60 Fora de tecnologia (leitura da IA)");
         }
-        java.util.Set<com.jobhunter.matching.domain.AffirmativeGroup> affirmative = java.util.EnumSet.noneOf(
-                com.jobhunter.matching.domain.AffirmativeGroup.class);
+        Set<AffirmativeGroup> affirmative = EnumSet.noneOf(
+                AffirmativeGroup.class);
         affirmative.addAll(AffirmativeActionFilter.detect(title, description));
         if (ai != null) {
             affirmative.addAll(ai.affirmativeTarget());
         }
         if (!affirmative.isEmpty()) {
             risks.add("Vaga afirmativa/exclusiva para: " + affirmative.stream()
-                    .map(com.jobhunter.matching.domain.AffirmativeGroup::label)
-                    .collect(java.util.stream.Collectors.joining(", ")));
+                    .map(AffirmativeGroup::label)
+                    .collect(Collectors.joining(", ")));
         }
 
         int finalScore = (int) Math.round(Math.max(0, Math.min(100, total)));
@@ -355,7 +361,7 @@ public class MatchingService {
     }
 
     private TechnicalEval technical(String combined, String description, Seniority seniority, CareerTrack track,
-                                    MatchProfile profile, List<String> uncertainties, com.jobhunter.ai.domain.JobInsight ai) {
+                                    MatchProfile profile, List<String> uncertainties, JobInsight ai) {
         Map<String, MatchProfile.ProfileSkill> byCanonical = new LinkedHashMap<>();
         List<MatchProfile.ProfileSkill> custom = new ArrayList<>();
         for (MatchProfile.ProfileSkill skill : profile.skills()) {

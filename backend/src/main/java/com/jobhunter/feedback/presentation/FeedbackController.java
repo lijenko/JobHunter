@@ -3,6 +3,7 @@ package com.jobhunter.feedback.presentation;
 import com.jobhunter.feedback.application.FeedbackDtos.FeedbackView;
 import com.jobhunter.feedback.application.FeedbackDtos.LabelRequest;
 import com.jobhunter.feedback.application.FeedbackDtos.RankingQuality;
+import com.jobhunter.feedback.application.FeedbackLearning;
 import com.jobhunter.feedback.application.FeedbackService;
 import com.jobhunter.feedback.domain.UserFeedback;
 import jakarta.validation.Valid;
@@ -57,7 +58,7 @@ public class FeedbackController {
     }
 
     @GetMapping("/feedback/learned")
-    public List<com.jobhunter.feedback.application.FeedbackLearning.LearnedFeature> learned() {
+    public List<FeedbackLearning.LearnedFeature> learned() {
         return service.learnedFeatures();
     }
 }

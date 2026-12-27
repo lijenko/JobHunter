@@ -1,6 +1,10 @@
 package com.jobhunter.job.domain;
 
+import com.jobhunter.ai.domain.JobInsight;
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -11,7 +15,7 @@ import java.util.UUID;
         @Index(name = "ix_jobs_status", columnList = "status"),
         @Index(name = "ix_jobs_first_seen_at", columnList = "firstSeenAt")
 })
-@org.hibernate.annotations.DynamicUpdate
+@DynamicUpdate
 public class Job {
     @Id
     private UUID id;
@@ -44,12 +48,12 @@ public class Job {
     private String location;
 
     @Enumerated(EnumType.STRING)
-    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(length = 30)
     private WorkMode workMode;
 
     @Enumerated(EnumType.STRING)
-    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(length = 30)
     private Seniority seniority;
 
@@ -64,7 +68,7 @@ public class Job {
     private Instant closedAt;
 
     @Enumerated(EnumType.STRING)
-    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 30)
     private JobStatus status = JobStatus.OPEN;
 
@@ -186,11 +190,11 @@ public class Job {
     public Instant getAiAnalyzedAt() { return aiAnalyzedAt; }
     public int getAiFailures() { return aiFailures; }
 
-    public com.jobhunter.ai.domain.JobInsight insight() {
+    public JobInsight insight() {
         if (aiInsight == null || contentHash == null || !contentHash.equals(aiContentHash)) {
             return null;
         }
-        return com.jobhunter.ai.domain.JobInsight.parse(aiInsight);
+        return JobInsight.parse(aiInsight);
     }
 
     public void applyAiInsight(String json) {

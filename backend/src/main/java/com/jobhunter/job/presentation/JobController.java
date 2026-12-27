@@ -4,8 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobhunter.account.application.AccountService;
 import com.jobhunter.account.domain.AppUser;
+import com.jobhunter.ai.application.JobAiService;
+import com.jobhunter.ai.domain.JobInsight;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
+import com.jobhunter.feedback.application.FeedbackLearning;
+import com.jobhunter.feedback.application.FeedbackService;
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.infrastructure.JobPostingVersionRepository;
 import com.jobhunter.job.infrastructure.JobRepository;
@@ -16,9 +20,14 @@ import com.jobhunter.personalization.domain.UserJobMatch;
 import com.jobhunter.personalization.domain.UserJobState;
 import com.jobhunter.personalization.infrastructure.UserJobMatchRepository;
 import com.jobhunter.personalization.infrastructure.UserJobStateRepository;
+import com.jobhunter.preferences.application.JobPreferenceFilter;
+import com.jobhunter.preferences.application.UserSettingsService;
+import com.jobhunter.salary.application.SalaryEstimation;
+import com.jobhunter.salary.application.SalaryEstimator;
 import com.jobhunter.shared.audit.AuditService;
 import com.jobhunter.shared.exception.ResourceNotFoundException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -26,13 +35,21 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -52,22 +69,22 @@ public class JobController {
     private final UserJobMatchRepository matches;
     private final UserJobStateRepository states;
     private final PersonalizationService personalization;
-    private final com.jobhunter.feedback.application.FeedbackService feedback;
-    private final com.jobhunter.ai.application.JobAiService jobAi;
-    private final com.jobhunter.preferences.application.UserSettingsService settings;
-    private final com.jobhunter.feedback.application.FeedbackLearning learning;
-    private final com.jobhunter.salary.application.SalaryEstimator salaries;
+    private final FeedbackService feedback;
+    private final JobAiService jobAi;
+    private final UserSettingsService settings;
+    private final FeedbackLearning learning;
+    private final SalaryEstimator salaries;
 
     public JobController(JobRepository jobRepository, CompanyRepository companyRepository, AuditService audit,
                          MatchingService matchingService, JobMatchRepository historyRepository,
                          JobPostingVersionRepository versionRepository, ObjectMapper objectMapper,
                          AccountService accounts, UserJobMatchRepository matches, UserJobStateRepository states,
                          PersonalizationService personalization,
-                         com.jobhunter.feedback.application.FeedbackService feedback,
-                         com.jobhunter.ai.application.JobAiService jobAi,
-                         com.jobhunter.preferences.application.UserSettingsService settings,
-                         com.jobhunter.feedback.application.FeedbackLearning learning,
-                         com.jobhunter.salary.application.SalaryEstimator salaries) {
+                         FeedbackService feedback,
+                         JobAiService jobAi,
+                         UserSettingsService settings,
+                         FeedbackLearning learning,
+                         SalaryEstimator salaries) {
         this.salaries = salaries;
         this.learning = learning;
         this.feedback = feedback;
@@ -112,7 +129,7 @@ public class JobController {
     @GetMapping("/{id}")
     public JobResponse get(@PathVariable UUID id) {
         Job job = findJob(id);
-        return toResponsePage(new org.springframework.data.domain.PageImpl<>(List.of(job))).getContent().get(0);
+        return toResponsePage(new PageImpl<>(List.of(job))).getContent().get(0);
     }
 
     @GetMapping("/{id}/evaluation")
@@ -143,14 +160,14 @@ public class JobController {
 
     public enum RadarWindow { COLLECTED_TODAY, PUBLISHED_TODAY, WEEK }
 
-    private static final java.time.ZoneId RADAR_ZONE = java.time.ZoneId.of("America/Sao_Paulo");
+    private static final ZoneId RADAR_ZONE = ZoneId.of("America/Sao_Paulo");
 
     @GetMapping("/radar")
     public List<JobResponse> radar(@RequestParam(name = "window", defaultValue = "WEEK") RadarWindow window,
                                    @RequestParam(name = "limit", defaultValue = "10") int limit,
                                    @RequestParam(name = "unseenOnly", defaultValue = "false") boolean unseenOnly,
                                    @RequestParam(name = "company", required = false) String company) {
-        java.time.LocalDate today = java.time.LocalDate.now(RADAR_ZONE);
+        LocalDate today = LocalDate.now(RADAR_ZONE);
         Instant startOfToday = today.atStartOfDay(RADAR_ZONE).toInstant();
         Instant after = switch (window) {
             case COLLECTED_TODAY -> startOfToday;
@@ -180,20 +197,20 @@ public class JobController {
                 .toList();
     }
 
-    static boolean publishedOn(Instant publishedAt, java.time.LocalDate day) {
+    static boolean publishedOn(Instant publishedAt, LocalDate day) {
         if (publishedAt == null) {
             return false;
         }
         if (publishedAt.atZone(RADAR_ZONE).toLocalDate().equals(day)) {
             return true;
         }
-        java.time.ZonedDateTime utc = publishedAt.atZone(java.time.ZoneOffset.UTC);
-        return utc.toLocalTime().equals(java.time.LocalTime.MIDNIGHT) && utc.toLocalDate().equals(day);
+        ZonedDateTime utc = publishedAt.atZone(ZoneOffset.UTC);
+        return utc.toLocalTime().equals(LocalTime.MIDNIGHT) && utc.toLocalDate().equals(day);
     }
 
     public record JobDetail(JobResponse job, String description, MatchingService.MatchResult evaluation,
-                            String feedbackLabel, com.jobhunter.ai.domain.JobInsight ai, boolean aiEnabled,
-                            com.jobhunter.salary.application.SalaryEstimation.Estimate salary) {
+                            String feedbackLabel, JobInsight ai, boolean aiEnabled,
+                            SalaryEstimation.Estimate salary) {
     }
 
     @GetMapping("/{id}/detail")
@@ -223,7 +240,7 @@ public class JobController {
         return touchState(id, UserJobState::markApplyClicked);
     }
 
-    private JobResponse touchState(UUID jobId, java.util.function.Consumer<UserJobState> change) {
+    private JobResponse touchState(UUID jobId, Consumer<UserJobState> change) {
         findJob(jobId);
         UUID userId = user().getId();
         UserJobState state = states.findByUserIdAndJobId(userId, jobId).orElseGet(() -> new UserJobState(userId, jobId));
@@ -264,7 +281,7 @@ public class JobController {
     public record VersionEntry(UUID id, Instant capturedAt, String title, String location, String description) {
     }
 
-    private JobResponse changeState(UUID jobId, java.util.function.Consumer<UserJobState> change, String action) {
+    private JobResponse changeState(UUID jobId, Consumer<UserJobState> change, String action) {
         Job job = findJob(jobId);
         AppUser user = user();
         UserJobState state = states.findByUserIdAndJobId(user.getId(), jobId)
@@ -307,8 +324,8 @@ public class JobController {
 
     static String foldForSearch(String text) {
         if (text == null) return "";
-        String decomposed = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD);
-        return decomposed.replaceAll("\\p{M}+", "").toLowerCase(java.util.Locale.ROOT).replaceAll("\\s+", " ").trim();
+        String decomposed = Normalizer.normalize(text, Normalizer.Form.NFD);
+        return decomposed.replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
     }
 
     private Job findJob(UUID id) {
@@ -335,14 +352,14 @@ public class JobController {
         return page.map(job -> {
             UserJobMatch match = userMatches.get(job.getId());
             String reason = match == null && prefs != null
-                    ? com.jobhunter.preferences.application.JobPreferenceFilter
+                    ? JobPreferenceFilter
                             .hardRules(job, names.get(job.getCompanyId()), prefs).reason()
                     : null;
             String estimate = null;
             if (job.getSalaryMin() == null) {
                 var e = salaries.estimate(job);
-                if (e.status() == com.jobhunter.salary.application.SalaryEstimation.Status.ESTIMATED) {
-                    estimate = "R$ " + String.format(java.util.Locale.forLanguageTag("pt-BR"), "%,d–%,d", e.marketMin(), e.marketMax());
+                if (e.status() == SalaryEstimation.Status.ESTIMATED) {
+                    estimate = "R$ " + String.format(Locale.forLanguageTag("pt-BR"), "%,d–%,d", e.marketMin(), e.marketMax());
                 }
             }
             return JobResponse.of(job, names.get(job.getCompanyId()), match, userStates.get(job.getId()), reason, estimate);

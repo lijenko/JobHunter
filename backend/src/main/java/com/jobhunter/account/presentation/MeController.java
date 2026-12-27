@@ -1,15 +1,22 @@
 package com.jobhunter.account.presentation;
 
+import com.jobhunter.account.application.AccountDataService;
 import com.jobhunter.account.application.AccountService;
 import com.jobhunter.account.domain.AppUser;
 import com.jobhunter.auth.application.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -17,10 +24,10 @@ import java.util.UUID;
 public class MeController {
     private final AccountService accounts;
     private final AuthService auth;
-    private final com.jobhunter.account.application.AccountDataService data;
+    private final AccountDataService data;
 
     public MeController(AccountService accounts, AuthService auth,
-                        com.jobhunter.account.application.AccountDataService data) {
+                        AccountDataService data) {
         this.accounts = accounts;
         this.auth = auth;
         this.data = data;
@@ -58,10 +65,10 @@ public class MeController {
     }
 
     @GetMapping("/export")
-    public org.springframework.http.ResponseEntity<java.util.Map<String, Object>> export() {
-        String file = "headhunter-meus-dados-" + java.time.LocalDate.now() + ".json";
-        return org.springframework.http.ResponseEntity.ok()
-                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + file + "\"")
+    public ResponseEntity<Map<String, Object>> export() {
+        String file = "headhunter-meus-dados-" + LocalDate.now() + ".json";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + file + "\"")
                 .body(data.export(accounts.current()));
     }
 
@@ -70,12 +77,12 @@ public class MeController {
 
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@Valid @RequestBody DeleteAccount request, jakarta.servlet.http.HttpServletRequest http) {
+    public void delete(@Valid @RequestBody DeleteAccount request, HttpServletRequest http) {
         data.delete(accounts.current(), request.confirmEmail(), request.password());
         var session = http.getSession(false);
         if (session != null) {
             session.invalidate();
         }
-        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        SecurityContextHolder.clearContext();
     }
 }

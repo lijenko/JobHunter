@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 @Component
 public class AshbyCollector implements JobCollector {
@@ -82,7 +83,7 @@ public class AshbyCollector implements JobCollector {
         String location = text(node, "location");
         String country = text(node.path("address").path("postalAddress"), "addressCountry");
         if (location != null && country != null
-                && !location.toLowerCase(java.util.Locale.ROOT).contains(country.toLowerCase(java.util.Locale.ROOT))) {
+                && !location.toLowerCase(Locale.ROOT).contains(country.toLowerCase(Locale.ROOT))) {
             location = location + ", " + country;
         }
         String workplace = text(node, "workplaceType");

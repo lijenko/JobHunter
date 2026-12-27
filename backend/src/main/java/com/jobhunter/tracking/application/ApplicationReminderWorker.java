@@ -1,5 +1,6 @@
 package com.jobhunter.tracking.application;
 
+import com.jobhunter.notification.application.NotificationChannels;
 import com.jobhunter.notification.infrastructure.telegram.TelegramClient;
 import com.jobhunter.tracking.domain.ApplicationEvent;
 import com.jobhunter.tracking.domain.JobApplication;
@@ -25,11 +26,11 @@ public class ApplicationReminderWorker {
     private final JobApplicationRepository applications;
     private final ApplicationEventRepository events;
     private final TelegramClient telegram;
-    private final com.jobhunter.notification.application.NotificationChannels channels;
+    private final NotificationChannels channels;
 
     public ApplicationReminderWorker(JobApplicationRepository applications, ApplicationEventRepository events,
                                      TelegramClient telegram,
-                                     com.jobhunter.notification.application.NotificationChannels channels) {
+                                     NotificationChannels channels) {
         this.applications = applications;
         this.events = events;
         this.telegram = telegram;

@@ -14,7 +14,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -41,7 +43,7 @@ class JobPreferenceFilterTest {
                 .map(JobPreferenceFilter.Rejection::rule).toList();
     }
 
-    private JobPreferences with(java.util.function.UnaryOperator<Builder> change) {
+    private JobPreferences with(UnaryOperator<Builder> change) {
         return change.apply(new Builder(defaults)).build();
     }
 
@@ -190,7 +192,7 @@ class JobPreferenceFilterTest {
             return this;
         }
 
-        Builder workModes(java.util.Set<WorkMode> v) {
+        Builder workModes(Set<WorkMode> v) {
             p = new JobPreferences(p.version(), p.seniorities(), p.includeUnknownSeniority(), v, p.includeUnknownWorkMode(),
                     p.onsiteLocations(), p.includeMetroRegion(), p.remoteScope(), p.eligibleGroups(), p.tracks(),
                     p.hideOperational(), p.minScore(), p.excludedKeywords(), p.excludedCompanies());
@@ -211,14 +213,14 @@ class JobPreferenceFilterTest {
             return this;
         }
 
-        Builder eligibleGroups(java.util.Set<AffirmativeGroup> v) {
+        Builder eligibleGroups(Set<AffirmativeGroup> v) {
             p = new JobPreferences(p.version(), p.seniorities(), p.includeUnknownSeniority(), p.workModes(),
                     p.includeUnknownWorkMode(), p.onsiteLocations(), p.includeMetroRegion(), p.remoteScope(), v,
                     p.tracks(), p.hideOperational(), p.minScore(), p.excludedKeywords(), p.excludedCompanies());
             return this;
         }
 
-        Builder tracks(java.util.Set<CareerTrack> v) {
+        Builder tracks(Set<CareerTrack> v) {
             p = new JobPreferences(p.version(), p.seniorities(), p.includeUnknownSeniority(), p.workModes(),
                     p.includeUnknownWorkMode(), p.onsiteLocations(), p.includeMetroRegion(), p.remoteScope(),
                     p.eligibleGroups(), v, p.hideOperational(), p.minScore(), p.excludedKeywords(), p.excludedCompanies());

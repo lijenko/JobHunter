@@ -1,5 +1,6 @@
 package com.jobhunter.notification.infrastructure;
 
+import com.jobhunter.job.domain.Job;
 import com.jobhunter.notification.domain.Notification;
 import com.jobhunter.notification.domain.NotificationStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -31,7 +32,7 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
             SELECT j FROM Notification n, Job j
             WHERE n.jobId = j.id AND n.userId = :userId AND j.companyId = :companyId
             """)
-    List<com.jobhunter.job.domain.Job> findNotifiedJobsOfCompany(@Param("userId") UUID userId,
+    List<Job> findNotifiedJobsOfCompany(@Param("userId") UUID userId,
                                                                  @Param("companyId") UUID companyId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

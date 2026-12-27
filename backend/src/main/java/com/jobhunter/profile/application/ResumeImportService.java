@@ -7,6 +7,7 @@ import com.jobhunter.profile.domain.CandidateProfile;
 import com.jobhunter.profile.domain.Resume;
 import com.jobhunter.profile.infrastructure.ResumeRepository;
 import com.jobhunter.shared.audit.AuditService;
+import com.jobhunter.shared.exception.ResourceNotFoundException;
 import com.jobhunter.shared.util.HashUtil;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -26,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -77,15 +79,15 @@ public class ResumeImportService {
     }
 
     @Transactional(readOnly = true)
-    public Resume get(java.util.UUID id) {
+    public Resume get(UUID id) {
         CandidateProfile profile = profileService.getOrCreate();
         return resumes.findById(id).filter(r -> r.getProfileId().equals(profile.getId()))
-                .orElseThrow(() -> new com.jobhunter.shared.exception.ResourceNotFoundException(
+                .orElseThrow(() -> new ResourceNotFoundException(
                         "Currículo não encontrado: " + id));
     }
 
     @Transactional
-    public void delete(java.util.UUID id) {
+    public void delete(UUID id) {
         Resume resume = get(id);
         resumes.delete(resume);
         audit.record("RESUME_DELETED", "Resume", id, resume.getFileName());

@@ -1,5 +1,6 @@
 package com.jobhunter.profile.application;
 
+import com.jobhunter.account.application.AccountService;
 import com.jobhunter.matching.application.MatchProfileProperties;
 import com.jobhunter.profile.domain.CandidateProfile;
 import com.jobhunter.profile.domain.DataOrigin;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 @Component
 @Order(1)
@@ -31,10 +33,10 @@ public class ProfileSeeder implements CommandLineRunner {
     private final CandidateProfileRepository profiles;
     private final SkillRepository skills;
     private final MatchProfileProperties defaults;
-    private final com.jobhunter.account.application.AccountService accounts;
+    private final AccountService accounts;
 
     public ProfileSeeder(CandidateProfileRepository profiles, SkillRepository skills, MatchProfileProperties defaults,
-                         com.jobhunter.account.application.AccountService accounts) {
+                         AccountService accounts) {
         this.profiles = profiles;
         this.skills = skills;
         this.defaults = defaults;
@@ -44,7 +46,7 @@ public class ProfileSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        java.util.UUID ownerId = accounts.owner().getId();
+        UUID ownerId = accounts.owner().getId();
         profiles.findAll().stream().filter(p -> p.getUserId() == null).forEach(p -> {
             p.setUserId(ownerId);
             profiles.save(p);

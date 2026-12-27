@@ -4,6 +4,7 @@ import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
@@ -56,7 +57,7 @@ public class CompanyClassifier {
     private final CompanyRepository companies;
     private final List<Entry> entries;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public CompanyClassifier(CompanyRepository companies) {
         this(companies, load(new ClassPathResource(RESOURCE)));
     }

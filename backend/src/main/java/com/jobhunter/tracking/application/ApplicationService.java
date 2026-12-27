@@ -1,5 +1,6 @@
 package com.jobhunter.tracking.application;
 
+import com.jobhunter.account.application.AccountService;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
 import com.jobhunter.job.domain.Job;
@@ -43,14 +44,14 @@ public class ApplicationService {
     private final JobRepository jobs;
     private final CompanyRepository companies;
     private final AuditService audit;
-    private final com.jobhunter.account.application.AccountService accounts;
+    private final AccountService accounts;
     private final UserJobStateRepository states;
     private final UserJobMatchRepository matches;
     private final PersonalizationService personalization;
 
     public ApplicationService(JobApplicationRepository applications, ApplicationEventRepository events,
                               JobRepository jobs, CompanyRepository companies, AuditService audit,
-                              com.jobhunter.account.application.AccountService accounts, UserJobStateRepository states,
+                              AccountService accounts, UserJobStateRepository states,
                               UserJobMatchRepository matches, PersonalizationService personalization) {
         this.applications = applications;
         this.events = events;

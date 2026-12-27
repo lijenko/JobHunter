@@ -5,6 +5,7 @@ import com.jobhunter.job.domain.WorkMode;
 import org.springframework.stereotype.Component;
 
 import java.text.Normalizer;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -12,7 +13,7 @@ import java.util.regex.Pattern;
 
 @Component
 public class JobNormalizer {
-    private static final Map<Pattern, String> TITLE_RULES = new java.util.LinkedHashMap<>();
+    private static final Map<Pattern, String> TITLE_RULES = new LinkedHashMap<>();
 
     static {
         TITLE_RULES.put(Pattern.compile("(site reliability|sre)", Pattern.CASE_INSENSITIVE), "SRE");

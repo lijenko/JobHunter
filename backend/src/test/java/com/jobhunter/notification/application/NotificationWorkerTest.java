@@ -8,6 +8,7 @@ import com.jobhunter.notification.infrastructure.NotificationRepository;
 import com.jobhunter.notification.infrastructure.telegram.TelegramClient;
 import com.jobhunter.shared.mail.MailService;
 import org.junit.jupiter.api.Test;
+import org.springframework.mail.MailSendException;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -53,7 +54,7 @@ class NotificationWorkerTest {
     void falhaDoSmtpViraNovaTentativa() {
         UUID userId = UUID.randomUUID();
         when(accounts.findById(userId)).thenReturn(Optional.of(new AppUser("bia@exemplo.com", null, AppUser.Role.USER)));
-        doThrow(new org.springframework.mail.MailSendException("SMTP fora")).when(mail).send(anyString(), anyString(), anyString());
+        doThrow(new MailSendException("SMTP fora")).when(mail).send(anyString(), anyString(), anyString());
         Notification email = Notification.digest(userId, NotificationChannels.EMAIL, LocalDate.now(), "resumo");
         when(repository.findDueNotifications(any(Instant.class))).thenReturn(List.of(email));
 

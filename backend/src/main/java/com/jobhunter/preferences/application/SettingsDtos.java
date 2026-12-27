@@ -11,6 +11,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,9 +45,9 @@ public final class SettingsDtos {
                 throw new IllegalArgumentException("Para marcar grupos de vagas afirmativas é preciso consentir com o "
                         + "armazenamento desse dado sensível (sensitiveDataConsent: true)");
             }
-            Set<WorkMode> modes = new java.util.HashSet<>(workModes);
+            Set<WorkMode> modes = new HashSet<>(workModes);
             modes.retainAll(JobPreferences.CONFIGURABLE_WORK_MODES);
-            Set<Seniority> levels = new java.util.HashSet<>(seniorities);
+            Set<Seniority> levels = new HashSet<>(seniorities);
             levels.retainAll(JobPreferences.CONFIGURABLE_SENIORITIES);
             if (levels.isEmpty() && !includeUnknownSeniority) {
                 throw new IllegalArgumentException("Selecione ao menos um nível (ou aceite vagas sem nível informado)");

@@ -2,6 +2,7 @@ package com.jobhunter.preferences.application;
 
 import com.jobhunter.account.application.AccountService;
 import com.jobhunter.account.domain.AppUser;
+import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.infrastructure.JobRepository;
@@ -19,8 +20,12 @@ import com.jobhunter.preferences.infrastructure.UserSettingsRepository;
 import com.jobhunter.shared.audit.AuditService;
 import com.jobhunter.tracking.infrastructure.JobApplicationRepository;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -48,16 +53,16 @@ public class UserSettingsService {
     private final AuditService audit;
 
     private final Map<UUID, JobPreferences> cache = new ConcurrentHashMap<>();
-    private final org.springframework.transaction.support.TransactionTemplate newTransaction;
+    private final TransactionTemplate newTransaction;
 
     public UserSettingsService(UserSettingsRepository settings, AccountService accounts, JobRepository jobs,
                                CompanyRepository companies, JobApplicationRepository applications,
                                UserJobMatchRepository matches, UserJobStateRepository states, MatchingService matching,
                                ApplicationEventPublisher events, AuditService audit,
-                               org.springframework.transaction.PlatformTransactionManager transactionManager) {
-        this.newTransaction = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+                               PlatformTransactionManager transactionManager) {
+        this.newTransaction = new TransactionTemplate(transactionManager);
         this.newTransaction.setPropagationBehavior(
-                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.settings = settings;
         this.accounts = accounts;
         this.jobs = jobs;
@@ -125,7 +130,7 @@ public class UserSettingsService {
         AppUser user = accounts.current();
         JobPreferences proposed = request.toPreferences(0);
         MatchProfile profile = matching.currentProfile();
-        Map<UUID, com.jobhunter.company.domain.Company> companyById = new HashMap<>();
+        Map<UUID, Company> companyById = new HashMap<>();
         companies.findAll().forEach(c -> companyById.put(c.getId(), c));
         Set<UUID> applied = new HashSet<>();
         applications.findByUserIdAndJobIdNotNull(user.getId()).forEach(a -> applied.add(a.getJobId()));
@@ -185,7 +190,7 @@ public class UserSettingsService {
                 }
                 return settings.saveAndFlush(created);
             });
-        } catch (org.springframework.dao.DataIntegrityViolationException alreadyCreated) {
+        } catch (DataIntegrityViolationException alreadyCreated) {
             return settings.findByUserId(userId).orElseThrow(() -> alreadyCreated);
         }
     }

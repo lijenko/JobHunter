@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -112,7 +113,7 @@ public class AccountDataService {
     private List<Map<String, Object>> rows(String sql, UUID id) {
         int params = (int) sql.chars().filter(c -> c == '?').count();
         Object[] args = new Object[params];
-        java.util.Arrays.fill(args, id);
+        Arrays.fill(args, id);
         return jdbc.queryForList(sql, args).stream().map(AccountDataService::clean).toList();
     }
 

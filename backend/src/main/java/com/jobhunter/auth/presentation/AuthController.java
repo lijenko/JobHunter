@@ -1,10 +1,12 @@
 package com.jobhunter.auth.presentation;
 
+import com.jobhunter.account.domain.AppUser;
 import com.jobhunter.auth.application.AuthProperties;
 import com.jobhunter.auth.application.AuthService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
@@ -21,8 +23,8 @@ public class AuthController {
     private final String contactEmail;
 
     public AuthController(AuthService auth, AuthProperties properties,
-                          @org.springframework.beans.factory.annotation.Value("${job-hunter.legal.operator-name:}") String operatorName,
-                          @org.springframework.beans.factory.annotation.Value("${job-hunter.legal.contact-email:}") String contactEmail) {
+                          @Value("${job-hunter.legal.operator-name:}") String operatorName,
+                          @Value("${job-hunter.legal.contact-email:}") String contactEmail) {
         this.operatorName = operatorName;
         this.contactEmail = contactEmail;
         this.auth = auth;
@@ -49,7 +51,7 @@ public class AuthController {
                 "registrationEnabled", properties.registrationEnabled(),
                 "inviteRequired", properties.inviteRequired(),
                 "minPasswordLength", properties.minPasswordLength(),
-                "termsVersion", com.jobhunter.account.domain.AppUser.CURRENT_TERMS_VERSION,
+                "termsVersion", AppUser.CURRENT_TERMS_VERSION,
                 "operatorName", operatorName,
                 "contactEmail", contactEmail);
     }

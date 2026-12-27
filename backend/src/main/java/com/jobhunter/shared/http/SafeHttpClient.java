@@ -12,6 +12,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 
 @Component
 public class SafeHttpClient {
@@ -84,7 +85,7 @@ public class SafeHttpClient {
                     return body;
                 }
                 if (status == 429) {
-                    java.time.Instant until = rateLimiter.onRateLimited(host,
+                    Instant until = rateLimiter.onRateLimited(host,
                             HostRateLimiter.parseRetryAfter(response.headers().firstValue("Retry-After").orElse(null)));
                     throw new RateLimitedException(HostRateLimiter.hostKey(host), until, false);
                 }

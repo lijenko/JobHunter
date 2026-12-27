@@ -12,6 +12,8 @@ import com.jobhunter.personalization.infrastructure.UserJobMatchRepository;
 import com.jobhunter.personalization.infrastructure.UserJobStateRepository;
 import com.jobhunter.preferences.domain.UserSettings;
 import com.jobhunter.preferences.infrastructure.UserSettingsRepository;
+import com.jobhunter.salary.application.SalaryEstimation;
+import com.jobhunter.salary.application.SalaryEstimator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -49,13 +51,13 @@ public class DigestService {
     private final NotificationRepository notifications;
     private final NotificationChannels channels;
     private final String appBaseUrl;
-    private final com.jobhunter.salary.application.SalaryEstimator salaries;
+    private final SalaryEstimator salaries;
 
     public DigestService(UserSettingsRepository settings, JobRepository jobs, CompanyRepository companies,
                          UserJobMatchRepository matches, UserJobStateRepository states,
                          NotificationRepository notifications, NotificationChannels channels,
                          @Value("${job-hunter.auth.app-base-url:http://localhost:8080}") String appBaseUrl,
-                         com.jobhunter.salary.application.SalaryEstimator salaries) {
+                         SalaryEstimator salaries) {
         this.salaries = salaries;
         this.settings = settings;
         this.jobs = jobs;
@@ -141,7 +143,7 @@ public class DigestService {
                         : "R$ " + job.getSalaryMin()).append("\n");
             } else {
                 var estimate = salaries.estimate(job);
-                if (estimate.status() == com.jobhunter.salary.application.SalaryEstimation.Status.ESTIMATED) {
+                if (estimate.status() == SalaryEstimation.Status.ESTIMATED) {
                     sb.append("   💰 ").append(estimate.shortLabel()).append("\n");
                 }
             }

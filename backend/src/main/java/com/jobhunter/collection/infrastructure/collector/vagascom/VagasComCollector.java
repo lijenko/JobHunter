@@ -13,9 +13,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
 
 @Component
 public class VagasComCollector implements JobCollector {
@@ -24,7 +28,7 @@ public class VagasComCollector implements JobCollector {
     private static final int DEFAULT_PAGES = 3;
     private static final int MAX_PAGES = 10;
     private static final long PAGE_DELAY_MS = 800;
-    private static final java.util.regex.Pattern PAGES = java.util.regex.Pattern.compile("pages\\s*=\\s*(\\d+)");
+    private static final Pattern PAGES = Pattern.compile("pages\\s*=\\s*(\\d+)");
 
     private final SafeHttpClient httpClient;
 
@@ -42,12 +46,12 @@ public class VagasComCollector implements JobCollector {
         Instant startedAt = Instant.now();
         try {
             int pages = resolvePages(source.getConfiguration());
-            java.util.Map<String, ExternalJob> byKey = new java.util.LinkedHashMap<>();
+            Map<String, ExternalJob> byKey = new LinkedHashMap<>();
             for (int page = 1; page <= pages; page++) {
                 String html;
                 try {
                     html = httpClient.get(pageUrl(source.getEndpointUrl(), page), true);
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     if (byKey.isEmpty()) {
                         throw e;
                     }

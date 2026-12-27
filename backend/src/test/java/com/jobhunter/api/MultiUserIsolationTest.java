@@ -11,6 +11,7 @@ import com.jobhunter.job.domain.WorkMode;
 import com.jobhunter.job.infrastructure.JobRepository;
 import com.jobhunter.matching.application.JobEvaluationService;
 import com.jobhunter.personalization.application.PersonalizationService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -20,17 +21,22 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -54,15 +60,14 @@ class MultiUserIsolationTest {
 
     @MockBean CollectionScheduler collectionScheduler;
 
-    @Autowired org.springframework.web.context.WebApplicationContext context;
+    @Autowired WebApplicationContext context;
     MockMvc mvc;
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void setUpMvc() {
-        mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context)
-                .apply(org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity())
-                .defaultRequest(get("/").with(org.springframework.security.test.web.servlet.request
-                        .SecurityMockMvcRequestPostProcessors.csrf()))
+        mvc = MockMvcBuilders.webAppContextSetup(context)
+                .apply(SecurityMockMvcConfigurers.springSecurity())
+                .defaultRequest(get("/").with(csrf()))
                 .build();
     }
     @Autowired ObjectMapper json;
@@ -107,7 +112,7 @@ class MultiUserIsolationTest {
         return saved;
     }
 
-    private java.util.List<String> visibleIds(RequestPostProcessor who) throws Exception {
+    private List<String> visibleIds(RequestPostProcessor who) throws Exception {
         return call(get("/api/v1/jobs/recent?size=500"), who, 200).path("content").findValuesAsText("id");
     }
 

@@ -11,6 +11,7 @@ import com.jobhunter.job.domain.WorkMode;
 import com.jobhunter.job.infrastructure.JobRepository;
 import com.jobhunter.matching.application.JobEvaluationService;
 import com.jobhunter.personalization.application.PersonalizationService;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -153,7 +154,7 @@ class AccountDataTest {
 
         mvc.perform(get("/api/v1/me/export").with(gabi))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("attachment")));
+                .andExpect(header().string("Content-Disposition", Matchers.containsString("attachment")));
         JsonNode export = call(get("/api/v1/me/export"), gabi, 200);
         assertThat(export.path("account").path("email").asText()).isEqualTo("gabi@lgpd.test");
         assertThat(export.path("account").path("has_password").asBoolean()).isTrue();

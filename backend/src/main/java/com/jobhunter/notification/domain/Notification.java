@@ -1,8 +1,11 @@
 package com.jobhunter.notification.domain;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
@@ -18,7 +21,7 @@ public class Notification {
     private String message;
 
     @Enumerated(EnumType.STRING)
-    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 30)
     private NotificationStatus status = NotificationStatus.PENDING;
 
@@ -63,7 +66,7 @@ public class Notification {
         return userId + ":" + channel + ":" + jobId;
     }
 
-    public static Notification digest(UUID userId, String channel, java.time.LocalDate day, String message) {
+    public static Notification digest(UUID userId, String channel, LocalDate day, String message) {
         Notification n = new Notification();
         n.id = UUID.randomUUID();
         n.userId = userId;
@@ -75,7 +78,7 @@ public class Notification {
         return n;
     }
 
-    public static String digestKey(UUID userId, String channel, java.time.LocalDate day) {
+    public static String digestKey(UUID userId, String channel, LocalDate day) {
         return userId + ":" + channel + ":digest:" + day;
     }
 

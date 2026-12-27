@@ -13,8 +13,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
+import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +36,7 @@ public class HtmlCollector implements JobCollector {
     private static final int MAX_PAGES = 10;
     private static final long PAGE_DELAY_MS = 800;
 
-    private final Map<String, String> detailTitles = java.util.Collections.synchronizedMap(
+    private final Map<String, String> detailTitles = Collections.synchronizedMap(
             new LinkedHashMap<>(16, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
@@ -64,7 +67,7 @@ public class HtmlCollector implements JobCollector {
                 String html;
                 try {
                     html = httpClient.get(pageUrl, true);
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     if (page == 1) {
                         throw e;
                     }
@@ -187,7 +190,7 @@ public class HtmlCollector implements JobCollector {
     static String slugTitle(String href) {
         String path;
         try {
-            path = java.net.URI.create(href).getPath();
+            path = URI.create(href).getPath();
         } catch (RuntimeException e) {
             return null;
         }

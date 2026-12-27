@@ -2,6 +2,9 @@ package com.jobhunter.job.application;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.time.Duration;
+import java.time.Instant;
+
 @ConfigurationProperties(prefix = "job-hunter.retention")
 public record JobRetentionProperties(
         Boolean enabled,
@@ -20,8 +23,8 @@ public record JobRetentionProperties(
         }
     }
 
-    public boolean isRecent(java.time.Instant publishedOrFirstSeen) {
+    public boolean isRecent(Instant publishedOrFirstSeen) {
         return publishedOrFirstSeen == null
-                || !publishedOrFirstSeen.isBefore(java.time.Instant.now().minus(java.time.Duration.ofDays(maxAgeDays)));
+                || !publishedOrFirstSeen.isBefore(Instant.now().minus(Duration.ofDays(maxAgeDays)));
     }
 }

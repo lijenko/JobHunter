@@ -1,5 +1,8 @@
 package com.jobhunter.profile.presentation;
 
+import com.jobhunter.account.application.AccountService;
+import com.jobhunter.ai.application.ResumeInsightReader;
+import com.jobhunter.personalization.application.PersonalizationService;
 import com.jobhunter.profile.application.CandidateProfileService;
 import com.jobhunter.profile.application.ProfileDtos.BulkSkillRequest;
 import com.jobhunter.profile.application.ProfileDtos.ExperienceRequest;
@@ -29,14 +32,14 @@ import java.util.UUID;
 public class ProfileController {
     private final CandidateProfileService profileService;
     private final ResumeImportService resumeService;
-    private final com.jobhunter.personalization.application.PersonalizationService personalization;
-    private final com.jobhunter.account.application.AccountService accounts;
-    private final com.jobhunter.ai.application.ResumeInsightReader resumeAi;
+    private final PersonalizationService personalization;
+    private final AccountService accounts;
+    private final ResumeInsightReader resumeAi;
 
     public ProfileController(CandidateProfileService profileService, ResumeImportService resumeService,
-                             com.jobhunter.personalization.application.PersonalizationService personalization,
-                             com.jobhunter.account.application.AccountService accounts,
-                             com.jobhunter.ai.application.ResumeInsightReader resumeAi) {
+                             PersonalizationService personalization,
+                             AccountService accounts,
+                             ResumeInsightReader resumeAi) {
         this.profileService = profileService;
         this.resumeService = resumeService;
         this.personalization = personalization;
@@ -110,7 +113,7 @@ public class ProfileController {
     }
 
     @PostMapping("/resumes/{id}/ai-suggestions")
-    public com.jobhunter.ai.application.ResumeInsightReader.Suggestions resumeSuggestions(@PathVariable UUID id) {
+    public ResumeInsightReader.Suggestions resumeSuggestions(@PathVariable UUID id) {
         return resumeAi.suggest(id);
     }
 

@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -58,7 +59,7 @@ class AuthIntegrationTest {
         return content.isBlank() ? null : json.readTree(content);
     }
 
-    private static org.springframework.test.web.servlet.request.RequestPostProcessor ip(String address) {
+    private static RequestPostProcessor ip(String address) {
         return request -> {
             request.setRemoteAddr(address);
             return request;
