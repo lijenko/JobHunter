@@ -1,3 +1,10 @@
 # spring-webmvc 6.2.x: correção só no Spring Framework 7 (Spring Boot 4). O app não usa XsltView nem SSE com views.
 CVE-2026-47884
 CVE-2026-47890
+# Spring Framework 6.2.x: correção só no Spring Framework 7 (Spring Boot 4). Revisar na migração.
+# Data binding: o app recebe JSON ou parâmetros simples, sem objetos preenchidos por caminho de propriedade.
+CVE-2026-59282
+# WebFlux com Jetty: o app usa Spring MVC com Tomcat.
+CVE-2026-47889
+# SSE com rotas funcionais: o app não usa nenhum dos dois.
+CVE-2026-59313
