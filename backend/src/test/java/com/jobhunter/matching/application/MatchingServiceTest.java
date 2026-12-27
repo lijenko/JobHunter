@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MatchingServiceTest {
@@ -205,6 +206,8 @@ class MatchingServiceTest {
         MatchingService.MatchResult menos = MatchingService.adjusted(base, -9, List.of("-9 pelo seu feedback: teste"));
         assertEquals(Math.max(0, base.score() - 9), menos.score());
         assertTrue(menos.penalties().contains("-9 pelo seu feedback: teste"));
+        assertTrue(menos.summary().startsWith(menos.classification() + " (" + menos.score() + "/100). "), menos.summary());
+        assertFalse(menos.summary().contains("(" + base.score() + "/100)"), menos.summary());
         assertEquals(base, MatchingService.adjusted(base, 0, List.of()));
     }
 

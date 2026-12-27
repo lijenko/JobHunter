@@ -347,7 +347,7 @@ public class MatchingService {
         reasons.addAll(penalties);
 
         String classification = classification(finalScore);
-        String summary = summary(finalScore, classification, track, devsecopsScore, tech, seniority, positives, risks,
+        String summary = summary(finalScore, track, devsecopsScore, tech, seniority, positives, risks,
                 uncertainties, penalties);
 
         return new MatchResult(finalScore, reasons, classification, summary, criteria,
@@ -540,11 +540,11 @@ public class MatchingService {
         return new LocationEval(value, detail, risks);
     }
 
-    private static String summary(int score, String classification, CareerTrack track, int devsecopsScore,
+    private static String summary(int score, CareerTrack track, int devsecopsScore,
                                   TechnicalEval tech, Seniority seniority, List<String> positives, List<String> risks,
                                   List<String> uncertainties, List<String> penalties) {
         StringBuilder sb = new StringBuilder();
-        sb.append(classification).append(" (").append(score).append("/100). ");
+        sb.append(headline(score));
         sb.append("Trilha ").append(track.label()).append(", alinhamento DevSecOps ").append(devsecopsScore).append("/100. ");
         if (!tech.detected.isEmpty()) {
             sb.append("Atende ").append(tech.matched.size()).append(" de ").append(tech.detected.size())
@@ -568,6 +568,10 @@ public class MatchingService {
         return sb.toString().trim();
     }
 
+    private static String headline(int score) {
+        return classification(score) + " (" + score + "/100). ";
+    }
+
     public static MatchResult adjusted(MatchResult r, int delta, List<String> notes) {
         if (delta == 0) {
             return r;
@@ -578,7 +582,8 @@ public class MatchingService {
         List<String> positives = new ArrayList<>(r.positives());
         List<String> penalties = new ArrayList<>(r.penalties());
         (delta > 0 ? positives : penalties).addAll(notes);
-        return new MatchResult(score, reasons, classification(score), r.summary(), r.criteria(), r.matchedSkills(),
+        String summary = r.summary().replace(headline(r.score()), headline(score));
+        return new MatchResult(score, reasons, classification(score), summary, r.criteria(), r.matchedSkills(),
                 r.missingSkills(), r.transferableSkills(), r.detectedTechnologies(), positives, r.risks(),
                 r.uncertainties(), penalties, r.careerTrack(), r.careerTrackLabel(), r.opportunityType(),
                 r.devsecopsScore());
