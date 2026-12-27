@@ -2,23 +2,45 @@
 
 [![CI](https://github.com/lijenko/JobHunter/actions/workflows/ci.yml/badge.svg)](https://github.com/lijenko/JobHunter/actions/workflows/ci.yml)
 
-Aplicação que coleta vagas de tecnologia em várias fontes, calcula a aderência de cada vaga ao perfil do usuário e
-avisa pelo Telegram quando aparece algo relevante. Também acompanha as candidaturas em um Kanban.
+Coleta vagas de tecnologia em várias fontes, compara cada uma com o perfil do usuário e avisa pelo Telegram quando
+aparece algo relevante. Também acompanha as candidaturas em um Kanban.
 
-Projeto pessoal, usado no dia a dia para a minha própria busca de emprego, e laboratório de práticas DevSecOps
-(pipeline com gates de segurança e infraestrutura AWS em Terraform).
+É um projeto pessoal que uso na minha própria busca de emprego. Serve também para praticar segurança no
+desenvolvimento: pipeline com verificações que bloqueiam o merge e infraestrutura AWS descrita em Terraform.
 
-## Funcionalidades
+## O que faz
 
-- Coleta a cada 15 minutos de LinkedIn, Gupy, Greenhouse, Ashby, Workday, Vagas.com, InfoJobs e páginas de carreira,
-  com deduplicação entre fontes, histórico de versões e encerramento automático de vagas.
-- Score de 0 a 100 por usuário com seis critérios (técnica, carreira, senioridade, remuneração, empresa e local) e a
-  explicação de cada nota.
-- Radar diário, alertas no Telegram, resumo diário por Telegram ou e-mail.
-- Leitura opcional das vagas e do currículo por LLM (API compatível com OpenAI), com cache e orçamento diário de tokens.
-- Estimativa salarial a partir de vagas comparáveis que divulgaram salário.
-- Multiusuário com isolamento de dados, login com senha (BCrypt) ou Google, CSRF, limite de tentativas,
-  exportação e exclusão de conta (LGPD).
+- **Coleta:** consulta LinkedIn, Gupy, Greenhouse, Lever, Ashby, Workday, Vagas.com, InfoJobs e páginas de carreira a
+  cada 15 minutos por fonte. Junta a mesma vaga vinda de fontes diferentes e guarda as versões anteriores do anúncio.
+- **Nota de 0 a 100:** seis critérios com pesos configuráveis (técnica 30, carreira 25, senioridade 15, remuneração 15,
+  empresa 10, local 5). Cada nota vem com a explicação, e as avaliações do usuário ajustam o resultado.
+- **Avisos:** alerta no Telegram e resumo diário por Telegram ou e-mail.
+- **IA opcional:** leitura da vaga e do currículo por LLM (API compatível com OpenAI), com cache e limite diário de
+  tokens. Vem desligada.
+- **Estimativa salarial:** calculada a partir de vagas parecidas que divulgaram o salário.
+- **Várias contas:** dados isolados por usuário, login com senha ou Google, exportação e exclusão da conta (LGPD).
+
+## Como funciona
+
+```mermaid
+flowchart LR
+    AG[Agendador] --> COL[Coletores<br/>um por tipo de fonte]
+    COL --> ING[Normalização<br/>e deduplicação]
+    ING --> NOTA[Nota por usuário]
+    NOTA --> DB[(PostgreSQL)]
+    NOTA --> FILA[Fila de notificações<br/>no banco]
+    FILA --> TG[Telegram / e-mail]
+    DB --> API[API REST] --> UI[React]
+```
+
+O backend é um monólito dividido por assunto (`collection`, `matching`, `notification`, `account`...), em geral com
+pacotes `domain`, `application`, `infrastructure` e `presentation`. Decisões principais:
+
+- **Fontes:** cada portal implementa a interface `JobCollector`. Uma fonte nova não altera o restante do fluxo.
+- **Falhas externas:** pausa por domínio ao receber HTTP 429 e circuit breaker por fonte. Uma fonte fora do ar não para
+  as outras.
+- **Notificações:** gravadas no banco e enviadas depois por um worker, com novas tentativas. Uma falha do Telegram não
+  desfaz a coleta.
 
 ## Stack
 
@@ -32,7 +54,7 @@ Projeto pessoal, usado no dia a dia para a minha própria busca de emprego, e la
 
 ## Executando
 
-Requisitos: Java 21 e Node.js 22.
+Requisitos: Java 21, Maven 3.9 e Node.js 22.
 
 ```powershell
 Copy-Item .env.example .env   # preencha ADMIN_PASSWORD e, se quiser alertas, TELEGRAM_*
@@ -77,28 +99,29 @@ flowchart LR
 | Segredos | gitleaks (histórico completo), secret scanning e push protection do GitHub | Qualquer credencial no código ou no histórico | A04 Falhas criptográficas, A07 Falhas de autenticação |
 | SCA | Dependency Review (PR), Trivy fs, npm audit | Dependência com CVE alta ou crítica com correção disponível | A03 Cadeia de suprimentos de software |
 | SCA agendado | OWASP Dependency-Check ([`dependency-check.yml`](.github/workflows/dependency-check.yml)) | CVSS ≥ 7 (semanal e a cada mudança no `pom.xml`) | A03 Cadeia de suprimentos de software |
-| Atualizações | Dependabot agrupado por ecossistema | — | A03 Cadeia de suprimentos de software |
+| Atualizações | Dependabot agrupado por ecossistema | Não bloqueia | A03 Cadeia de suprimentos de software |
 | Contêiner | Trivy na imagem final | CVE alta ou crítica corrigível no SO ou nas bibliotecas (exceções justificadas em [`.trivyignore`](.trivyignore)) | A03 Cadeia de suprimentos, A02 Configuração incorreta |
 | DAST | OWASP ZAP baseline na aplicação rodando | Falta de CSP, X-Frame-Options ou X-Content-Type-Options ([`.zap/rules.tsv`](.zap/rules.tsv)) | A02 Configuração incorreta, A05 Injeção (XSS) |
 | IaC | `terraform validate`, Checkov, Trivy config | Recurso sem criptografia, público ou sem logs | A02 Configuração incorreta, A09 Falhas de log e alerta |
 
-Controles na própria aplicação: CSRF com cookie e header, sessão com cookie `HttpOnly` e `SameSite=Strict`, BCrypt,
-limite de tentativas de login, Content-Security-Policy no app React, `Referrer-Policy` e `Permissions-Policy`,
+Controles na própria aplicação: CSRF com cookie e header, sessão com cookie `HttpOnly` e `SameSite=Lax`, BCrypt,
+limite de tentativas no login e no HTTP Basic, Content-Security-Policy no app React, `Referrer-Policy` e `Permissions-Policy`,
 console do H2 desligado por padrão.
 
-O Dependency-Check precisa de uma chave gratuita da NVD no secret `NVD_API_KEY`. Sem ela a NVD limita as requisições
-e a base não baixa, então o workflow só registra um aviso e não faz a análise.
+O Dependency-Check está configurado, mas só roda com uma chave da NVD no secret `NVD_API_KEY`, que ainda não foi
+cadastrada. Sem ela o workflow registra um aviso e não analisa nada.
 
 ## Infraestrutura (AWS)
 
-[`infra/terraform`](infra/terraform) descreve o ambiente de produção:
+[`infra/terraform`](infra/terraform) descreve um ambiente de produção na AWS. O CI valida o código, mas não faz
+`apply`: hoje a aplicação roda na minha máquina.
 
 ```mermaid
 flowchart LR
     U[Usuário] -->|HTTPS| WAF[AWS WAF] --> ALB[ALB<br/>subnets públicas]
     ALB --> ECS[ECS Fargate<br/>subnets privadas]
     ECS --> RDS[(RDS PostgreSQL<br/>criptografado)]
-    ECS -->|NAT| NET[Portais de vagas,<br/>Telegram, OpenAI]
+    ECS -->|NAT| NET[Portais de vagas,<br/>Telegram, LLM]
     ECS -.-> SM[Secrets Manager]
     ECS -.-> CW[CloudWatch Logs<br/>KMS]
 ```
@@ -123,3 +146,13 @@ cd backend;  mvn test                      # JUnit, MockMvc, H2 em memória, sem
 cd frontend; npm run typecheck; npm test   # TypeScript e Vitest
 ```
 
+## Limitações
+
+- **Uma instância só:** o agendador não tem trava distribuída e o limite de tentativas fica em memória. Com duas
+  réplicas, a coleta rodaria em dobro.
+- **Transação longa:** a coleta de uma fonte, incluindo as chamadas HTTP, roda em uma única transação e segura uma
+  conexão do banco nesse tempo. O próximo passo é buscar as vagas antes de abrir a transação.
+- **Fontes sem API pública:** são lidas do HTML e podem parar de funcionar quando o site muda.
+- **Nota por regras:** pesos e expressões foram definidos à mão e ajustados com o uso. A nota mede aderência ao perfil,
+  não a chance de contratação.
+- **Testes em H2:** a suíte usa H2 em modo PostgreSQL. Diferenças entre os dois bancos não aparecem no CI.
