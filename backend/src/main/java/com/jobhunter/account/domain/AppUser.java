@@ -54,7 +54,7 @@ public class AppUser {
 
     private Instant termsAcceptedAt;
 
-    public static final String CURRENT_TERMS_VERSION = "2026-10";
+    public static final String CURRENT_TERMS_VERSION = "2026-12";
 
     protected AppUser() {
     }

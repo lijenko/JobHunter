@@ -101,7 +101,7 @@ export function PrivacyPage() {
       <h2>1. Dados que tratamos</h2>
       <ul>
         <li><strong>Conta:</strong> e-mail, nome (opcional), senha (guardada só como hash BCrypt) ou vínculo com o Google, datas de acesso.</li>
-        <li><strong>Perfil profissional:</strong> objetivo, cargos desejados, locais, competências, experiências, pretensão salarial e o texto extraído dos currículos que você enviar.</li>
+        <li><strong>Perfil profissional:</strong> objetivo, cargos desejados, locais, competências, experiências, pretensão salarial o texto extraído dos currículos que você enviar e as sugestões extraídas dele pela IA, se você usar esse recurso.</li>
         <li><strong>Configurações:</strong> regras de vagas, canal de notificação (ID do chat do Telegram) e horário do resumo.</li>
         <li><strong>Dado sensível (opcional):</strong> grupos de vagas afirmativas para os quais você é elegível, guardados somente com o seu consentimento específico, que pode ser revogado a qualquer momento (a revogação apaga a informação).</li>
         <li><strong>Uso do serviço:</strong> vagas favoritadas, descartadas, abertas e com link de candidatura clicado; avaliações 👍/👎; candidaturas e anotações; notificações enviadas.</li>
@@ -115,9 +115,10 @@ export function PrivacyPage() {
       </ul>
       <h2>3. Compartilhamento</h2>
       <p>
-        Não vendemos os seus dados. Eles só saem do sistema para entregar as notificações que você configurou: o Telegram
-        (mensagem para o seu chat) e o provedor de e-mail usado pelo operador. Empresas e plataformas de vagas não recebem
-        os seus dados: a candidatura é feita por você no site original.
+        Não vendemos os seus dados. Eles saem do sistema em dois casos: para entregar as notificações que você configurou
+        (Telegram ou o provedor de e-mail usado pelo operador) e quando você clica em “Ler com IA” em um currículo. Nesse
+        caso, o texto do currículo é enviado ao provedor de IA configurado pelo operador. Empresas e plataformas de vagas
+        não recebem os seus dados: a candidatura é feita por você no site original.
       </p>
       <h2>4. Por quanto tempo</h2>
       <p>

@@ -287,6 +287,7 @@ function ResumeSection({ profile, run }: { profile: Profile; run: Run }) {
                   <button
                     type="button"
                     disabled={aiBusy === r.id}
+                    title="Envia o texto do currículo ao provedor de IA configurado"
                     className="text-xs text-sky-300 hover:text-sky-200 disabled:opacity-50"
                     onClick={() => readWithAi(r.id)}
                   >
