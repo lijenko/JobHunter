@@ -169,6 +169,8 @@ jobs:
         with:
           context: .
           load: true
+          pull: true
+          no-cache-filters: runtime
           tags: ${{ env.IMAGE }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
