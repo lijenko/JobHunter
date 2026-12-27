@@ -14,7 +14,7 @@ RUN mvn -B -q dependency:go-offline
 COPY backend/src ./src
 RUN mvn -B -q -DskipTests package && cp target/job-hunter-*.jar /src/app.jar
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:21-jre-alpine AS runtime
 RUN apk upgrade --no-cache && addgroup -S app && adduser -S -G app app && mkdir -p /app/data /app/frontend && chown -R app:app /app
 WORKDIR /app
 COPY --from=backend --chown=app:app /src/app.jar /app/app.jar
