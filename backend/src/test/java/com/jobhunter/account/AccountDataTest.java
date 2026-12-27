@@ -2,6 +2,8 @@ package com.jobhunter.account;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobhunter.ai.domain.AiAnalysis;
+import com.jobhunter.ai.infrastructure.AiAnalysisRepository;
 import com.jobhunter.collection.infrastructure.scheduler.CollectionScheduler;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
@@ -11,6 +13,7 @@ import com.jobhunter.job.domain.WorkMode;
 import com.jobhunter.job.infrastructure.JobRepository;
 import com.jobhunter.matching.application.JobEvaluationService;
 import com.jobhunter.personalization.application.PersonalizationService;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,6 +67,7 @@ class AccountDataTest {
     @Autowired CompanyRepository companies;
     @Autowired JobEvaluationService evaluation;
     @Autowired PersonalizationService personalization;
+    @Autowired AiAnalysisRepository analyses;
     MockMvc mvc;
 
     @BeforeEach
@@ -151,9 +155,14 @@ class AccountDataTest {
                     .content("{\"label\":\"RELEVANT\"}"), who, 200);
         }
 
+        for (UUID id : new UUID[] {gabiId, hugoId}) {
+            analyses.save(new AiAnalysis(AiAnalysis.RESUME_EXTRACTION, "1", "modelo-teste", "hash-" + id, null, id)
+                    .succeeded("{\"headline\":\"Dev Java\"}", null, 10, 5));
+        }
+
         mvc.perform(get("/api/v1/me/export").with(gabi))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("attachment")));
+                .andExpect(header().string("Content-Disposition", Matchers.containsString("attachment")));
         JsonNode export = call(get("/api/v1/me/export"), gabi, 200);
         assertThat(export.path("account").path("email").asText()).isEqualTo("gabi@lgpd.test");
         assertThat(export.path("account").path("has_password").asBoolean()).isTrue();
@@ -164,6 +173,8 @@ class AccountDataTest {
         assertThat(export.path("feedback")).hasSize(1);
         assertThat(export.path("jobStates").get(0).path("favorite").asBoolean()).isTrue();
         assertThat(export.path("settings")).hasSize(1);
+        assertThat(export.path("aiAnalyses")).hasSize(1);
+        assertThat(export.path("aiAnalyses").get(0).path("output").asText()).contains("Dev Java");
 
         call(delete("/api/v1/me").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"confirmEmail\":\"outro@lgpd.test\",\"password\":\"senha-forte-123\"}"), gabi, 400);
@@ -177,7 +188,8 @@ class AccountDataTest {
 
         for (String table : new String[] {"app_users WHERE id", "user_settings WHERE user_id", "candidate_profiles WHERE user_id",
                 "applications WHERE user_id", "user_feedback WHERE user_id", "user_job_states WHERE user_id",
-                "user_job_matches WHERE user_id", "job_matches WHERE user_id", "notifications WHERE user_id"}) {
+                "user_job_matches WHERE user_id", "job_matches WHERE user_id", "notifications WHERE user_id",
+                "ai_analyses WHERE user_id"}) {
             assertThat(count("SELECT COUNT(*) FROM " + table + " = ?", gabiId)).as(table).isZero();
         }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM audit_log WHERE entity_id = ? AND details LIKE '%gabi%'",
@@ -187,6 +199,7 @@ class AccountDataTest {
         assertThat(count("SELECT COUNT(*) FROM app_users WHERE id = ?", gabiId)).isZero();
 
         assertThat(count("SELECT COUNT(*) FROM applications WHERE user_id = ?", hugoId)).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM ai_analyses WHERE user_id = ?", hugoId)).isEqualTo(1);
         assertThat(call(get("/api/v1/jobs/" + vaga.getId()), hugo, 200).path("favorite").asBoolean()).isTrue();
         assertThat(jobs.findById(vaga.getId())).isPresent();
 

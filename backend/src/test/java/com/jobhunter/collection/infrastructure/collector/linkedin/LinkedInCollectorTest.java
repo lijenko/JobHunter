@@ -1,10 +1,18 @@
 package com.jobhunter.collection.infrastructure.collector.linkedin;
 
+import com.jobhunter.shared.http.SafeHttpClient;
+import com.jobhunter.source.domain.JobSource;
+import com.jobhunter.source.domain.SourceType;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,10 +57,10 @@ class LinkedInCollectorTest {
         return html.append("</ul>").toString();
     }
 
-    private static java.util.List<String> searchUrlsUsed(int cardsPerPage, int runs) throws Exception {
-        java.util.List<String> searches = new java.util.ArrayList<>();
-        com.jobhunter.shared.http.SafeHttpClient http = org.mockito.Mockito.mock(com.jobhunter.shared.http.SafeHttpClient.class);
-        org.mockito.Mockito.when(http.get(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyBoolean()))
+    private static List<String> searchUrlsUsed(int cardsPerPage, int runs) throws Exception {
+        List<String> searches = new ArrayList<>();
+        SafeHttpClient http = Mockito.mock(SafeHttpClient.class);
+        Mockito.when(http.get(ArgumentMatchers.anyString(), ArgumentMatchers.anyBoolean()))
                 .thenAnswer(call -> {
                     String url = call.getArgument(0);
                     if (url.contains("/jobPosting/")) {
@@ -62,8 +70,8 @@ class LinkedInCollectorTest {
                     return cards(cardsPerPage);
                 });
         LinkedInCollector collector = new LinkedInCollector(http);
-        com.jobhunter.source.domain.JobSource source = new com.jobhunter.source.domain.JobSource(java.util.UUID.randomUUID(),
-                "LinkedIn: teste", com.jobhunter.source.domain.SourceType.LINKEDIN, SEARCH, 3600);
+        JobSource source = new JobSource(UUID.randomUUID(),
+                "LinkedIn: teste", SourceType.LINKEDIN, SEARCH, 3600);
         source.setConfiguration("pages=1");
         for (int i = 0; i < runs; i++) {
             var result = collector.collect(source);
@@ -75,7 +83,7 @@ class LinkedInCollectorTest {
 
     @Test
     void buscaQueEncheAsPaginasAlternaComAJanelaDe24Horas() throws Exception {
-        java.util.List<String> searches = searchUrlsUsed(10, 5);
+        List<String> searches = searchUrlsUsed(10, 5);
 
         assertThat(searches).extracting(LinkedInCollector::windowSeconds)
                 .containsExactly(1_209_600L, 86_400L, 86_400L, 86_400L, 1_209_600L);
@@ -83,7 +91,7 @@ class LinkedInCollectorTest {
 
     @Test
     void buscaQueNaoEncheAsPaginasUsaSempreAJanelaCompleta() throws Exception {
-        java.util.List<String> searches = searchUrlsUsed(3, 3);
+        List<String> searches = searchUrlsUsed(3, 3);
 
         assertThat(searches).extracting(LinkedInCollector::windowSeconds)
                 .containsExactly(1_209_600L, 1_209_600L, 1_209_600L);

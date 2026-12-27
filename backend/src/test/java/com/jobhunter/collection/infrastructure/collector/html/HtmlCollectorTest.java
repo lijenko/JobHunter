@@ -6,6 +6,7 @@ import com.jobhunter.shared.http.SafeHttpClient;
 import com.jobhunter.source.domain.JobSource;
 import com.jobhunter.source.domain.SourceType;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 import java.io.IOException;
 import java.util.UUID;
@@ -126,7 +127,7 @@ class HtmlCollectorTest {
         assertThat(job.title()).isEqualTo("Backend Engineer – Authentication");
         assertThat(job.description()).isNull();
         assertThat(job.applyUrl()).isEqualTo("https://trainees.example.com/jobs/backend-engineer-authentication-AbC123");
-        verify(http, times(1)).get(org.mockito.ArgumentMatchers.anyString(), anyBoolean());
+        verify(http, times(1)).get(ArgumentMatchers.anyString(), anyBoolean());
     }
 
     private static String infoJobsPage(String... ids) {
@@ -161,7 +162,7 @@ class HtmlCollectorTest {
         JobSource source = source("/vaga-de-|pages=5");
 
         assertThat(collector.collect(source).jobs()).hasSize(2);
-        verify(http, times(1)).get(org.mockito.ArgumentMatchers.anyString(), anyBoolean());
+        verify(http, times(1)).get(ArgumentMatchers.anyString(), anyBoolean());
     }
 }
 

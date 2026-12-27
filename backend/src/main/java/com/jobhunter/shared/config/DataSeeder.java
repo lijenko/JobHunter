@@ -1,5 +1,6 @@
 package com.jobhunter.shared.config;
 
+import com.jobhunter.company.application.CompanyClassifier;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
 import com.jobhunter.source.domain.JobSource;
@@ -11,13 +12,26 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
 @Configuration
 public class DataSeeder {
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
 
-    private final com.jobhunter.company.application.CompanyClassifier classifier;
+    private final CompanyClassifier classifier;
 
-    public DataSeeder(com.jobhunter.company.application.CompanyClassifier classifier) {
+    public DataSeeder(CompanyClassifier classifier) {
         this.classifier = classifier;
     }
 
@@ -26,7 +40,7 @@ public class DataSeeder {
 
     private static final String INFOJOBS_CONFIG = "/vaga-de-|details|location=Brasil|pages=3|pageParam=Page";
 
-    private static final java.util.Set<String> RETIRED_SOURCES = java.util.Set.of(
+    private static final Set<String> RETIRED_SOURCES = Set.of(
             "Nubank Greenhouse", "CloudWalk Lever",
             "Gupy: BTG Pactual (empresa)", "Gupy: C6 Bank (empresa)", "Gupy: Banco Inter (empresa)",
             "Gupy: XP Inc (empresa)", "Gupy: PicPay (empresa)");
@@ -348,23 +362,23 @@ public class DataSeeder {
     private static final int GUPY_INTERVAL_SECONDS = 1800;
 
     void tuneSources(JobSourceRepository repository) {
-        java.util.List<JobSource> linkedin = repository.findAll().stream()
+        List<JobSource> linkedin = repository.findAll().stream()
                 .filter(s -> s.isActive() && s.getSourceType() == SourceType.LINKEDIN)
                 .toList();
-        java.util.Map<String, java.util.List<JobSource>> byKeywords = new java.util.HashMap<>();
+        Map<String, List<JobSource>> byKeywords = new HashMap<>();
         for (JobSource s : linkedin) {
             String keywords = queryParam(s.getEndpointUrl(), "keywords");
             if (keywords != null) {
-                byKeywords.computeIfAbsent(keywords.toLowerCase(java.util.Locale.ROOT).trim(), k -> new java.util.ArrayList<>()).add(s);
+                byKeywords.computeIfAbsent(keywords.toLowerCase(Locale.ROOT).trim(), k -> new ArrayList<>()).add(s);
             }
         }
         int deactivated = 0;
-        for (java.util.List<JobSource> group : byKeywords.values()) {
+        for (List<JobSource> group : byKeywords.values()) {
             if (group.size() < 2) continue;
             JobSource keep = group.stream()
-                    .max(java.util.Comparator.comparingLong((JobSource s) -> windowSeconds(s.getEndpointUrl()))
+                    .max(Comparator.comparingLong((JobSource s) -> windowSeconds(s.getEndpointUrl()))
                             .thenComparing(JobSource::isPriority)
-                            .thenComparing(JobSource::getName, java.util.Comparator.reverseOrder()))
+                            .thenComparing(JobSource::getName, Comparator.reverseOrder()))
                     .orElseThrow();
             for (JobSource s : group) {
                 if (s != keep) {
@@ -408,7 +422,7 @@ public class DataSeeder {
         for (String pair : url.substring(q + 1).split("&")) {
             int eq = pair.indexOf('=');
             if (eq > 0 && pair.substring(0, eq).equals(name)) {
-                return java.net.URLDecoder.decode(pair.substring(eq + 1), java.nio.charset.StandardCharsets.UTF_8);
+                return URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
             }
         }
         return null;
@@ -417,7 +431,7 @@ public class DataSeeder {
     private static final String ENTRY_LEVEL_QUERY =
             "(trainee OR graduate OR \"early career\" OR \"new grad\" OR junior OR \"engineer I\" OR SDE)";
 
-    private static final java.util.Set<String> EXISTING_PRIORITY_SOURCES = java.util.Set.of(
+    private static final Set<String> EXISTING_PRIORITY_SOURCES = Set.of(
             "Nubank Ashby",
             "Santander Workday: tecnologia",
             "Santander Workday: desenvolvedor",
@@ -477,7 +491,7 @@ public class DataSeeder {
 
     private static String linkedInSearch(String keywords) {
         return "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords="
-                + java.net.URLEncoder.encode(keywords, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20")
+                + URLEncoder.encode(keywords, StandardCharsets.UTF_8).replace("+", "%20")
                 + "&location=Brazil&f_TPR=r1209600&start=0";
     }
 
@@ -485,7 +499,7 @@ public class DataSeeder {
                                         String label, String companyQuery) {
         String keywords = companyQuery + " AND " + ENTRY_LEVEL_QUERY;
         String url = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords="
-                + java.net.URLEncoder.encode(keywords, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20")
+                + URLEncoder.encode(keywords, StandardCharsets.UTF_8).replace("+", "%20")
                 + "&location=Brazil&f_TPR=r2592000&start=0";
         markPriority(repository, ensureSourceWithConfig(repository, company,
                 "Prioritária LinkedIn: " + label + " (30 dias)", SourceType.LINKEDIN, url, "pages=5"));
@@ -526,12 +540,12 @@ public class DataSeeder {
             return source;
         }
         JobSource source = existing.get();
-        boolean endpointChanged = !java.util.Objects.equals(source.getEndpointUrl(), endpointUrl);
-        boolean configChanged = !java.util.Objects.equals(source.getConfiguration(), configuration);
+        boolean endpointChanged = !Objects.equals(source.getEndpointUrl(), endpointUrl);
+        boolean configChanged = !Objects.equals(source.getConfiguration(), configuration);
         if (endpointChanged || configChanged) {
             source.setEndpointUrl(endpointUrl);
             source.setConfiguration(configuration);
-            source.setNextRunAt(java.time.Instant.now());
+            source.setNextRunAt(Instant.now());
             repository.save(source);
             log.info("Fonte atualizada ({}): {}",
                     endpointChanged ? "novo endpoint" : "nova configuração", name);

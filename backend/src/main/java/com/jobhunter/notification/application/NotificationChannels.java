@@ -4,6 +4,7 @@ import com.jobhunter.account.application.AccountService;
 import com.jobhunter.notification.infrastructure.telegram.TelegramClient;
 import com.jobhunter.preferences.application.UserSettingsService;
 import com.jobhunter.preferences.domain.UserSettings;
+import com.jobhunter.shared.mail.MailService;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -16,10 +17,10 @@ public class NotificationChannels {
     private final UserSettingsService settings;
     private final AccountService accounts;
     private final TelegramClient telegram;
-    private final com.jobhunter.shared.mail.MailService mail;
+    private final MailService mail;
 
     public NotificationChannels(UserSettingsService settings, AccountService accounts, TelegramClient telegram,
-                                com.jobhunter.shared.mail.MailService mail) {
+                                MailService mail) {
         this.settings = settings;
         this.accounts = accounts;
         this.telegram = telegram;

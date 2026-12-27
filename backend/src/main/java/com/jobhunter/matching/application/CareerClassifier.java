@@ -5,10 +5,12 @@ import com.jobhunter.matching.domain.OpportunityType;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -37,7 +39,7 @@ public final class CareerClassifier {
     private static final Map<String, Pattern> DEVSECOPS_SIGNALS = new LinkedHashMap<>();
     private static final Map<String, Pattern> OPERATIONAL = new LinkedHashMap<>();
     private static final Map<String, Pattern> ENGINEERING = new LinkedHashMap<>();
-    private static final java.util.Set<CareerTrack> ENGINEERING_TRACKS = java.util.EnumSet.of(
+    private static final Set<CareerTrack> ENGINEERING_TRACKS = EnumSet.of(
             CareerTrack.DEVSECOPS, CareerTrack.APPSEC, CareerTrack.SRE, CareerTrack.PLATFORM, CareerTrack.DEVOPS);
 
     static {

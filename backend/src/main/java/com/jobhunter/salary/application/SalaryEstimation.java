@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 public final class SalaryEstimation {
@@ -158,7 +159,7 @@ public final class SalaryEstimation {
     }
 
     static String brl(Integer value) {
-        return value == null ? "?" : String.format(java.util.Locale.forLanguageTag("pt-BR"), "%,d", value);
+        return value == null ? "?" : String.format(Locale.forLanguageTag("pt-BR"), "%,d", value);
     }
 
     private static String levelLabel(String seniority) {

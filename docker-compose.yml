@@ -16,7 +16,7 @@ services:
 
   app:
     build: .
-    image: headhunter-ai:latest
+    image: job-hunter:latest
     restart: unless-stopped
     depends_on:
       db:

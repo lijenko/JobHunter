@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -58,7 +59,7 @@ class AuthIntegrationTest {
         return content.isBlank() ? null : json.readTree(content);
     }
 
-    private static org.springframework.test.web.servlet.request.RequestPostProcessor ip(String address) {
+    private static RequestPostProcessor ip(String address) {
         return request -> {
             request.setRemoteAddr(address);
             return request;
@@ -168,6 +169,23 @@ class AuthIntegrationTest {
             login("edu@test.com", "errada-" + i + "-xxxx", 401);
         }
         login("edu@test.com", "senha-forte-123", 429);
+    }
+
+    @Test
+    void limiteDeTentativasTambemValeParaHttpBasic() throws Exception {
+        register("fabio@test.com", "senha-forte-123", "CONVITE-PILOTO", 201);
+        mvc.perform(get("/api/v1/me").with(httpBasic("fabio@test.com", "senha-forte-123")).with(ip("10.3.0.1")))
+                .andExpect(status().isOk());
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(get("/api/v1/me").with(httpBasic("fabio@test.com", "errada-" + i)).with(ip("10.3.0.1")))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(get("/api/v1/me").with(httpBasic("fabio@test.com", "senha-forte-123")).with(ip("10.3.0.2")))
+                .andExpect(status().isTooManyRequests());
+        mvc.perform(get("/api/v1/me").with(httpBasic("dono@auth.test", "senha-do-dono-123")).with(ip("10.3.0.1")))
+                .andExpect(status().isTooManyRequests());
+        mvc.perform(get("/api/v1/me").with(httpBasic("dono@auth.test", "senha-do-dono-123")).with(ip("10.3.0.2")))
+                .andExpect(status().isOk());
     }
 
     @Test

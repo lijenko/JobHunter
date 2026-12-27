@@ -1,5 +1,6 @@
 package com.jobhunter.matching.application;
 
+import com.jobhunter.ai.domain.JobInsight;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
 import com.jobhunter.job.application.JobNormalizer;
@@ -9,6 +10,7 @@ import com.jobhunter.matching.domain.CareerTrack;
 import com.jobhunter.personalization.application.PersonalizationService;
 import com.jobhunter.preferences.application.SettingsChangedEvent;
 import com.jobhunter.profile.application.ProfileChangedEvent;
+import com.jobhunter.salary.application.SalaryEstimator;
 import com.jobhunter.salary.application.SalaryParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,6 +22,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -35,19 +38,19 @@ public class JobEvaluationService {
     private final MatchProfile neutralProfile;
     private final JobNormalizer normalizer;
     private final PersonalizationService personalization;
-    private final com.jobhunter.salary.application.SalaryEstimator salaryEstimator;
+    private final SalaryEstimator salaryEstimator;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean pending = new AtomicBoolean(false);
 
     public JobEvaluationService(JobRepository jobRepository, CompanyRepository companyRepository,
                                 MatchingService matchingService, MatchProfileProperties defaults,
                                 JobNormalizer normalizer, PersonalizationService personalization,
-                                com.jobhunter.salary.application.SalaryEstimator salaryEstimator) {
+                                SalaryEstimator salaryEstimator) {
         this.salaryEstimator = salaryEstimator;
         this.jobRepository = jobRepository;
         this.companyRepository = companyRepository;
         this.matchingService = matchingService;
-        this.neutralProfile = new MatchProfile(0, java.util.List.of(), java.util.List.of(), java.util.List.of(),
+        this.neutralProfile = new MatchProfile(0, List.of(), List.of(), List.of(),
                 defaults.negativeKeywords(), defaults.nonTechKeywords(), null, false, null);
         this.normalizer = normalizer;
         this.personalization = personalization;
@@ -55,7 +58,7 @@ public class JobEvaluationService {
 
     public void analyze(Job job, Company company) {
         applySalary(job);
-        com.jobhunter.ai.domain.JobInsight ai = job.insight();
+        JobInsight ai = job.insight();
         if (ai != null) {
             job.setSeniority(ai.effectiveSeniority(job.getSeniority()));
         }

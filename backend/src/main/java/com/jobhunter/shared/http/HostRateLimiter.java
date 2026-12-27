@@ -8,6 +8,9 @@ import org.springframework.stereotype.Component;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -53,7 +56,7 @@ public class HostRateLimiter {
                 && (secondLevel.equals("com") || secondLevel.equals("org") || secondLevel.equals("net")
                 || secondLevel.equals("gov") || secondLevel.equals("co"));
         int keep = countrySecondLevel ? 3 : 2;
-        return String.join(".", java.util.Arrays.copyOfRange(parts, parts.length - keep, parts.length));
+        return String.join(".", Arrays.copyOfRange(parts, parts.length - keep, parts.length));
     }
 
     public static String hostKeyOfUrl(String url) {
@@ -126,7 +129,7 @@ public class HostRateLimiter {
         } catch (NumberFormatException ignored) {
         }
         try {
-            Instant at = java.time.ZonedDateTime.parse(v, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
+            Instant at = ZonedDateTime.parse(v, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
             Duration d = Duration.between(Instant.now(), at);
             return d.isNegative() ? Duration.ZERO : d;
         } catch (RuntimeException ignored) {

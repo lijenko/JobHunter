@@ -12,6 +12,8 @@ import com.jobhunter.personalization.infrastructure.UserJobMatchRepository;
 import com.jobhunter.personalization.infrastructure.UserJobStateRepository;
 import com.jobhunter.preferences.domain.UserSettings;
 import com.jobhunter.preferences.infrastructure.UserSettingsRepository;
+import com.jobhunter.salary.application.SalaryEstimation;
+import com.jobhunter.salary.application.SalaryEstimator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -49,13 +51,13 @@ public class DigestService {
     private final NotificationRepository notifications;
     private final NotificationChannels channels;
     private final String appBaseUrl;
-    private final com.jobhunter.salary.application.SalaryEstimator salaries;
+    private final SalaryEstimator salaries;
 
     public DigestService(UserSettingsRepository settings, JobRepository jobs, CompanyRepository companies,
                          UserJobMatchRepository matches, UserJobStateRepository states,
                          NotificationRepository notifications, NotificationChannels channels,
                          @Value("${job-hunter.auth.app-base-url:http://localhost:8080}") String appBaseUrl,
-                         com.jobhunter.salary.application.SalaryEstimator salaries) {
+                         SalaryEstimator salaries) {
         this.salaries = salaries;
         this.settings = settings;
         this.jobs = jobs;
@@ -127,28 +129,28 @@ public class DigestService {
     }
 
     String message(List<Job> top, Map<UUID, Integer> scores, Map<UUID, String> names, LocalDate today) {
-        StringBuilder sb = new StringBuilder("☀️ Seu radar de hoje — ")
+        StringBuilder sb = new StringBuilder("Seu radar de hoje: ")
                 .append(top.size()).append(top.size() == 1 ? " vaga nova\n" : " vagas novas\n");
         int i = 1;
         for (Job job : top) {
             sb.append("\n").append(i++).append(". ").append(scores.getOrDefault(job.getId(), 0)).append("/100 · ")
-                    .append(job.getTitle()).append(" — ").append(names.getOrDefault(job.getCompanyId(), "—")).append("\n");
+                    .append(job.getTitle()).append(" · ").append(names.getOrDefault(job.getCompanyId(), "empresa não informada")).append("\n");
             if (job.getLocation() != null && !job.getLocation().isBlank()) {
-                sb.append("   📍 ").append(job.getLocation()).append("\n");
+                sb.append("   Local: ").append(job.getLocation()).append("\n");
             }
             if (job.getSalaryMin() != null) {
-                sb.append("   💰 ").append(job.getSalaryInfo() != null ? job.getSalaryInfo()
+                sb.append("   Salário: ").append(job.getSalaryInfo() != null ? job.getSalaryInfo()
                         : "R$ " + job.getSalaryMin()).append("\n");
             } else {
                 var estimate = salaries.estimate(job);
-                if (estimate.status() == com.jobhunter.salary.application.SalaryEstimation.Status.ESTIMATED) {
-                    sb.append("   💰 ").append(estimate.shortLabel()).append("\n");
+                if (estimate.status() == SalaryEstimation.Status.ESTIMATED) {
+                    sb.append("   ").append(estimate.shortLabel()).append("\n");
                 }
             }
-            sb.append("   🗓 ").append(job.getPublishedAt() != null
+            sb.append("   ").append(job.getPublishedAt() != null
                     ? "publicada " + DAY.format(job.getPublishedAt())
                     : "publicação não informada").append(" · coletada ").append(DAY.format(job.getFirstSeenAt())).append("\n");
-            sb.append("   🔗 ").append(job.getApplyUrl()).append("\n");
+            sb.append("   ").append(job.getApplyUrl()).append("\n");
         }
         sb.append("\nVer o radar completo: ").append(appBaseUrl).append("/app/#/radar");
         return sb.toString();

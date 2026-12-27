@@ -7,6 +7,7 @@ import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.infrastructure.JobRepository;
 import com.jobhunter.matching.application.JobEvaluationService;
 import com.jobhunter.personalization.application.PersonalizationService;
+import com.jobhunter.salary.application.SalaryEstimator;
 import com.jobhunter.shared.exception.ResourceNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,6 +17,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -30,12 +32,12 @@ public class JobAiService {
     private final AiGateway gateway;
     private final TransactionTemplate tx;
     private final AiAlertGate alertGate;
-    private final com.jobhunter.salary.application.SalaryEstimator salaryEstimator;
+    private final SalaryEstimator salaryEstimator;
 
     public JobAiService(JobRepository jobs, CompanyRepository companies, JobInsightReader reader,
                         JobEvaluationService evaluation, PersonalizationService personalization, AiGateway gateway,
                         PlatformTransactionManager transactionManager, AiAlertGate alertGate,
-                        com.jobhunter.salary.application.SalaryEstimator salaryEstimator) {
+                        SalaryEstimator salaryEstimator) {
         this.salaryEstimator = salaryEstimator;
         this.alertGate = alertGate;
         this.jobs = jobs;
@@ -68,7 +70,7 @@ public class JobAiService {
         String insightJson = insight.toJson();
         tx.executeWithoutResult(s -> {
             Job fresh = jobs.findById(jobId).orElseThrow();
-            if (!java.util.Objects.equals(fresh.getContentHash(), job.getContentHash())) {
+            if (!Objects.equals(fresh.getContentHash(), job.getContentHash())) {
                 return;
             }
             fresh.applyAiInsight(insightJson);
@@ -95,7 +97,7 @@ public class JobAiService {
                 done++;
             } catch (AiException e) {
                 if (e.kind() == AiException.Kind.BUDGET_EXCEEDED || e.kind() == AiException.Kind.UNAVAILABLE) {
-                    log.info("IA: leitura automática pausada — {}", e.getMessage());
+                    log.info("IA: leitura automática pausada: {}", e.getMessage());
                     break;
                 }
                 log.warn("IA: falha ao ler a vaga {}: {}", id, e.getMessage());

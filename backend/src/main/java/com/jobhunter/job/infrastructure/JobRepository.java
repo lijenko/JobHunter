@@ -2,6 +2,7 @@ package com.jobhunter.job.infrastructure;
 
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.domain.JobStatus;
+import com.jobhunter.source.domain.SourceType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -10,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,7 +27,7 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
             ORDER BY j.firstSeenAt ASC
             """)
     List<Job> findByExternalIdAndSourceType(@Param("externalId") String externalId,
-                                            @Param("sourceType") com.jobhunter.source.domain.SourceType sourceType);
+                                            @Param("sourceType") SourceType sourceType);
 
     List<Job> findByApplyUrlOrderByFirstSeenAtAsc(String applyUrl);
 
@@ -121,7 +123,7 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
             + " AND j.companyId IN :companyIds ORDER BY m.score DESC, j.firstSeenAt DESC",
             countQuery = "SELECT COUNT(j) FROM Job j, UserJobMatch m WHERE " + VISIBLE_WHERE + " AND j.companyId IN :companyIds")
     Page<Job> findVisibleForUserByScoreInCompanies(@Param("userId") UUID userId, @Param("after") Instant after,
-                                                    @Param("companyIds") java.util.Collection<UUID> companyIds,
+                                                    @Param("companyIds") Collection<UUID> companyIds,
                                                     Pageable pageable);
 
     String HIDDEN_WHERE = """

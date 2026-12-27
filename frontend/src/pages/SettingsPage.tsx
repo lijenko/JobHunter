@@ -186,7 +186,7 @@ export function SettingsPage() {
       >
         <Toggle
           label="Autorizo guardar de quais grupos faço parte"
-          description="É um dado pessoal sensível (LGPD): é opcional, usado só para filtrar vagas afirmativas e você pode revogar a qualquer momento — ao revogar, os grupos são apagados."
+          description="É um dado pessoal sensível (LGPD): é opcional, usado só para filtrar vagas afirmativas e você pode revogar a qualquer momento. Ao revogar, os grupos são apagados."
           checked={form.sensitiveDataConsent}
           onChange={(v) => update({ sensitiveDataConsent: v, eligibleGroups: v ? form.eligibleGroups : [] })}
         />
@@ -249,7 +249,7 @@ export function SettingsPage() {
         </div>
         <Toggle
           label="Esconder vagas operacionais"
-          description="Predominantemente suporte N1/N2, chamados, plantão e rotinas — fora da trajetória de engenharia."
+          description="Predominantemente suporte N1/N2, chamados, plantão e rotinas, fora da trajetória de engenharia."
           checked={form.hideOperational}
           onChange={(v) => update({ hideOperational: v })}
         />
@@ -311,7 +311,7 @@ export function SettingsPage() {
         <div className="mt-4 border-t border-slate-800 pt-4">
           <Toggle
             label="Resumo diário"
-            description="Uma mensagem por dia com as 5 melhores vagas novas que você ainda não abriu — no Telegram ou, sem Telegram, por e-mail (quando o servidor tem e-mail configurado)."
+            description="Uma mensagem por dia com as 5 melhores vagas novas que você ainda não abriu, no Telegram ou, sem Telegram, por e-mail (quando o servidor tem e-mail configurado)."
             checked={form.digestEnabled}
             onChange={(v) => update({ digestEnabled: v })}
           />

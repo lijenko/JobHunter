@@ -2,6 +2,7 @@ package com.jobhunter.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobhunter.account.application.AccountService;
 import com.jobhunter.collection.infrastructure.scheduler.CollectionScheduler;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
@@ -9,6 +10,12 @@ import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.domain.Seniority;
 import com.jobhunter.job.domain.WorkMode;
 import com.jobhunter.job.infrastructure.JobRepository;
+import com.jobhunter.matching.application.JobEvaluationService;
+import com.jobhunter.personalization.application.PersonalizationService;
+import com.jobhunter.personalization.domain.UserJobMatch;
+import com.jobhunter.personalization.infrastructure.UserJobMatchRepository;
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -21,14 +28,19 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -53,27 +65,26 @@ class ApiIntegrationTest {
     @MockBean
     CollectionScheduler collectionScheduler;
 
-    @Autowired org.springframework.web.context.WebApplicationContext context;
+    @Autowired WebApplicationContext context;
     MockMvc mvc;
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void setUpMvc() {
-        mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context)
-                .apply(org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity())
-                .defaultRequest(get("/").with(org.springframework.security.test.web.servlet.request
-                        .SecurityMockMvcRequestPostProcessors.csrf()))
+        mvc = MockMvcBuilders.webAppContextSetup(context)
+                .apply(SecurityMockMvcConfigurers.springSecurity())
+                .defaultRequest(get("/").with(csrf()))
                 .build();
     }
     @Autowired ObjectMapper json;
     @Autowired JobRepository jobs;
     @Autowired CompanyRepository companies;
-    @Autowired com.jobhunter.account.application.AccountService accounts;
-    @Autowired com.jobhunter.personalization.application.PersonalizationService personalization;
-    @Autowired com.jobhunter.personalization.infrastructure.UserJobMatchRepository userMatches;
-    @Autowired com.jobhunter.matching.application.JobEvaluationService evaluation;
+    @Autowired AccountService accounts;
+    @Autowired PersonalizationService personalization;
+    @Autowired UserJobMatchRepository userMatches;
+    @Autowired JobEvaluationService evaluation;
 
     private JsonNode body(ResultActions result) throws Exception {
-        return json.readTree(result.andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        return json.readTree(result.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
     }
 
     private Job newJob(String title) {
@@ -97,7 +108,7 @@ class ApiIntegrationTest {
 
     private void forceScore(Job job, int score) {
         var match = userMatches.findByUserIdAndJobId(owner(), job.getId())
-                .orElseGet(() -> new com.jobhunter.personalization.domain.UserJobMatch(owner(), job.getId()));
+                .orElseGet(() -> new UserJobMatch(owner(), job.getId()));
         match.update(score, 50, true, null, false, 1, 1, "2.0");
         userMatches.save(match);
     }
@@ -136,7 +147,7 @@ class ApiIntegrationTest {
 
         mvc.perform(get("/api/v1/profile/resumes/" + id))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.text").value(org.hamcrest.Matchers.containsString("Kubernetes")));
+                .andExpect(jsonPath("$.text").value(Matchers.containsString("Kubernetes")));
 
         mvc.perform(delete("/api/v1/profile/resumes/" + id)).andExpect(status().isNoContent());
         mvc.perform(get("/api/v1/profile/resumes/" + id)).andExpect(status().isNotFound());

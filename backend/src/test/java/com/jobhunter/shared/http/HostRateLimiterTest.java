@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,8 +64,8 @@ class HostRateLimiterTest {
         assertThat(HostRateLimiter.parseRetryAfter("120")).isEqualTo(Duration.ofSeconds(120));
         assertThat(HostRateLimiter.parseRetryAfter(null)).isNull();
         assertThat(HostRateLimiter.parseRetryAfter("lixo")).isNull();
-        String httpDate = java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME
-                .format(java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC).plusMinutes(5));
+        String httpDate = DateTimeFormatter.RFC_1123_DATE_TIME
+                .format(ZonedDateTime.now(ZoneOffset.UTC).plusMinutes(5));
         assertThat(HostRateLimiter.parseRetryAfter(httpDate)).isBetween(Duration.ofSeconds(240), Duration.ofSeconds(301));
     }
 

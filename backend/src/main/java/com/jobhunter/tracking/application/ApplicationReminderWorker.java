@@ -1,5 +1,6 @@
 package com.jobhunter.tracking.application;
 
+import com.jobhunter.notification.application.NotificationChannels;
 import com.jobhunter.notification.infrastructure.telegram.TelegramClient;
 import com.jobhunter.tracking.domain.ApplicationEvent;
 import com.jobhunter.tracking.domain.JobApplication;
@@ -25,11 +26,11 @@ public class ApplicationReminderWorker {
     private final JobApplicationRepository applications;
     private final ApplicationEventRepository events;
     private final TelegramClient telegram;
-    private final com.jobhunter.notification.application.NotificationChannels channels;
+    private final NotificationChannels channels;
 
     public ApplicationReminderWorker(JobApplicationRepository applications, ApplicationEventRepository events,
                                      TelegramClient telegram,
-                                     com.jobhunter.notification.application.NotificationChannels channels) {
+                                     NotificationChannels channels) {
         this.applications = applications;
         this.events = events;
         this.telegram = telegram;
@@ -63,13 +64,13 @@ public class ApplicationReminderWorker {
     }
 
     static String message(JobApplication a) {
-        StringBuilder sb = new StringBuilder("⏰ Lembrete de candidatura\n\n");
-        sb.append("🏢 ").append(a.getCompanyName()).append(" — ").append(a.getJobTitle()).append('\n');
-        sb.append("📌 Etapa atual: ").append(a.getStatus().label()).append('\n');
-        sb.append("➡️ Próximo passo: ").append(a.getNextStep() == null ? "(não informado)" : a.getNextStep()).append('\n');
-        sb.append("🗓 Quando: ").append(FORMAT.format(a.getNextStepAt()));
+        StringBuilder sb = new StringBuilder("Lembrete de candidatura\n\n");
+        sb.append("Vaga: ").append(a.getCompanyName()).append(" · ").append(a.getJobTitle()).append('\n');
+        sb.append("Etapa atual: ").append(a.getStatus().label()).append('\n');
+        sb.append("Próximo passo: ").append(a.getNextStep() == null ? "(não informado)" : a.getNextStep()).append('\n');
+        sb.append("Quando: ").append(FORMAT.format(a.getNextStepAt()));
         if (a.getRecruiterName() != null) {
-            sb.append("\n👤 Recrutador(a): ").append(a.getRecruiterName());
+            sb.append("\nRecrutador(a): ").append(a.getRecruiterName());
         }
         return sb.toString();
     }

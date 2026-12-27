@@ -8,15 +8,23 @@ import com.jobhunter.collection.domain.ExternalJob;
 import com.jobhunter.shared.http.SafeHttpClient;
 import com.jobhunter.source.domain.JobSource;
 import com.jobhunter.source.domain.SourceType;
+import org.jsoup.Jsoup;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Component
 public class WorkdayCollector implements JobCollector {
@@ -24,7 +32,7 @@ public class WorkdayCollector implements JobCollector {
 
     static final int PAGE_SIZE = 20;
     static final int MAX_PAGES = 15;
-    private static final java.time.Duration DETAIL_TTL = java.time.Duration.ofHours(24);
+    private static final Duration DETAIL_TTL = Duration.ofHours(24);
     private static final int DETAIL_CACHE_SIZE = 1000;
     private static final long DETAIL_DELAY_MS = 150;
 
@@ -34,8 +42,8 @@ public class WorkdayCollector implements JobCollector {
     record Detail(String description, String location) {
     }
 
-    private final Map<String, CachedDetail> details = java.util.Collections.synchronizedMap(
-            new java.util.LinkedHashMap<>(16, 0.75f, true) {
+    private final Map<String, CachedDetail> details = Collections.synchronizedMap(
+            new LinkedHashMap<>(16, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, CachedDetail> eldest) {
                     return size() > DETAIL_CACHE_SIZE;
@@ -63,7 +71,7 @@ public class WorkdayCollector implements JobCollector {
             String publicBase = derivePublicBase(source.getEndpointUrl());
             String cxsBase = source.getEndpointUrl().replaceAll("/jobs$", "");
 
-            Map<String, ExternalJob> byPath = new java.util.LinkedHashMap<>();
+            Map<String, ExternalJob> byPath = new LinkedHashMap<>();
             int total = -1;
             for (int page = 0; page < MAX_PAGES; page++) {
                 int offset = page * PAGE_SIZE;
@@ -76,7 +84,7 @@ public class WorkdayCollector implements JobCollector {
                 JsonNode root;
                 try {
                     root = objectMapper.readTree(httpClient.postJson(source.getEndpointUrl(), body));
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     if (page == 0) {
                         throw e;
                     }
@@ -161,7 +169,7 @@ public class WorkdayCollector implements JobCollector {
         String description = null;
         String html = info.path("jobDescription").asText(null);
         if (html != null && !html.isBlank()) {
-            String text = org.jsoup.Jsoup.parse(html).text();
+            String text = Jsoup.parse(html).text();
             description = text.isBlank() ? null : text;
         }
         return new Detail(description, detailLocation(info));
@@ -175,7 +183,7 @@ public class WorkdayCollector implements JobCollector {
         if (!hasLocation) {
             return hasCountry ? country.trim() : null;
         }
-        if (!hasCountry || location.toLowerCase(java.util.Locale.ROOT).contains(country.toLowerCase(java.util.Locale.ROOT))) {
+        if (!hasCountry || location.toLowerCase(Locale.ROOT).contains(country.toLowerCase(Locale.ROOT))) {
             return location.trim();
         }
         return location.trim() + ", " + country.trim();
@@ -188,13 +196,13 @@ public class WorkdayCollector implements JobCollector {
             return Instant.now();
         }
         if (lower.contains("yesterday") || lower.contains("ontem")) {
-            return Instant.now().minus(java.time.Duration.ofDays(1));
+            return Instant.now().minus(Duration.ofDays(1));
         }
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)(\\+)?\\s*(days?|dias?)").matcher(lower);
+        Matcher m = Pattern.compile("(\\d+)(\\+)?\\s*(days?|dias?)").matcher(lower);
         if (m.find()) {
             long days = Long.parseLong(m.group(1));
             if (m.group(2) != null) days++;
-            return Instant.now().minus(java.time.Duration.ofDays(days));
+            return Instant.now().minus(Duration.ofDays(days));
         }
         return null;
     }

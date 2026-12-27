@@ -1,10 +1,15 @@
 package com.jobhunter.shared.config;
 
+import com.jobhunter.company.domain.Company;
+import com.jobhunter.company.infrastructure.CompanyRepository;
 import com.jobhunter.job.application.JobNormalizer;
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.infrastructure.JobRepository;
 import com.jobhunter.personalization.domain.UserJobState;
 import com.jobhunter.personalization.infrastructure.UserJobStateRepository;
+import com.jobhunter.source.domain.JobSource;
+import com.jobhunter.source.domain.SourceType;
+import com.jobhunter.source.infrastructure.JobSourceRepository;
 import com.jobhunter.tracking.infrastructure.JobApplicationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +24,8 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Configuration
@@ -36,15 +43,15 @@ public class DuplicateJobCleanup {
     @Order(3)
     CommandLineRunner cleanupDuplicates(JobRepository jobRepository, JobNormalizer normalizer,
                                         UserJobStateRepository states, JobApplicationRepository applications,
-                                        com.jobhunter.source.infrastructure.JobSourceRepository sources,
-                                        com.jobhunter.company.infrastructure.CompanyRepository companies,
+                                        JobSourceRepository sources,
+                                        CompanyRepository companies,
                                         JdbcTemplate jdbc, TransactionTemplate transactions) {
         return args -> transactions.executeWithoutResult(tx -> {
             Merger merger = new Merger(jobRepository, states, applications, jdbc);
 
-            java.util.Set<java.util.UUID> aggregators = companies.findAll().stream()
+            Set<UUID> aggregators = companies.findAll().stream()
                     .filter(c -> "AGGREGATOR".equalsIgnoreCase(c.getCategory()))
-                    .map(com.jobhunter.company.domain.Company::getId)
+                    .map(Company::getId)
                     .collect(Collectors.toSet());
             int sameJob = merger.merge(jobRepository.findAll().stream()
                     .filter(j -> !aggregators.contains(j.getCompanyId()))
@@ -55,9 +62,9 @@ public class DuplicateJobCleanup {
                     .filter(j -> j.getExternalId() == null && j.getApplyUrl() != null)
                     .collect(Collectors.groupingBy(Job::getApplyUrl)), BEST_VERSION_FIRST);
 
-            Map<java.util.UUID, com.jobhunter.source.domain.SourceType> typeBySource = sources.findAll().stream()
-                    .collect(Collectors.toMap(com.jobhunter.source.domain.JobSource::getId,
-                            com.jobhunter.source.domain.JobSource::getSourceType));
+            Map<UUID, SourceType> typeBySource = sources.findAll().stream()
+                    .collect(Collectors.toMap(JobSource::getId,
+                            JobSource::getSourceType));
             int sameExternalId = merger.merge(jobRepository.findAll().stream()
                     .filter(j -> j.getExternalId() != null && typeBySource.containsKey(j.getSourceId()))
                     .collect(Collectors.groupingBy(j -> {

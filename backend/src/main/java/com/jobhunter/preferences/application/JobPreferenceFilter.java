@@ -1,5 +1,6 @@
 package com.jobhunter.preferences.application;
 
+import com.jobhunter.ai.domain.JobInsight;
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.job.domain.Seniority;
 import com.jobhunter.job.domain.WorkMode;
@@ -10,6 +11,7 @@ import com.jobhunter.preferences.domain.JobPreferences;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -67,7 +69,7 @@ public final class JobPreferenceFilter {
 
         if (checkScore && (score == null || score < p.minScore())) {
             rejections.add(new Rejection(Rule.SCORE,
-                    "Score " + (score == null ? "—" : score) + " abaixo do mínimo " + p.minScore()));
+                    "Score " + (score == null ? "não calculada" : score) + " abaixo do mínimo " + p.minScore()));
         }
 
         Seniority seniority = job.getSeniority() == null ? Seniority.UNKNOWN : job.getSeniority();
@@ -77,9 +79,9 @@ public final class JobPreferenceFilter {
 
         locationRule(job, p, rejections);
 
-        Set<AffirmativeGroup> groups = java.util.EnumSet.noneOf(AffirmativeGroup.class);
+        Set<AffirmativeGroup> groups = EnumSet.noneOf(AffirmativeGroup.class);
         groups.addAll(AffirmativeActionFilter.detect(job.getTitle(), job.getDescription()));
-        com.jobhunter.ai.domain.JobInsight ai = job.insight();
+        JobInsight ai = job.insight();
         if (ai != null) {
             groups.addAll(ai.affirmativeTarget());
         }

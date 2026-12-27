@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobhunter.collection.application.JobCollector;
 import com.jobhunter.collection.domain.CollectionResult;
 import com.jobhunter.collection.domain.ExternalJob;
+import com.jobhunter.shared.http.RateLimitedException;
 import com.jobhunter.shared.http.SafeHttpClient;
 import com.jobhunter.source.domain.JobSource;
 import com.jobhunter.source.domain.SourceType;
@@ -66,7 +67,7 @@ public class GupyCollector implements JobCollector {
                 Page result;
                 try {
                     result = parse(httpClient.get(url, true), objectMapper);
-                } catch (com.jobhunter.shared.http.RateLimitedException e) {
+                } catch (RateLimitedException e) {
                     if (byKey.isEmpty()) {
                         return CollectionResult.failure(source.getId(), startedAt, CollectionResult.RATE_LIMITED, e.getMessage());
                     }

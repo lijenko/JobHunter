@@ -1,10 +1,14 @@
 package com.jobhunter.collection.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobhunter.account.application.AccountService;
+import com.jobhunter.ai.application.AiAlertGate;
 import com.jobhunter.collection.domain.CollectionResult;
 import com.jobhunter.collection.domain.ExternalJob;
+import com.jobhunter.company.application.CompanyClassifier;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
+import com.jobhunter.feedback.application.FeedbackLearning;
 import com.jobhunter.job.application.JobClosureService;
 import com.jobhunter.job.application.JobInfoExtractor;
 import com.jobhunter.job.application.JobNormalizer;
@@ -20,9 +24,20 @@ import com.jobhunter.matching.application.PrioritySearchMatcher;
 import com.jobhunter.matching.application.PrioritySearchProperties;
 import com.jobhunter.matching.application.ScoringWeights;
 import com.jobhunter.matching.infrastructure.JobMatchRepository;
+import com.jobhunter.notification.application.JobAlertService;
+import com.jobhunter.notification.application.NotificationChannels;
 import com.jobhunter.notification.application.NotificationTemplates;
+import com.jobhunter.notification.infrastructure.telegram.TelegramClient;
+import com.jobhunter.notification.infrastructure.telegram.TelegramProperties;
+import com.jobhunter.personalization.application.PersonalizationService;
+import com.jobhunter.personalization.infrastructure.UserJobMatchRepository;
+import com.jobhunter.preferences.application.UserSettingsService;
 import com.jobhunter.profile.application.CandidateProfileService;
+import com.jobhunter.salary.application.SalaryEstimator;
 import com.jobhunter.shared.audit.AuditService;
+import com.jobhunter.shared.http.HostRateLimiter;
+import com.jobhunter.shared.mail.MailProperties;
+import com.jobhunter.shared.mail.MailService;
 import com.jobhunter.source.domain.JobSource;
 import com.jobhunter.source.domain.SourceType;
 import com.jobhunter.source.infrastructure.JobSourceRepository;
@@ -32,6 +47,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
@@ -39,6 +55,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,22 +63,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import({CollectionService.class, CollectorFactory.class, JobNormalizer.class, JobInfoExtractor.class,
         NotificationTemplates.class, PrioritySearchMatcher.class, JobEvaluationService.class,
         CandidateProfileService.class, AuditService.class, JobClosureService.class,
-        com.jobhunter.preferences.application.UserSettingsService.class,
-        com.jobhunter.account.application.AccountService.class,
-        com.jobhunter.personalization.application.PersonalizationService.class,
-        com.jobhunter.notification.application.JobAlertService.class,
-        com.jobhunter.notification.application.NotificationChannels.class,
-        com.jobhunter.notification.infrastructure.telegram.TelegramClient.class,
-        com.jobhunter.shared.mail.MailService.class,
-        com.jobhunter.feedback.application.FeedbackLearning.class,
-        com.jobhunter.salary.application.SalaryEstimator.class,
-        com.jobhunter.company.application.CompanyClassifier.class,
-        com.jobhunter.shared.http.HostRateLimiter.class,
+        UserSettingsService.class,
+        AccountService.class,
+        PersonalizationService.class,
+        JobAlertService.class,
+        NotificationChannels.class,
+        TelegramClient.class,
+        MailService.class,
+        FeedbackLearning.class,
+        SalaryEstimator.class,
+        CompanyClassifier.class,
+        HostRateLimiter.class,
         CollectionServiceIngestTest.TestBeans.class})
-@org.springframework.boot.context.properties.EnableConfigurationProperties(com.jobhunter.shared.mail.MailProperties.class)
+@EnableConfigurationProperties(MailProperties.class)
 class CollectionServiceIngestTest {
-    @org.springframework.boot.test.mock.mockito.MockBean
-    com.jobhunter.ai.application.AiAlertGate aiAlertGate;
+    @MockBean
+    AiAlertGate aiAlertGate;
 
     private static final String JAVA_DESCRIPTION = "Vaga para pessoa desenvolvedora júnior. Atuará no desenvolvimento "
             + "de APIs REST com Java, Spring Boot, PostgreSQL, Docker e AWS, com pipelines CI/CD no GitHub Actions. "
@@ -70,7 +87,7 @@ class CollectionServiceIngestTest {
     @TestConfiguration
     @EnableConfigurationProperties({JobRetentionProperties.class, PrioritySearchProperties.class,
             MatchProfileProperties.class, ScoringWeights.class,
-            com.jobhunter.notification.infrastructure.telegram.TelegramProperties.class})
+            TelegramProperties.class})
     static class TestBeans {
         @Bean
         FakeCollector fakeCollector() {
@@ -110,13 +127,13 @@ class CollectionServiceIngestTest {
     @Autowired JobPostingVersionRepository versions;
     @Autowired CompanyRepository companies;
     @Autowired JobSourceRepository sources;
-    @Autowired com.jobhunter.account.application.AccountService accounts;
-    @Autowired com.jobhunter.personalization.infrastructure.UserJobMatchRepository userMatches;
+    @Autowired AccountService accounts;
+    @Autowired UserJobMatchRepository userMatches;
 
     private JobSource greenhouse;
     private JobSource linkedin;
 
-    private java.util.UUID owner;
+    private UUID owner;
 
     @BeforeEach
     void setUp() {

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -67,6 +68,9 @@ public class AccountDataService {
         data.put("notifications", rows("""
                 SELECT id, job_id, channel, kind, status, message, created_at, delivered_at
                 FROM notifications WHERE user_id = ? ORDER BY created_at""", id));
+        data.put("aiAnalyses", rows("""
+                SELECT analysis_type, model, status, output, created_at
+                FROM ai_analyses WHERE user_id = ? ORDER BY created_at""", id));
         audit.record("ACCOUNT_EXPORTED", "AppUser", id, null);
         return data;
     }
@@ -98,6 +102,7 @@ public class AccountDataService {
         rows += jdbc.update("DELETE FROM user_feedback WHERE user_id = ?", id);
         rows += jdbc.update("DELETE FROM user_job_matches WHERE user_id = ?", id);
         rows += jdbc.update("DELETE FROM user_job_states WHERE user_id = ?", id);
+        rows += jdbc.update("DELETE FROM ai_analyses WHERE user_id = ?", id);
         rows += jdbc.update("DELETE FROM password_reset_tokens WHERE user_id = ?", id);
         rows += jdbc.update("DELETE FROM user_settings WHERE user_id = ?", id);
         jdbc.update("UPDATE audit_log SET details = NULL WHERE entity_type = 'AppUser' AND entity_id = ?", id.toString());
@@ -112,7 +117,7 @@ public class AccountDataService {
     private List<Map<String, Object>> rows(String sql, UUID id) {
         int params = (int) sql.chars().filter(c -> c == '?').count();
         Object[] args = new Object[params];
-        java.util.Arrays.fill(args, id);
+        Arrays.fill(args, id);
         return jdbc.queryForList(sql, args).stream().map(AccountDataService::clean).toList();
     }
 

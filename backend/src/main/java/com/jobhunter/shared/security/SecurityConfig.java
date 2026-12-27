@@ -4,6 +4,7 @@ import com.jobhunter.auth.application.AttemptLimiter;
 import com.jobhunter.auth.application.AuthService;
 import com.jobhunter.auth.infrastructure.AuthRateLimitFilter;
 import com.jobhunter.auth.infrastructure.SpaCsrfTokenRequestHandler;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
@@ -60,7 +61,7 @@ public class SecurityConfig {
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
                         .requireCsrfProtectionMatcher(request -> !SAFE_METHODS.contains(request.getMethod())
-                                && !hasBasicAuth(request))
+                                && !AuthRateLimitFilter.hasBasicAuth(request))
                         .ignoringRequestMatchers(new AntPathRequestMatcher("/h2-console/**")))
                 .addFilterBefore(new AuthRateLimitFilter(limiter), CsrfFilter.class)
                 .headers(headers -> headers
@@ -126,7 +127,7 @@ public class SecurityConfig {
 
     private static void onLoginSuccess(HttpServletRequest request, HttpServletResponse response,
                                        Authentication authentication, AttemptLimiter limiter, AuthService authService)
-            throws IOException, jakarta.servlet.ServletException {
+            throws IOException, ServletException {
         limiter.reset(AuthRateLimitFilter.emailKey(authentication.getName()));
         authService.recordLogin(authentication.getName());
         if (wantsJson(request)) {
@@ -139,11 +140,6 @@ public class SecurityConfig {
             redirect.setDefaultTargetUrl(HOME_PAGE);
             redirect.onAuthenticationSuccess(request, response, authentication);
         }
-    }
-
-    private static boolean hasBasicAuth(HttpServletRequest request) {
-        String header = request.getHeader("Authorization");
-        return header != null && header.regionMatches(true, 0, "Basic ", 0, 6);
     }
 
     static boolean wantsJson(HttpServletRequest request) {

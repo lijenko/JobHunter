@@ -4,15 +4,19 @@ import com.jobhunter.account.domain.AppUser;
 import com.jobhunter.account.infrastructure.AppUserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class AccountService {
@@ -20,7 +24,7 @@ public class AccountService {
     private final String ownerEmail;
     private final TransactionTemplate newTransaction;
     private volatile UUID ownerId;
-    private final java.util.Set<String> deletedEmails = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<String> deletedEmails = ConcurrentHashMap.newKeySet();
 
     public AccountService(AppUserRepository users, PlatformTransactionManager transactionManager,
                           @Value("${job-hunter.security.username:admin}") String ownerEmail) {
@@ -61,8 +65,8 @@ public class AccountService {
         }
         return users.findByEmail(email).orElseGet(() -> {
             if (deletedEmails.contains(email)) {
-                throw new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.UNAUTHORIZED, "Conta excluída");
+                throw new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED, "Conta excluída");
             }
             return create(email, AppUser.Role.USER);
         });

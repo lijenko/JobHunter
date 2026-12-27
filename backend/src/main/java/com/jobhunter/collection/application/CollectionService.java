@@ -1,9 +1,11 @@
 package com.jobhunter.collection.application;
 
+import com.jobhunter.ai.application.AiAlertGate;
 import com.jobhunter.collection.domain.CollectionResult;
 import com.jobhunter.collection.domain.CollectionRun;
 import com.jobhunter.collection.domain.ExternalJob;
 import com.jobhunter.collection.infrastructure.CollectionRunRepository;
+import com.jobhunter.company.application.CompanyClassifier;
 import com.jobhunter.company.domain.Company;
 import com.jobhunter.company.infrastructure.CompanyRepository;
 import com.jobhunter.job.application.JobInfoExtractor;
@@ -16,19 +18,27 @@ import com.jobhunter.job.infrastructure.JobRepository;
 import com.jobhunter.matching.application.JobEvaluationService;
 import com.jobhunter.notification.application.JobAlertService;
 import com.jobhunter.personalization.application.PersonalizationService;
+import com.jobhunter.salary.application.SalaryEstimator;
+import com.jobhunter.shared.http.HostRateLimiter;
 import com.jobhunter.shared.util.HashUtil;
 import com.jobhunter.source.domain.JobSource;
+import com.jobhunter.source.domain.SourceType;
 import com.jobhunter.source.infrastructure.JobSourceRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.time.Instant;
+import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Pattern;
 
 @Service
 public class CollectionService {
@@ -46,10 +56,10 @@ public class CollectionService {
     private final JobPostingVersionRepository versionRepository;
     private final PersonalizationService personalization;
     private final JobAlertService alerts;
-    private final com.jobhunter.ai.application.AiAlertGate aiAlertGate;
-    private final com.jobhunter.salary.application.SalaryEstimator salaryEstimator;
-    private final com.jobhunter.company.application.CompanyClassifier classifier;
-    private final com.jobhunter.shared.http.HostRateLimiter rateLimiter;
+    private final AiAlertGate aiAlertGate;
+    private final SalaryEstimator salaryEstimator;
+    private final CompanyClassifier classifier;
+    private final HostRateLimiter rateLimiter;
 
     public CollectionService(CollectorFactory collectorFactory,
                              JobSourceRepository sourceRepository,
@@ -63,10 +73,10 @@ public class CollectionService {
                              JobPostingVersionRepository versionRepository,
                              PersonalizationService personalization,
                              JobAlertService alerts,
-                             com.jobhunter.ai.application.AiAlertGate aiAlertGate,
-                             com.jobhunter.salary.application.SalaryEstimator salaryEstimator,
-                             com.jobhunter.company.application.CompanyClassifier classifier,
-                             com.jobhunter.shared.http.HostRateLimiter rateLimiter) {
+                             AiAlertGate aiAlertGate,
+                             SalaryEstimator salaryEstimator,
+                             CompanyClassifier classifier,
+                             HostRateLimiter rateLimiter) {
         this.rateLimiter = rateLimiter;
         this.classifier = classifier;
         this.aiAlertGate = aiAlertGate;
@@ -138,7 +148,7 @@ public class CollectionService {
         int newJobs = 0;
         int updatedJobs = 0;
 
-        java.util.Set<String> idsInThisRun = new java.util.HashSet<>();
+        Set<String> idsInThisRun = new HashSet<>();
         for (ExternalJob externalJob : result.jobs()) {
             if (externalJob.externalId() != null) {
                 idsInThisRun.add(externalJob.externalId());
@@ -182,7 +192,7 @@ public class CollectionService {
                 });
     }
 
-    private static final java.util.regex.Pattern COMPANY_SUFFIXES = java.util.regex.Pattern.compile(
+    private static final Pattern COMPANY_SUFFIXES = Pattern.compile(
             "(?i)\\s+(brasil|brazil|s\\.?a\\.?|ltda\\.?|inc\\.?|llc|group|grupo|holding"
                     + "|digital\\s+services|technology|tecnologia|international|careers|company)\\s*$");
 
@@ -197,7 +207,7 @@ public class CollectionService {
     }
 
     private String slugify(String value) {
-        String normalized = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+        String normalized = Normalizer.normalize(value, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "")
                 .toLowerCase()
                 .replaceAll("[^a-z0-9]+", "-")
@@ -219,7 +229,7 @@ public class CollectionService {
     }
 
     private boolean[] ingest(ExternalJob externalJob, JobSource source, Company company,
-                             java.util.Set<String> idsInThisRun) {
+                             Set<String> idsInThisRun) {
         String normalizedTitle = normalizer.normalizeTitle(externalJob.title());
         String normalizedLocation = normalizer.normalizeLocation(externalJob.location());
         String companySlug = company != null ? company.getSlug() : source.getCompanyId().toString();
@@ -379,11 +389,11 @@ public class CollectionService {
         job.setWorkMode(normalizer.detectWorkMode(job.getLocation(), description));
     }
 
-    private static final java.util.Set<com.jobhunter.source.domain.SourceType> FULL_FEED_SOURCES = java.util.EnumSet.of(
-            com.jobhunter.source.domain.SourceType.GREENHOUSE, com.jobhunter.source.domain.SourceType.LEVER,
-            com.jobhunter.source.domain.SourceType.ASHBY);
+    private static final Set<SourceType> FULL_FEED_SOURCES = EnumSet.of(
+            SourceType.GREENHOUSE, SourceType.LEVER,
+            SourceType.ASHBY);
 
-    private int closeMissing(JobSource source, java.util.List<ExternalJob> collected, Instant now) {
+    private int closeMissing(JobSource source, List<ExternalJob> collected, Instant now) {
         if (!FULL_FEED_SOURCES.contains(source.getSourceType())) {
             return 0;
         }
@@ -391,7 +401,7 @@ public class CollectionService {
             log.warn("Encerramento ignorado: {} retornou 0 vagas (feed vazio ou alterado)", source.getName());
             return 0;
         }
-        java.util.Set<String> seen = new java.util.HashSet<>();
+        Set<String> seen = new HashSet<>();
         collected.forEach(j -> {
             if (j.externalId() != null) seen.add(j.externalId());
         });

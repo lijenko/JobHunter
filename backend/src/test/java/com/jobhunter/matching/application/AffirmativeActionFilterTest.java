@@ -99,9 +99,8 @@ class AffirmativeActionFilterTest {
                         + "para pessoas com deficiência. Somos comprometidos com a inclusão.")).isFalse();
     }
 
-      private static boolean restrita(String title, String description) {
-          return !AffirmativeActionFilter.isEligible(AffirmativeActionFilter.detect(title, description),
-                  EnumSet.of(AffirmativeGroup.BLACK_BROWN));
-      }
-  }
-  
+    private static boolean restrita(String title, String description) {
+        return !AffirmativeActionFilter.isEligible(AffirmativeActionFilter.detect(title, description),
+                EnumSet.of(AffirmativeGroup.BLACK_BROWN));
+    }
+}

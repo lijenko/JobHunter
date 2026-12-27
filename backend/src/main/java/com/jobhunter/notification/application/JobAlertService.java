@@ -1,6 +1,7 @@
 package com.jobhunter.notification.application;
 
 import com.jobhunter.company.domain.Company;
+import com.jobhunter.job.application.JobNormalizer;
 import com.jobhunter.job.domain.Job;
 import com.jobhunter.matching.application.PrioritySearchProperties;
 import com.jobhunter.notification.domain.Notification;
@@ -28,13 +29,13 @@ public class JobAlertService {
     private final NotificationTemplates templates;
     private final NotificationChannels channels;
     private final PrioritySearchProperties prioritySearch;
-    private final com.jobhunter.job.application.JobNormalizer normalizer;
+    private final JobNormalizer normalizer;
     private final int minimumNotificationScore;
 
     public JobAlertService(NotificationRepository notifications, UserJobStateRepository states,
                            NotificationTemplates templates, NotificationChannels channels,
                            PrioritySearchProperties prioritySearch,
-                           com.jobhunter.job.application.JobNormalizer normalizer,
+                           JobNormalizer normalizer,
                            @Value("${job-hunter.matching.minimum-notification-score:60}") int minimumNotificationScore) {
         this.notifications = notifications;
         this.states = states;
@@ -106,7 +107,7 @@ public class JobAlertService {
                 ? templates.urgentJobMessage(job, company, score, outcome.result().reasons())
                 : templates.newJobMessage(job, company, score, outcome.result().reasons());
         if (urgent) {
-            log.info("🚨 URGÊNCIA para {}: {} — {}", outcome.context().user().getEmail(),
+            log.info("Vaga urgente para {}: {}, {}", outcome.context().user().getEmail(),
                     company != null ? company.getName() : job.getCompanyId(), job.getTitle());
         }
         notifications.save(new Notification(userId, job.getId(), NotificationChannels.TELEGRAM,
