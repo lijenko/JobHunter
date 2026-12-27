@@ -6,6 +6,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.authentication.www.BasicAuthenticationConverter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -17,6 +20,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             "/api/v1/auth/password/forgot", "/api/v1/auth/password/reset");
 
     private final AttemptLimiter limiter;
+    private final BasicAuthenticationConverter basicConverter = new BasicAuthenticationConverter();
 
     public AuthRateLimitFilter(AttemptLimiter limiter) {
         this.limiter = limiter;
@@ -30,23 +34,43 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         return "email:" + (email == null ? "" : email.trim().toLowerCase(Locale.ROOT));
     }
 
+    public static boolean hasBasicAuth(HttpServletRequest request) {
+        String header = request.getHeader("Authorization");
+        return header != null && header.regionMatches(true, 0, "Basic ", 0, 6);
+    }
+
+    private String basicUsername(HttpServletRequest request) {
+        try {
+            Authentication credentials = basicConverter.convert(request);
+            return credentials == null ? null : credentials.getName();
+        } catch (AuthenticationException malformed) {
+            return null;
+        }
+    }
+
+    private static boolean isAuthForm(HttpServletRequest request) {
+        return "POST".equals(request.getMethod()) && PATHS.contains(path(request));
+    }
+
     private static String path(HttpServletRequest request) {
         return request.getRequestURI().substring(request.getContextPath().length());
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !"POST".equals(request.getMethod()) || !PATHS.contains(path(request));
+        return !isAuthForm(request) && !hasBasicAuth(request);
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        boolean login = "/login".equals(path(request));
+        boolean basic = !isAuthForm(request);
+        boolean login = !basic && "/login".equals(path(request));
+        String username = basic ? basicUsername(request) : request.getParameter("username");
         try {
             limiter.check(ipKey(request));
-            if (login) {
-                limiter.check(emailKey(request.getParameter("username")));
+            if (basic || login) {
+                limiter.check(emailKey(username));
             }
         } catch (AttemptLimiter.TooManyAttemptsException e) {
             response.setStatus(429);
@@ -55,9 +79,13 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             response.getWriter().write("{\"status\":429,\"title\":\"Muitas tentativas\",\"detail\":\"" + e.getMessage() + "\"}");
             return;
         }
-        if (!login) {
+        if (!basic && !login) {
             limiter.record(ipKey(request));
         }
         chain.doFilter(request, response);
+        if (basic && response.getStatus() == HttpServletResponse.SC_UNAUTHORIZED) {
+            limiter.record(ipKey(request));
+            limiter.record(emailKey(username));
+        }
     }
 }

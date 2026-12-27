@@ -61,7 +61,7 @@ public class SecurityConfig {
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
                         .requireCsrfProtectionMatcher(request -> !SAFE_METHODS.contains(request.getMethod())
-                                && !hasBasicAuth(request))
+                                && !AuthRateLimitFilter.hasBasicAuth(request))
                         .ignoringRequestMatchers(new AntPathRequestMatcher("/h2-console/**")))
                 .addFilterBefore(new AuthRateLimitFilter(limiter), CsrfFilter.class)
                 .headers(headers -> headers
@@ -140,11 +140,6 @@ public class SecurityConfig {
             redirect.setDefaultTargetUrl(HOME_PAGE);
             redirect.onAuthenticationSuccess(request, response, authentication);
         }
-    }
-
-    private static boolean hasBasicAuth(HttpServletRequest request) {
-        String header = request.getHeader("Authorization");
-        return header != null && header.regionMatches(true, 0, "Basic ", 0, 6);
     }
 
     static boolean wantsJson(HttpServletRequest request) {

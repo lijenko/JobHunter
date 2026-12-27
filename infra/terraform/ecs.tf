@@ -125,6 +125,7 @@ resource "aws_ecs_task_definition" "app" {
 
     environment = [
       { name = "SPRING_PROFILES_ACTIVE", value = "postgres" },
+      { name = "SERVER_FORWARD_HEADERS_STRATEGY", value = "native" },
       { name = "DB_URL", value = "jdbc:postgresql://${aws_db_instance.main.address}:5432/jobhunter?sslmode=require" },
       { name = "DB_USERNAME", value = "jobhunter" },
       { name = "APP_BASE_URL", value = var.app_base_url },

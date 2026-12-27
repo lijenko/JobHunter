@@ -172,6 +172,23 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void limiteDeTentativasTambemValeParaHttpBasic() throws Exception {
+        register("fabio@test.com", "senha-forte-123", "CONVITE-PILOTO", 201);
+        mvc.perform(get("/api/v1/me").with(httpBasic("fabio@test.com", "senha-forte-123")).with(ip("10.3.0.1")))
+                .andExpect(status().isOk());
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(get("/api/v1/me").with(httpBasic("fabio@test.com", "errada-" + i)).with(ip("10.3.0.1")))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(get("/api/v1/me").with(httpBasic("fabio@test.com", "senha-forte-123")).with(ip("10.3.0.2")))
+                .andExpect(status().isTooManyRequests());
+        mvc.perform(get("/api/v1/me").with(httpBasic("dono@auth.test", "senha-do-dono-123")).with(ip("10.3.0.1")))
+                .andExpect(status().isTooManyRequests());
+        mvc.perform(get("/api/v1/me").with(httpBasic("dono@auth.test", "senha-do-dono-123")).with(ip("10.3.0.2")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void apiSemSessaoRespondeJsonENavegadorVaiParaLogin() throws Exception {
         mvc.perform(get("/api/v1/jobs/recent")).andExpect(status().isUnauthorized());
         mvc.perform(get("/")).andExpect(status().is3xxRedirection());
